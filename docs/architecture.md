@@ -29,7 +29,7 @@ decisions.md → этот документ → design.md.
 | Холд | Нет: деньги в `available` сразу при `delivered` (`WALLET_HOLD_DAYS` = 0) | D2-6 | § 8 |
 | Модель кошелька | Утверждена: двойная запись, `pending → available → payout_reserved`, комиссия 0 через `PLATFORM_FEE_BPS`. Регуляторный риск принят, перед боевым запуском — юрист или Stripe Connect | D2-2 | § 8, R1 |
 | Вывод средств | На IBAN (приложение принимает и чешский формат `123456789/0800` и переводит его в IBAN), **минимум 200 Kč**, перевод вручную делает админ | D2-7 | § 8.4 |
-| Возвраты | Споров и рекламаций нет. **Админ** отменяет заказ с полным возвратом, пока деньги не разблокированы продавцу. **Продавец** может отменить оплаченный заказ до отправки (design Q15, не противоречит D2-8) | D2-8 | § 6.2 |
+| Возвраты | Споров и рекламаций нет. Отменить оплаченный заказ с полным возвратом может **только админ** (экраны AD10/AD11), пока деньги не разблокированы продавцу. У продавца и покупателя кнопки отмены нет (design N5); продавец, который не может отправить пару, пишет в поддержку/админу | D2-8 | § 6.2 |
 | Снятие с продажи | Статус `withdrawn`; из него — в `draft` | D2-9 | § 5.4, § 6.1 |
 | Публикация | Автоматически после успешной AI-проверки. В спорном случае продавец видит только «Čeká na ruční kontrolu» **без чисел**. Причину отказа продавцу показываем. Фото коробки обязательно | D2-10 | § 9.4, § 9.5 |
 | Тексты AI | «Ověřeno AI» / «AI odhad» с процентом и дисклеймером; юридические тексты (дисклеймер, условия, политика) даст заказчик, до тех пор заглушки | D2-3 | § 9.1, § 10.2 |
@@ -62,6 +62,12 @@ decisions.md → этот документ → design.md.
 | Вход паролем в Google-аккаунт | отдельный код ошибки `google_account` |
 | Срок отправки продавцом | **не вводится** в MVP (нет в требованиях) |
 | Сжатие фото | 1600 px по длинной стороне, JPEG 0.8 |
+| Телефон для продажи (design A7, `phone_required`) | **Не требуется.** В ТЗ телефон нужен «pro dopravce», а перевозчику нужен телефон получателя — он обязателен при оформлении заказа (K2). Требование телефона от продавца не следует ни из ТЗ, ни из decisions.md, поэтому API не возвращает `phone_required` |
+| Гостевая корзина (design N3) | Корзина на устройстве доступна гостю, `POST /checkout/quote` без токена; вход (и подтверждённый email) — на «Pokračovat k doručení» |
+| Закрытие PaymentSheet (design N1) | Остаёмся на K4 с таймером резерва; отмена по кнопке, при уходе с экрана или по таймеру (§ 7.2) |
+| Отмена заказа (design N5) | Только админ (D2-8) |
+| Админ и заказы (design AD10/AD11) | Отдельные `GET /admin/orders`, `GET /admin/orders/{orderId}`; `GET /orders/{id}` — только для покупателя и продавца заказа |
+| Удаление аккаунта (design N4) | С повторной аутентификацией (пароль или свежий Google-вход, § 10.5), а не только двойным Alert |
 
 Вопросов к заказчику не осталось.
 
@@ -175,7 +181,7 @@ sequenceDiagram
 │   │   │   ├── checkout/…             delivery, pickup-point, payment, result
 │   │   │   ├── auth/…, login-required.tsx
 │   │   │   ├── account/…              orders, listings, sales, wallet, profile, settings
-│   │   │   └── admin/…                экраны админа (видны только роли admin)
+│   │   │   └── admin/…                AD0–AD11: стек из таба Účet, не отдельный таб (только role admin)
 │   │   ├── src/
 │   │   │   ├── features/              catalog, listing-detail, sell, ai-check, chat, cart,
 │   │   │   │                          checkout, orders, wallet, account, admin
@@ -283,10 +289,10 @@ sequenceDiagram
 | `ai-check` | P5 Výsledek kontroly | WS `ai_check.updated` + опрос каждые 5 с |
 | `chat` | M1 Zprávy (таб), M2 Chat, M3 Nahlásit zprávu | WS + REST, оптимистичная отправка, ✓/✓✓ |
 | `cart` / `checkout` | K1 Košík (таб), K2 Doručení, K3 Výdejní místo (WebView), K4 Souhrn a platba, K5 Výsledek | корзина в AsyncStorage, проверка на сервере |
-| `orders` | U2/U3 мои заказы, U5/U6 продажи | «Označit jako odeslané», «Potvrdit převzetí», «Zrušit objednávku» (продавец до отправки) |
+| `orders` | U2/U3 мои заказы, U5/U6 продажи | «Označit jako odeslané» (продавец), «Potvrdit převzetí» (покупатель); отмены у пользователей нет |
 | `wallet` | U7 Peněženka, U8 Výplata | IBAN или чешский номер счёта → IBAN на клиенте |
 | `account` | U1 Účet (таб), U4 Moje inzeráty, U9 Osobní údaje, U10 Nastavení (тема, система размеров, удаление аккаунта) | — |
-| `admin` | AD0–AD9 | вход из U1 только при `role = admin`; сервер проверяет роль на каждом запросе |
+| `admin` | AD0–AD11 (включая AD9a Detail výplaty, AD10/AD11 Objednávky) | **не отдельный таб**: стек `admin/*`, вход строкой «Administrace» в табе Účet (U1) только при `role = admin`; табов остаётся пять; сервер проверяет роль на каждом запросе |
 
 Состояние: React Query для серверных данных, `zustand` + AsyncStorage для корзины и фильтров,
 токен сессии только в SecureStore. Модули Expo, используемые приложением, обязаны входить в Expo Go
@@ -490,7 +496,7 @@ design Q23); переходы `draft → checking`, `active → withdrawn`, `act
 | + tracking_number | varchar(64) | NULL, необязательный (D2-6) |
 | + shipped_at, delivered_at, cancelled_at, paid_at, refunded_at | timestamptz | NULL |
 | + delivered_by | enum `delivery_confirmation(buyer, auto, admin)` | NULL — кто подтвердил доставку |
-| + cancel_reason | varchar(40) | NULL: `payment_expired`, `payment_failed`, `seller`, `admin`, `listing_unavailable` |
+| + cancel_reason | varchar(40) | NULL: `payment_expired`, `payment_failed`, `buyer_cancelled` (покупатель отменил оплату), `admin`, `listing_unavailable` |
 | + cancel_note | varchar(300) | NULL, текст причины (продавец/админ) |
 | + updated_at | timestamptz | NOT NULL |
 
@@ -498,8 +504,8 @@ design Q23); переходы `draft → checking`, `active → withdrawn`, `act
 частичный `(shipped_at) WHERE status = 'shipped'` — для авто-доставки.
 Ч: покупатель — свои; продавец — заказы своих объявлений, **только после `paid`** (неоплаченные
 корзины ему не видны); админ — все. З: создаёт покупатель (через checkout), `payment_status`
-меняет система по вебхуку Stripe, `status`: продавец `new → shipped` и отмена оплаченного заказа
-до отправки, покупатель `shipped → delivered`, система (Cron: авто-подтверждение через 14 дней,
+меняет система по вебхуку Stripe, `status`: продавец `new → shipped`, покупатель
+`shipped → delivered`, система (Cron: авто-подтверждение через 14 дней,
 отмена при истечении оплаты), админ — любой допустимый переход, отмена с возвратом пока деньги
 не разблокированы (D2-6, D2-8). Получатель (имя, телефон, адрес) виден продавцу: это нужно для отправки.
 
@@ -769,7 +775,7 @@ stateDiagram-v2
   active --> withdrawn: продавец «Stáhnout z prodeje» (не во время резерва)
   active --> draft: продавец «Upravit fotky» (не во время резерва;<br/>скрыто до новой проверки)
   withdrawn --> draft: продавец «Upravit»
-  sold --> active: система: заказ отменён с возвратом (продавец или админ)
+  sold --> active: система: админ отменил заказ с возвратом
   sold --> [*]
 ```
 
@@ -782,8 +788,7 @@ stateDiagram-v2
   «Rezervováno», купить его нельзя, снять с продажи или править фото тоже нельзя.
 - Цена и описание у `active` меняются без проверки (design Q23). Фото, модель, размер и состояние
   меняются только в `draft`, после чего нужна новая проверка (`draft → checking`).
-- `sold → active` — только при отмене заказа с возвратом (продавец до отправки, админ до
-  разблокировки денег), если `relistListing = true` (по умолчанию да); `sold_order_id` очищается.
+- `sold → active` — только при отмене заказа админом с возвратом (до разблокировки денег), если `relistListing = true` (по умолчанию да); `sold_order_id` очищается.
 - Блокировки объявлений и пользователей по жалобам нет (D2-13).
 
 | Переход | Актор | Побочные эффекты |
@@ -811,7 +816,6 @@ stateDiagram-v2
   NP --> CP: система: резерв истёк / PI canceled / покупатель отменил оплату
   NPd --> SP: продавец «Označit jako odeslané» (+ необяз. číslo zásilky)
   SP --> DP: покупатель «Potvrdit převzetí» / Cron через 14 дней / админ
-  NPd --> CR: продавец «Zrušit objednávku» (до отправки)
   NPd --> CR: админ «Zrušit a vrátit»
   SP --> CR: админ «Zrušit a vrátit» (деньги ещё в pending)
   NPd --> CR: система: оплата пришла после потери резерва (авто-refund)
@@ -830,8 +834,7 @@ stateDiagram-v2
 | pending → paid | вебхук `payment_intent.succeeded` | `sale_paid` на каждый заказ |
 | new → shipped | продавец заказа | — |
 | shipped → delivered | покупатель / Cron (`AUTO_DELIVERY_DAYS` = 14) / админ; `delivered_by` | `sale_released` в той же транзакции |
-| new+paid → cancelled + refunded | продавец заказа (`cancel_reason = seller`) | `sale_refunded` + Stripe Refund (`refund:{order_id}`) |
-| new/shipped + paid → cancelled + refunded | админ (`cancel_reason = admin`) / система (`listing_unavailable`) | то же |
+| new/shipped + paid → cancelled + refunded | админ (`cancel_reason = admin`) / система (`listing_unavailable`) | `sale_refunded` + Stripe Refund (`refund:{order_id}`) |
 | new/pending → cancelled | система / покупатель (отмена оплаты) | ничего (денег не было) |
 
 ### 6.3 `payout_requests.status`
@@ -900,8 +903,12 @@ sequenceDiagram
   `window.ReactNativeWebView.postMessage`; приложение проверяет форму сообщения zod-схемой и
   принимает его только со страницы виджета (`originWhitelist`). Ручной ввод: `pointId = null`.
 - **Номер заказа** `SC-{orders.number}`; в K5 при нескольких заказах показываются все номера.
-- **Резерв** на `RESERVATION_MINUTES` (20). Если покупатель закрыл PaymentSheet —
-  `POST /payments/{id}/cancel` отменяет PI в Stripe и снимает резерв сразу.
+- **Резерв** на `RESERVATION_MINUTES` (20). **Закрытие PaymentSheet резерв не снимает** (design N1):
+  приложение остаётся на K4, показывает таймер до `payments.expiresAt` и кнопки «Zaplatit znovu»
+  (тот же `clientSecret`, тот же PaymentIntent) и «Zrušit platbu». `POST /payments/{id}/cancel`
+  (отмена PI в Stripe, резерв снят, заказы `cancelled / buyer_cancelled`) вызывается: по кнопке
+  «Zrušit platbu»; при уходе с K4 (назад, закрытие потока; приложение в фоне не считается уходом);
+  по истечении таймера. Если приложение закрыто, резерв истекает сам (см. ниже).
 - **Истечение резерва:** корректность не зависит от Cron: «зарезервировано» = `reserved_until > now()`.
   Cron каждые 5 минут отменяет в Stripe PI просроченных платежей и переводит их заказы в
   `cancelled / payment_expired`.
@@ -924,7 +931,7 @@ sequenceDiagram
 - **Только test mode:** при `APP_ENV != production` Worker отказывается стартовать с ключом
   `sk_live_…`; в production тоже `sk_test_…`, пока заказчик не решит иначе.
 - Минимальная сумма Stripe для CZK — 15 Kč; наш минимум 100 Kč + 100 Kč доставки.
-- **Отмена оплаченного заказа** (продавец до отправки, админ до разблокировки денег): одна
+- **Отмена оплаченного заказа** — только админ (AD11), до разблокировки денег: одна
   транзакция БД — заказ `cancelled/refunded`, проводка `sale_refunded`, листинг обратно в `active`
   (если `relistListing`); затем Stripe Refund на сумму заказа с ключом `refund:{order_id}`. Ошибка
   Stripe → откат и `502 payment_provider_error`. Покупатель получает push и письмо.
@@ -1540,7 +1547,7 @@ localhost:8787/api/v1/webhooks/stripe`. Миграции применяются 
    «Doprava N × 100 Kč») → один перевозчик и пункт выдачи → контакт → `POST /checkout` →
    PaymentSheet → опрос `GET /payments/{id}` → «Zaplaceno. Děkujeme!» с номерами заказов.
 3. **Исполнение:** продавец получает push «Prodáno» → «Prodeje» → «Označit jako odeslané»
-   (+ необязательный номер) или «Zrušit objednávku» → покупатель «Potvrdit převzetí» (или авто
+   (+ необязательный номер) → покупатель «Potvrdit převzetí» (или авто
    через 14 дней) → деньги в `available` → «Vybrat peníze» (≥ 200 Kč).
 4. **Чат:** деталь → «Napsat prodejci» (`POST /conversations` get-or-create) → сообщения.
 

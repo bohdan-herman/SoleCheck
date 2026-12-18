@@ -1331,7 +1331,11 @@ paths:
     post:
       tags: [checkout]
       operationId: cancelPayment
-      summary: Покупатель отказался от оплаты; PI отменяется, резерв снимается, заказы cancelled
+      summary: Покупатель отменил оплату; PI отменяется, резерв снимается, заказы cancelled (buyer_cancelled)
+      description: |
+        Закрытие PaymentSheet само по себе резерв не снимает: K4 показывает таймер до `expiresAt` и кнопки
+        «Zaplatit znovu» / «Zrušit platbu». Этот вызов делается по «Zrušit platbu», при уходе с K4 и по истечении
+        таймера. Без вызова резерв истекает сам в `expiresAt`.
       responses:
         '200':
           description: OK
@@ -1383,6 +1387,7 @@ paths:
     get:
       tags: [orders]
       operationId: getOrder
+      description: Только покупатель и продавец заказа (продавец — после оплаты). Админ использует `GET /admin/orders/{orderId}`
       summary: Заказ
       responses:
         '200':
@@ -1439,40 +1444,6 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/InvalidState' }
-
-  /orders/{orderId}/cancel:
-    parameters:
-      - $ref: '#/components/parameters/OrderId'
-    post:
-      tags: [orders]
-      operationId: sellerCancelOrder
-      summary: Продавец отменяет оплаченный заказ до отправки (new + paid → cancelled + refunded), полный возврат через Stripe
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              properties:
-                reason: { type: string, maxLength: 300 }
-      responses:
-        '200':
-          description: OK (пара снова active)
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Order' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/InvalidState' }
-        '422': { $ref: '#/components/responses/IdempotencyMismatch' }
-        '502':
-          description: '`payment_provider_error` (возврат не прошёл; заказ не изменён)'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
 
   # ───────────────────────────── wallet ─────────────────────────────
   /wallet:
@@ -1651,6 +1622,26 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /admin/ai-reviews/{aiCheckId}:
+    parameters:
+      - name: aiCheckId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [admin]
+      operationId: adminGetAiReview
+      summary: AD2 Detail kontroly (обновление экрана, диплинк)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminAiReviewItem' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /admin/ai-reviews/{aiCheckId}/decision:
     parameters:
       - name: aiCheckId
@@ -1714,6 +1705,26 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /admin/reports/{reportId}:
+    parameters:
+      - name: reportId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [admin]
+      operationId: adminGetReport
+      summary: AD4 Detail hlášení
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminReportItem' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /admin/reports/{reportId}/resolve:
     parameters:
       - name: reportId
@@ -1776,6 +1787,26 @@ paths:
                   nextCursor: { $ref: '#/components/schemas/NextCursor' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/users/{userId}:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [admin]
+      operationId: adminGetUser
+      summary: AD6 Uživatel a role
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUser' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /admin/users/{userId}/role:
     parameters:
@@ -1933,6 +1964,23 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /admin/orders/{orderId}:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    get:
+      tags: [admin]
+      operationId: adminGetOrder
+      summary: AD11 Detail objednávky (обе стороны, myRole = admin)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /admin/orders/{orderId}/status:
     parameters:
       - $ref: '#/components/parameters/OrderId'
@@ -2030,6 +2078,23 @@ paths:
                   nextCursor: { $ref: '#/components/schemas/NextCursor' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/payouts/{payoutId}:
+    parameters:
+      - $ref: '#/components/parameters/PayoutId'
+    get:
+      tags: [admin]
+      operationId: adminGetPayout
+      summary: AD9a Detail výplaty (IBAN скрыт, см. bank-details)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminPayout' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /admin/payouts/{payoutId}/bank-details:
     parameters:
@@ -2862,13 +2927,12 @@ components:
         status: { $ref: '#/components/schemas/OrderStatus' }
         cancelReason:
           type: [string, 'null']
-          enum: [payment_expired, payment_failed, seller, admin, listing_unavailable, null]
-        cancelNote: { type: [string, 'null'], description: Причина отмены продавцом или админом }
+          enum: [payment_expired, payment_failed, buyer_cancelled, admin, listing_unavailable, null]
+        cancelNote: { type: [string, 'null'], description: Причина отмены админом }
         deliveredBy:
           type: [string, 'null']
           enum: [buyer, auto, admin, null]
         refundedAt: { type: [string, 'null'], format: date-time, description: '«Zrušeno · peníze vráceny {datum}»' }
-        canCancel: { type: boolean, description: 'Продавцу: можно ли «Zrušit objednávku» (new + paid)' }
         myRole: { type: string, enum: [buyer, seller, admin] }
         paidAt: { type: [string, 'null'], format: date-time }
         shippedAt: { type: [string, 'null'], format: date-time }

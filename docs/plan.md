@@ -194,17 +194,21 @@
   чужой redirect, связывание аккаунтов.
 - 👤 OAuth-клиент Google (Web), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
 
-**M1.4 · Мобильное: экраны входа и регистрации (A0–A5)** (1 д)
+**M1.4 · Мобильное: экраны входа и регистрации (A0–A6)** (1 д)
 - *Зависит от:* M1.1, M1.2, M0.7
 - *Файлы:* `app/auth/{index,register,verify,forgot,reset}.tsx`, `app/login-required.tsx` (A0),
+  `app/verify-required.tsx` (A6),
   `src/auth/{token-store.ts,session.tsx,pending-intent.ts}`, `src/features/account/`.
 - *Критерии:* токен только в SecureStore (`WHEN_UNLOCKED_THIS_DEVICE_ONLY`); 401 от любого
   запроса → выход и A1 с тостом «Přihlášení vypršelo» (refresh-токена нет); формы валидируются
   той же zod-схемой (пароль ≥ 10 символов); A2 — текст согласия со ссылками на заглушки условий
   (D2-3); A3 — `CodeInput` с `oneTimeCode`, повторная отправка через 60 с, 429 показывается
   текстом; A1 — `google_account` → «Tento účet používá přihlášení přes Google»; каталог доступен без
-  входа (D2-11); «Přidat do košíku», «Napsat prodejci», «Nový inzerát» открывают A0 и после входа
-  выполняются (pending intent).
+  входа (D2-11); «Napsat prodejci», «Nový inzerát» и «Pokračovat k doručení» открывают A0 и после
+  входа выполняются (pending intent); «Přidat do košíku» работает и для гостя (корзина на
+  устройстве); при `emailVerified = false` эти действия (или ответ `403 email_not_verified`)
+  открывают гейт A6 с вводом кода. Гейта A7 (телефон) нет: телефон продавцу не нужен, а телефон
+  получателя вводится в K2 (architecture.md § 0).
 - *Тесты:* jest-expo: формы, ошибки сервера отображаются по `code`, хранилище токена (мок SecureStore).
 
 **M1.5 · Мобильное: вход через Google** (0,5 д)
@@ -215,11 +219,12 @@
   на экран входа без ошибки.
 - *Тесты:* unit: PKCE (вектор из RFC 7636); ручная проверка на обоих устройствах.
 
-**M1.6 · Профиль (`/me`), U9 Osobní údaje** (0,5 д)
-- *Зависит от:* M1.1
-- *Файлы:* `routes/me.ts`, `server/auth/me.ts`, `app/account/profile.tsx`.
+**M1.6 · Профиль (`/me`), U9 Osobní údaje и U9a Změna hesla** (0,5 д)
+- *Зависит от:* M1.1, M1.2
+- *Файлы:* `routes/me.ts`, `server/auth/me.ts`, `app/account/{profile,password}.tsx`.
 - *Критерии:* `GET/PATCH /me` по контракту; телефон в E.164 (UI принимает «777 123 456» и
-  добавляет +420); email только для чтения; «Změnit heslo» только при `hasPassword`; роль нельзя
+  добавляет +420); email только для чтения; U9a «Změna hesla» (`changePassword`, текущий + новый
+  пароль) только при `hasPassword`; роль нельзя
   изменить через `PATCH /me` (лишнее поле → 400).
 - *Тесты:* workerd + jest-expo.
 
@@ -380,7 +385,8 @@
 - *Зависит от:* M3.5
 - *Файлы:* `server/admin/ai-reviews.ts`, `routes/admin.ts`, `app/admin/{_layout,index,reviews/index,reviews/[listingId]}.tsx`,
   `server/admin/audit.ts`.
-- *Критерии:* только `admin` (иначе 403); очередь старые первыми с временем ожидания; AD2 — 6 фото с
+- *Критерии:* только `admin` (иначе 403); очередь старые первыми с временем ожидания (`adminListAiReviews`);
+  AD2 — `adminGetAiReview` (обновление экрана, диплинк), 6 фото с
   зумом, все числа AI, `model_version`, SKU каталога, статистика продавца (`sellerStats`); approve
   (с правкой оценки и дефектов) → `active`; reject с обязательной причиной (быстрые чипы + текст) →
   `rejected`; `reviewed_by/at`; `audit_log`; повтор решения с тем же `Idempotency-Key` возвращает тот
@@ -455,7 +461,7 @@
 - *Файлы:* `server/chat/reports.ts`, `server/admin/reports.ts`, `app/chat/report.tsx`,
   `app/admin/reports/{index,[messageId]}.tsx`.
 - *Критерии:* жалобу подаёт только получатель (на своё → 422); повтор → 200; отправитель о жалобе
-  не узнаёт; админ видит сообщение + до 5 до и 5 после из той же конверсации и больше ничего;
+  не узнаёт; AD3 — `adminListReports`, AD4 — `adminGetReport`; админ видит сообщение + до 5 до и 5 после из той же конверсации и больше ничего;
   действия «Vyřešeno» (`resolve`) и «Skrýt zprávu» (`hide_message`: у обоих, WS `message.hidden`);
   блокировок нет (D2-13); `audit_log`.
 - *Тесты:* integration: админ не может читать конверсации без жалоб (RLS и сервис), контекст ≤ 10.
@@ -471,7 +477,8 @@
 - *Критерии:* корзина — таб (D2-12) с бейджем числа пар, переживает перезапуск; группы «Prodává
   {jméno}»; «Doprava N × 100 Kč» — 100 Kč с каждого заказа-продавца (D2-4); недоступные пары
   («Už není k dispozici») и изменённая цена («Cena změněna») показаны по ответу quote и не входят в
-  итог; гость видит приглашение войти.
+  итог; **гость** пользуется корзиной полностью (она на устройстве, `quoteCheckout` без токена,
+  design N3); вход (A0) и подтверждённый email (A6) требуются на «Pokračovat k doručení».
 - *Тесты:* unit: расчёт; integration: quote; jest-expo: корзина.
 
 **M5.2 · `POST /checkout`: резерв, заказы, PaymentIntent** (1 д)
@@ -518,24 +525,27 @@
   виджет в WebView, сообщение `postMessage` проверяется zod-схемой и `originWhitelist`; при ошибке
   виджета PPL/Balíkovna — ручной ввод адреса пункта (D2-5); K4 — PaymentSheet только карта, локаль
   `cs`, `urlScheme` для 3DS в Expo Go и в сборке; 409 → Alert «Jeden z párů mezitím koupil někdo
-  jiný» → K1; закрытие PaymentSheet → `POST /payments/{id}/cancel`; K5 — опрос `GET /payments/{id}`
+  jiný» → K1; **закрытие PaymentSheet резерв не снимает** (design N1): остаёмся на K4 с таймером до
+  `expiresAt` и кнопками «Zaplatit znovu» (тот же `clientSecret`) / «Zrušit platbu»; `cancelPayment`
+  вызывается по кнопке, при уходе с K4 и при истечении таймера; K5 — опрос `GET /payments/{id}`
   до `succeeded` (≤ 30 с, затем «Platbu ještě ověřujeme»), номера всех заказов (`SC-…`), корзина
   очищается от купленных.
-- *Тесты:* jest-expo: шаги, ошибки 409, разбор сообщения виджета; ручная оплата тест-картами на
+- *Тесты:* jest-expo: шаги, ошибки 409, разбор сообщения виджета, таймер резерва и три пути
+  отмены (кнопка, уход, таймер), повторная оплата; ручная оплата тест-картами на
   iPhone (Expo Go) и Android.
 - 👤 Ключ виджета Packeta (`EXPO_PUBLIC_PACKETA_API_KEY`); ключи виджетов PPL и Balíkovna, если нужны.
 
-**M5.6 · Исполнение заказа: ship, отмена продавцом, подтверждение, авто-доставка** (1 д)
+**M5.6 · Исполнение заказа: ship, подтверждение, авто-доставка** (1 д)
 - *Зависит от:* M5.3, M6.1
-- *Файлы:* `server/checkout/{orders.ts,cancel.ts}`, `routes/orders.ts`, `server/jobs/auto-deliver.ts`.
-- *Критерии:* `ship` только продавец этого заказа из `new/paid`, номер отслеживания необязателен
-  (D2-6); `POST /orders/{id}/cancel` — продавец из `new/paid`: refund через Stripe, `sale_refunded`,
-  пара снова `active`, push и письмо покупателю; `confirm-delivery` только покупатель из `shipped`;
+- *Файлы:* `server/checkout/orders.ts`, `routes/orders.ts`, `server/jobs/auto-deliver.ts`.
+- *Критерии:* `ship` («Označit jako odeslané») только продавец этого заказа из `new/paid`, номер
+  отслеживания необязателен (D2-6); `confirm-delivery` («Potvrdit převzetí») только покупатель из
+  `shipped`; отмены у продавца и покупателя нет (D2-8, отмена — только админ в M5.8); `GET /orders/{id}`
+  отвечает только покупателю и продавцу (админу — 404, у него `adminGetOrder`);
   Cron переводит `shipped` старше `AUTO_DELIVERY_DAYS` (14) в `delivered` (`delivered_by = auto`);
   `delivered` сразу разблокирует деньги (M6.2); каждый переход шлёт WS `order.updated` и push;
   продавец не видит неоплаченные заказы.
-- *Тесты:* unit: автомат заказа; integration: роли, IDOR, Cron, отмена продавцом после `shipped` →
-  409, мок Stripe на refund.
+- *Тесты:* unit: автомат заказа; integration: роли, IDOR, Cron.
 
 **M5.7 · Мобильное: U2/U3 Moje objednávky, U5/U6 Prodeje** (1 д)
 - *Зависит от:* M5.6
@@ -544,19 +554,21 @@
   Odesláno (+ Číslo zásilky) → Doručeno», «Zrušeno · peníze vráceny {refundedAt}», «Potvrdit
   převzetí» при `shipped` с Alert, дата автоподтверждения (`autoDeliveryAt`); U5 — сегменты
   «K odeslání · Odeslané · Dokončené»; U6 — куда отправить (перевозчик, пункт, имя, телефон с
-  копированием), «Označit jako odeslané» с полем «Číslo zásilky (nepovinné)», «Zrušit objednávku»
-  (при `canCancel`), «Napsat kupujícímu»; срока отправки нет.
+  копированием), «Označit jako odeslané» с полем «Číslo zásilky (nepovinné)», «Napsat kupujícímu»;
+  кнопок отмены у продавца и покупателя нет (D2-8, design N5); срока отправки нет.
 - *Тесты:* jest-expo.
 
-**M5.8 · Админ: заказы, принудительный статус, отмена с возвратом** (0,5 д)
+**M5.8 · Админ: AD10 Objednávky и AD11 Detail objednávky** (1 д)
 - *Зависит от:* M5.6, M6.1
-- *Файлы:* `server/admin/orders.ts`, `app/admin/orders/{index,[id]}.tsx` (экрана нет в design.md —
-  до его появления простой список и деталь на общих компонентах).
-- *Критерии:* отмена с refund (idempotency `refund:{order_id}`) только пока деньги не разблокированы
+- *Файлы:* `server/admin/orders.ts`, `server/checkout/cancel.ts`, `app/admin/orders/{index,[orderId]}.tsx`.
+- *Критерии:* AD10 — `adminListOrders` с фильтрами статуса и оплаты; AD11 — `adminGetOrder` (обе
+  стороны, `myRole = admin`); «Označit jako odeslané» / «Označit jako doručené» (`adminSetOrderStatus`);
+  «Zrušit a vrátit peníze» (`adminCancelOrder`) — единственный способ отмены оплаченного заказа (D2-8);
+  отмена с refund (idempotency `refund:{order_id}`) только пока деньги не разблокированы
   продавцу, т. е. до `delivered` (иначе 409 `funds_released`, D2-8); частичный refund, если в платеже
   несколько заказов; `relistListing` возвращает пару в `active`; принудительные `shipped`/`delivered`;
-  `audit_log`.
-- *Тесты:* integration + мок Stripe.
+  push и письмо покупателю; `audit_log`.
+- *Тесты:* integration + мок Stripe (refund ок / ошибка → 502 и откат), отказ после `delivered`.
 
 ---
 
@@ -577,7 +589,7 @@
 - *Файлы:* `server/wallet/sales.ts`.
 - *Критерии:* `sale_paid` при оплате; `sale_released` в той же транзакции, что и переход в
   `delivered` (`WALLET_HOLD_DAYS` = 0, D2-6; при значении > 0 разблокирует Cron — код оставить, но
-  по умолчанию он не срабатывает); `sale_refunded` при отмене продавцом или админом; `fee_czk` из `PLATFORM_FEE_BPS` (0);
+  по умолчанию он не срабатывает); `sale_refunded` при отмене админом; `fee_czk` из `PLATFORM_FEE_BPS` (0);
   повтор вебхука и Cron не дублируют.
 - *Тесты:* integration: полный цикл заказ → оплата → доставка → available; отмена; дубли.
 
@@ -603,24 +615,27 @@
 - *Тесты:* integration: **10 параллельных заявок на весь баланс → одна успешная**, остальные 409/422;
   недостаточно средств.
 
-**M6.5 · Админ: AD9 Výplaty** (0,5 д)
+**M6.5 · Админ: AD9 Výplaty и AD9a Detail výplaty** (0,5 д)
 - *Зависит от:* M6.4, M3.7
-- *Файлы:* `server/admin/payouts.ts`, `app/admin/payouts/index.tsx`.
-- *Критерии:* список заявок; полный номер счёта показывается по нажатию (`GET …/bank-details`, каждый
-  вызов → `audit_log`) с копированием; «Označit jako odeslané» (`mark_paid` прямо из `requested`,
+- *Файлы:* `server/admin/payouts.ts`, `app/admin/payouts/{index,[payoutId]}.tsx`.
+- *Критерии:* AD9 — список заявок (`adminListPayouts`); AD9a — `adminGetPayout` (IBAN скрыт),
+  «Zobrazit IBAN» (`GET …/bank-details`, каждый вызов → `audit_log`) с копированием; «Schválit»
+  (`approve`, необязательно); «Označit jako vyplacené» (`mark_paid` прямо из `requested`,
   референс необязателен, проводка `payout_paid`); «Zamítnout» с обязательной причиной (возврат в
   available); `approve` необязателен; продавцу WS, push и письмо.
 - *Тесты:* integration: переходы, повторы, аудит.
 
-**M6.6 · Мобильное: U7 Peněženka и U8 Výplata** (1 д)
+**M6.6 · Мобильное: U7 Peněženka, U8 Výplata, U8a Bankovní účet** (1 д)
 - *Зависит от:* M6.3, M6.4
-- *Файлы:* `app/account/wallet/{index,payout}.tsx`, `src/features/wallet/`.
+- *Файлы:* `app/account/wallet/{index,payout,bank-account}.tsx`, `src/features/wallet/`.
 - *Критерии:* U7 — «K výplatě» (`availableCzk`), «Čeká na doručení» (`pendingCzk`) с пояснением,
   «Ve výplatě» (`payoutReservedCzk`), когда есть открытая заявка; «Vybrat peníze» неактивна при
   `available < 200` с пояснением «Minimální výplata je 200 Kč» и при открытой заявке; история с
   `title` и статусом выплаты. U8 — сумма (по умолчанию весь доступный баланс, минимум 200), номер
   счёта в чешском формате или IBAN (перевод в IBAN на устройстве), владелец, «Zapamatovat účet»
-  (`saveBankAccount`), Alert с суммой и последними 4 цифрами.
+  (`saveBankAccount`), Alert с суммой и последними 4 цифрами; `payout_details_missing` → U8a.
+  U8a — `getPayoutDetails` / `setPayoutDetails` (IBAN или чешский номер → IBAN, владелец), в U7 строка
+  «IBAN •••• 1234 · {accountHolder}».
 - *Тесты:* jest-expo: валидация суммы и номера счёта.
 
 **M6.7 · Ночная сверка ledger** (0,5 д)
@@ -637,8 +652,8 @@
 **M7.1 · Админ: AD5 Uživatelé и AD6 Uživatel a role** (0,5 д)
 - *Зависит от:* M3.7
 - *Файлы:* `server/admin/users.ts`, `app/admin/users/{index,[id]}.tsx`.
-- *Критерии:* поиск по email/имени обязателен (без полного списка); профиль с числом объявлений и
-  заказов; смена роли с Alert; свою роль изменить нельзя (409 `own_role`, контрол disabled);
+- *Критерии:* поиск по email/имени обязателен (без полного списка); AD6 — `adminGetUser` с числом
+  объявлений и заказов; смена роли с Alert; свою роль изменить нельзя (409 `own_role`, контрол disabled);
   `audit_log`; смена роли действует на следующем запросе (роль читается из БД, не из токена).
 - *Тесты:* integration.
 
@@ -675,7 +690,8 @@
 **M7.5 · Админ: AD0 Administrace и навигация** (0,5 д)
 - *Зависит от:* M3.7, M4.6, M6.5, M7.1, M7.2
 - *Файлы:* `app/admin/{_layout,index}.tsx`, `app/(tabs)/account.tsx`.
-- *Критерии:* вход в админку из «Účet» только при `role=admin`; плитки-счётчики из
+- *Критерии:* админка — **стек `admin/*` из таба Účet, не отдельный таб** (табов пять, D2-12); вход
+  строкой «Administrace» в U1 только при `role=admin`; плитки-счётчики из
   `badges.adminQueues` (проверки, жалобы, выплаты, модели); не-админ по ссылке → U1 + тост; любой
   `/admin/*` без роли → 403 (сервер).
 - *Тесты:* jest-expo + workerd (403 для customer на всех admin-маршрутах — генерируется из `api.yaml`).
@@ -739,11 +755,11 @@
 | M2 Каталог | 7 | 6,5 |
 | M3 Продажа и AI | 8 | 6,5 |
 | M4 Чат | 6 | 5,5 |
-| M5 Оформление и заказы | 8 | 6,5 |
+| M5 Оформление и заказы | 8 | 7 |
 | M6 Кошельки | 7 | 5 |
 | M7 Аккаунт и админка | 5 | 3 |
 | M8 Укрепление и релиз | 7 | 5 |
-| **Итого** | **65** | **≈ 51,5** |
+| **Итого** | **65** | **≈ 52** |
 
 Задача M4.7 (typing и presence) удалена: «online» и «píše…» не делаем (D2-12).
 M6.1 (ядро кошелька) зависит только от M0.5; её нужно сделать до M5.3/M5.6, хотя она стоит в блоке M6.
@@ -764,6 +780,8 @@ M6.1 (ядро кошелька) зависит только от M0.5; её н�
 | A1 Přihlášení (вкл. `google_account`) | `login` | M1.1, M1.4 |
 | A2 Registrace (согласие с условиями) | `register` | M1.1, M1.4 |
 | A3 Ověření e-mailu, «Poslat kód znovu» | `confirmEmailVerification`, `requestEmailVerification` | M1.2, M1.4 |
+| A6 Ověřte e-mail (гейт по `emailVerified = false` / `403 email_not_verified`) | `requestEmailVerification`, `confirmEmailVerification`, `getMe` | M1.2, M1.4 |
+| A7 Doplňte telefon (гейт по `phone_required`) | **не нужен**: API не требует телефон для продажи (ТЗ: телефон «pro dopravce» — это телефон получателя, он вводится в K2); телефон можно указать в U9 (`updateMe`) | — |
 | A4/A5 сброс пароля | `forgotPassword`, `resetPassword` | M1.2, M1.4 |
 | C1 Katalog: поиск, чипы, «N párů», пагинация | `searchListings`, `getFacets` | M2.3, M2.5 |
 | C2 Filtr (бренды, модели, размеры, цена, stav, AI, barva, kategorie, pohlaví, rok vydání, живой счётчик) | `getFacets`, `listProducts` (модели), `searchListings` (`total`) | M2.2, M2.3, M2.6 |
@@ -786,24 +804,28 @@ M6.1 (ядро кошелька) зависит только от M0.5; её н�
 | K1 Košík | `quoteCheckout` | M5.1 |
 | K2 Doručení, «Uložit do profilu» | `getPublicConfig`, `updateMe` | M5.5, M1.6 |
 | K3 Výdejní místo | виджет перевозчика (WebView), без нашего API | M5.5 |
-| K4 Souhrn a platba | `createCheckout`, `cancelPayment`, Stripe PaymentSheet | M5.2, M5.4, M5.5 |
+| K4 Souhrn a platba (таймер резерва, «Zaplatit znovu», «Zrušit platbu») | `createCheckout`, `cancelPayment`, Stripe PaymentSheet | M5.2, M5.4, M5.5 |
 | K5 Výsledek platby | `getPayment` | M5.4, M5.5 |
 | U1 Účet (бейджи, баланс) | `getMe`, `getBadges`, `getWallet` | M1.6, M7.4 |
 | U2/U3 Moje objednávky, «Potvrdit převzetí», «Napsat prodejci» | `listOrders?role=buyer`, `getOrder`, `confirmDelivery`, `openConversation` | M5.6, M5.7 |
 | U4 Moje inzeráty (вкл. «Stažené») | `listMyListings`, `withdrawListing`, `reopenListing`, `deleteListing` | M3.8 |
-| U5/U6 Prodeje: «Označit jako odeslané», «Zrušit objednávku», «Napsat kupujícímu» | `listOrders?role=seller`, `getOrder`, `shipOrder`, `sellerCancelOrder`, `openConversation`* | M5.6, M5.7 |
+| U5/U6 Prodeje: «Označit jako odeslané», «Napsat kupujícímu» | `listOrders?role=seller`, `getOrder`, `shipOrder`, `listConversations`* | M5.6, M5.7 |
 | U7 Peněženka | `getWallet`, `listWalletTransactions`, `listMyPayouts` | M6.3, M6.6 |
 | U8 Výplata | `getPayoutDetails`, `requestPayout` (`bankAccount`, `saveBankAccount`) | M6.3, M6.4, M6.6 |
-| U9 Osobní údaje, «Změnit heslo» | `getMe`, `updateMe`, `changePassword` | M1.2, M1.6 |
+| U8a Bankovní účet (IBAN) | `getPayoutDetails`, `setPayoutDetails` | M6.3, M6.6 |
+| U9 Osobní údaje | `getMe`, `updateMe` | M1.6 |
+| U9a Změna hesla | `changePassword` | M1.2, M1.6 |
 | U10 Nastavení: тема, размеры, право, выход, удаление | локально; `logout`; `deleteMe` | M7.3, M7.4 |
 | Push-регистрация (Android) | `registerPushToken` | M4.4 |
-| AD0 Administrace | `getBadges` (`adminQueues`) | M7.5 |
-| AD1/AD2 Ruční kontrola | `adminListAiReviews`, `adminDecideAiReview` | M3.7 |
-| AD3/AD4 Nahlášené zprávy | `adminListReports`, `adminResolveReport` | M4.6 |
-| AD5/AD6 Uživatelé a role | `adminListUsers`, `adminSetUserRole` | M7.1 |
+| AD0 Administrace (стек из таба Účet, не отдельный таб) | `getBadges` (`adminQueues`) | M7.5 |
+| AD1/AD2 Ruční kontrola | `adminListAiReviews`, `adminGetAiReview`, `adminDecideAiReview` | M3.7 |
+| AD3/AD4 Nahlášené zprávy | `adminListReports`, `adminGetReport`, `adminResolveReport` | M4.6 |
+| AD5/AD6 Uživatelé a role | `adminListUsers`, `adminGetUser`, `adminSetUserRole` | M7.1 |
 | AD7/AD8 Katalog modelů | `listProducts` (`includeArchived`), `adminCreateProduct`, `adminUpdateProduct`, `adminUploadProductImage` | M7.2 |
-| AD9 Výplaty | `adminListPayouts`, `adminRevealPayoutBankDetails`, `adminDecidePayout` | M6.5 |
-| Админ: заказы и отмена с возвратом (экрана в design.md нет) | `adminListOrders`, `adminSetOrderStatus`, `adminCancelOrder` | M5.8 |
+| AD9 Výplaty | `adminListPayouts` | M6.5 |
+| AD9a Detail výplaty («Zobrazit IBAN», «Schválit», «Zamítnout», «Označit jako vyplacené») | `adminGetPayout`, `adminRevealPayoutBankDetails`, `adminDecidePayout` | M6.5 |
+| AD10 Objednávky | `adminListOrders` | M5.8 |
+| AD11 Detail objednávky («Označit jako odeslané / doručené», «Zrušit a vrátit peníze») | `adminGetOrder`, `adminSetOrderStatus`, `adminCancelOrder` | M5.8 |
 
 \* «Napsat kupujícímu» открывает существующую конверсацию покупателя по этому объявлению, если она
 есть (`listConversations`); создать конверсацию может только покупатель (ТЗ), поэтому без неё
