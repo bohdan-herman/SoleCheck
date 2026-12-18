@@ -1,0 +1,23 @@
+# Local secrets and overrides for `wrangler dev` — copy to .dev.vars (gitignored).
+# Never commit real values; deployed environments use `wrangler secret put <NAME> [--env preview]`.
+
+# Overrides of wrangler.jsonc vars for local development:
+APP_ENV=development
+PUBLIC_API_URL=http://localhost:8787
+BETTER_AUTH_URL=http://localhost:8787
+# Expo Go returns to exp://<this Mac's LAN IP>:8081/--/auth (architecture.md § 10.3).
+ALLOWED_APP_REDIRECTS=solecheck://auth
+AI_MODE=mock
+# No mail leaves the machine locally; the log records only that a mail was sent (D2-1).
+EMAIL_MODE=log-redacted
+
+# Secrets (generate random values locally, e.g. `openssl rand -base64 32`):
+BETTER_AUTH_SECRET=
+REALTIME_TICKET_SECRET=
+GOOGLE_CLIENT_SECRET=
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
+RESEND_API_KEY=
+EXPO_ACCESS_TOKEN=
+PAYOUT_DETAILS_KEY=
+LOG_HASH_SALT=

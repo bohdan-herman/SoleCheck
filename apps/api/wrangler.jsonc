@@ -1,0 +1,200 @@
+// SoleCheck — Cloudflare Worker configuration (architecture.md § 2, § 14).
+//
+// One Worker serves the REST API (/api/v1, Hono), the Queue consumers, the
+// Cron handler and the Durable Object class UserHub. Top level = production
+// (`solecheck`); `env.preview` = `solecheck-preview` (Neon branch dev).
+//
+// Resource ids below are PLACEHOLDERS (all zeros): the author creates the
+// Hyperdrive configs, KV namespaces, R2 buckets and queues in the Cloudflare
+// account and writes the real ids here before the first deploy (plan.md 👤
+// steps). Ids are not secrets. Bindings that Cloudflare does not inherit into
+// an environment (all of them except `migrations`) are repeated in env.preview.
+//
+// Secrets (never in this file): `wrangler secret put <NAME> [--env preview]`,
+// `.dev.vars` locally (names in .dev.vars.example).
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "solecheck",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-03",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+  },
+
+  // Postgres (Neon branch prod) as role solecheck_app through Hyperdrive, caching
+  // DISABLED (read-after-write for reservations and chat, ADR-04).
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "00000000000000000000000000000000",
+      // Local Docker Postgres (docker-compose.yml) for `wrangler dev` and the integration tests; local-only test credentials.
+      "localConnectionString": "postgresql://solecheck_app:solecheck_app_local@localhost:56532/solecheck",
+    },
+  ],
+
+  // Photos: private bucket in the EU jurisdiction, read only through this Worker (§ 12).
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "solecheck-media", "jurisdiction": "eu" }],
+
+  // Facets and photo visibility cache (§ 12).
+  "kv_namespaces": [{ "binding": "CACHE", "id": "00000000000000000000000000000000" }],
+
+  // Workers AI (§ 9). Locally AI_MODE=mock keeps tests and `wrangler dev` off the network.
+  "ai": { "binding": "AI" },
+
+  // ai-checks: one listing per message, retries 30/120/300 s, then the DLQ (§ 9.2).
+  "queues": {
+    "producers": [
+      { "binding": "AI_CHECKS_QUEUE", "queue": "ai-checks" },
+      { "binding": "NOTIFY_QUEUE", "queue": "notifications" },
+    ],
+    "consumers": [
+      {
+        "queue": "ai-checks",
+        "max_batch_size": 1,
+        "max_retries": 3,
+        "retry_delay": 30,
+        "dead_letter_queue": "ai-checks-dlq",
+      },
+      { "queue": "ai-checks-dlq", "max_batch_size": 1 },
+      // Expo Push accepts up to 100 messages per request (§ 11.2).
+      { "queue": "notifications", "max_batch_size": 100, "max_retries": 3 },
+    ],
+  },
+
+  // One UserHub per user: WebSockets of the user's devices (§ 11).
+  "durable_objects": { "bindings": [{ "name": "USER_HUB", "class_name": "UserHub" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["UserHub"] }],
+
+  // namespace_id is account-wide; this project owns 4001–4020 (production 400x, preview 401x).
+  // The binding supports only 10 s or 60 s periods, so RL_AI_SUBMIT (§ 13.3: 20 per hour)
+  // is approximated here per minute; the hourly cap belongs in the database (M3.4).
+  "ratelimits": [
+    { "name": "RL_AUTH", "namespace_id": "4001", "simple": { "limit": 10, "period": 60 } },
+    { "name": "RL_API", "namespace_id": "4002", "simple": { "limit": 300, "period": 60 } },
+    { "name": "RL_UPLOAD", "namespace_id": "4003", "simple": { "limit": 30, "period": 60 } },
+    { "name": "RL_MSG", "namespace_id": "4004", "simple": { "limit": 30, "period": 60 } },
+    { "name": "RL_CHECKOUT", "namespace_id": "4005", "simple": { "limit": 10, "period": 60 } },
+    { "name": "RL_AI_SUBMIT", "namespace_id": "4006", "simple": { "limit": 20, "period": 60 } },
+  ],
+
+  // Declared so `wrangler types` gives the same Env with or without a local .dev.vars,
+  // and so a deploy fails while one is unset. env.preview does not inherit this list.
+  "secrets": {
+    "required": [
+      "BETTER_AUTH_SECRET",
+      "REALTIME_TICKET_SECRET",
+      "GOOGLE_CLIENT_SECRET",
+      "STRIPE_SECRET_KEY",
+      "STRIPE_WEBHOOK_SECRET",
+      "RESEND_API_KEY",
+      "EXPO_ACCESS_TOKEN",
+      "PAYOUT_DETAILS_KEY",
+      "LOG_HASH_SALT",
+    ],
+  },
+
+  "vars": {
+    "APP_ENV": "production",
+    "PUBLIC_API_URL": "https://solecheck.bohdan-herman.workers.dev",
+    "BETTER_AUTH_URL": "https://solecheck.bohdan-herman.workers.dev",
+    // Comma-separated deep links the Google flow may return to (§ 10.3).
+    "ALLOWED_APP_REDIRECTS": "solecheck://auth",
+    // Web OAuth client id (not a secret); set by the author when the client exists (M1.3).
+    "GOOGLE_CLIENT_ID": "",
+    "AI_MODE": "workers-ai",
+    "AI_MODEL_ID": "@cf/meta/llama-4-scout-17b-16e-instruct",
+    "AI_PROMPT_VERSION": "p1",
+    "AI_REVIEW_THRESHOLD_PCT": "90",
+    "AI_DAILY_CAP": "500",
+    "SHIPPING_FEE_CZK": "100",
+    "RESERVATION_MINUTES": "20",
+    "PLATFORM_FEE_BPS": "0",
+    "WALLET_HOLD_DAYS": "0",
+    "AUTO_DELIVERY_DAYS": "14",
+    "PAYOUT_MIN_CZK": "200",
+    // No own domain yet (D2-1): Resend delivers only to the Resend account owner.
+    "EMAIL_FROM": "SoleCheck <onboarding@resend.dev>",
+    "EMAIL_MODE": "resend",
+  },
+
+  "env": {
+    "preview": {
+      "name": "solecheck-preview",
+      "hyperdrive": [
+        {
+          "binding": "HYPERDRIVE",
+          // Hyperdrive config `solecheck-preview` (Neon branch dev, caching off) — placeholder id.
+          "id": "00000000000000000000000000000000",
+          "localConnectionString": "postgresql://solecheck_app:solecheck_app_local@localhost:56532/solecheck",
+        },
+      ],
+      "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "solecheck-media-preview", "jurisdiction": "eu" }],
+      "kv_namespaces": [{ "binding": "CACHE", "id": "00000000000000000000000000000000" }],
+      "ai": { "binding": "AI" },
+      "queues": {
+        "producers": [
+          { "binding": "AI_CHECKS_QUEUE", "queue": "ai-checks-preview" },
+          { "binding": "NOTIFY_QUEUE", "queue": "notifications-preview" },
+        ],
+        "consumers": [
+          {
+            "queue": "ai-checks-preview",
+            "max_batch_size": 1,
+            "max_retries": 3,
+            "retry_delay": 30,
+            "dead_letter_queue": "ai-checks-dlq-preview",
+          },
+          { "queue": "ai-checks-dlq-preview", "max_batch_size": 1 },
+          { "queue": "notifications-preview", "max_batch_size": 100, "max_retries": 3 },
+        ],
+      },
+      "durable_objects": { "bindings": [{ "name": "USER_HUB", "class_name": "UserHub" }] },
+      "ratelimits": [
+        { "name": "RL_AUTH", "namespace_id": "4011", "simple": { "limit": 10, "period": 60 } },
+        { "name": "RL_API", "namespace_id": "4012", "simple": { "limit": 300, "period": 60 } },
+        { "name": "RL_UPLOAD", "namespace_id": "4013", "simple": { "limit": 30, "period": 60 } },
+        { "name": "RL_MSG", "namespace_id": "4014", "simple": { "limit": 30, "period": 60 } },
+        { "name": "RL_CHECKOUT", "namespace_id": "4015", "simple": { "limit": 10, "period": 60 } },
+        { "name": "RL_AI_SUBMIT", "namespace_id": "4016", "simple": { "limit": 20, "period": 60 } },
+      ],
+      "secrets": {
+        "required": [
+          "BETTER_AUTH_SECRET",
+          "REALTIME_TICKET_SECRET",
+          "GOOGLE_CLIENT_SECRET",
+          "STRIPE_SECRET_KEY",
+          "STRIPE_WEBHOOK_SECRET",
+          "RESEND_API_KEY",
+          "EXPO_ACCESS_TOKEN",
+          "PAYOUT_DETAILS_KEY",
+          "LOG_HASH_SALT",
+        ],
+      },
+      "vars": {
+        "APP_ENV": "preview",
+        "PUBLIC_API_URL": "https://solecheck-preview.bohdan-herman.workers.dev",
+        "BETTER_AUTH_URL": "https://solecheck-preview.bohdan-herman.workers.dev",
+        "ALLOWED_APP_REDIRECTS": "solecheck://auth",
+        "GOOGLE_CLIENT_ID": "",
+        "AI_MODE": "workers-ai",
+        "AI_MODEL_ID": "@cf/meta/llama-4-scout-17b-16e-instruct",
+        "AI_PROMPT_VERSION": "p1",
+        "AI_REVIEW_THRESHOLD_PCT": "90",
+        "AI_DAILY_CAP": "500",
+        "SHIPPING_FEE_CZK": "100",
+        "RESERVATION_MINUTES": "20",
+        "PLATFORM_FEE_BPS": "0",
+        "WALLET_HOLD_DAYS": "0",
+        "AUTO_DELIVERY_DAYS": "14",
+        "PAYOUT_MIN_CZK": "200",
+        "EMAIL_FROM": "SoleCheck <onboarding@resend.dev>",
+        "EMAIL_MODE": "resend",
+      },
+    },
+  },
+}

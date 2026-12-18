@@ -7,6 +7,7 @@
     "node": ">=24.11"
   },
   "scripts": {
+    "dev:api": "pnpm --filter @solecheck/api dev",
     "typecheck": "tsc -p tsconfig.json && pnpm -r --parallel typecheck",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",

@@ -52,7 +52,7 @@
   `hono`, `@prisma/*`.
 - *Тесты:* unit для `money.ts` (Kč ↔ минимальные единицы Stripe ×100, форматирование «5 890 Kč»).
 
-**M0.3 · Скелет Worker'а (Hono)** (1 д)
+[x] **M0.3 · Скелет Worker'а (Hono)** (1 д)
 - *Зависит от:* M0.2
 - *Файлы:* `apps/api/{package.json,wrangler.jsonc,tsconfig.json,vitest.config.ts}`,
   `src/index.ts` (fetch/queue/scheduled, экспорт `UserHub`-заглушки), `src/routes/health.ts`,

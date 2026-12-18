@@ -1,0 +1,24 @@
+{
+  "name": "@solecheck/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare": "wrangler types",
+    "dev": "wrangler dev --local --ip 0.0.0.0",
+    "build": "wrangler deploy --dry-run --outdir .wrangler/dist --env preview",
+    "typecheck": "tsc -p tsconfig.json",
+    "types:check": "wrangler types --check",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@solecheck/contracts": "workspace:*",
+    "@solecheck/domain": "workspace:*",
+    "hono": "4.13.23",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.10.4",
+    "wrangler": "4.171.1"
+  }
+}

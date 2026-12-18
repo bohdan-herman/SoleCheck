@@ -30,6 +30,10 @@ pnpm lint                    # ESLint (typescript-eslint strict, type-aware)
 pnpm typecheck               # tsc in every package
 pnpm format:check            # Prettier (pnpm format writes)
 pnpm test                    # unit tests (Vitest) + every package's own tests
+
+cp apps/api/.dev.vars.example apps/api/.dev.vars   # local overrides and random local secrets
+pnpm dev:api                 # wrangler dev --local on http://0.0.0.0:8787 (no remote bindings)
+pnpm --filter @solecheck/api build   # Worker bundle (wrangler deploy --dry-run, nothing uploaded)
 ```
 
 Secrets never go into the repository: `wrangler secret put`, `.dev.vars` and `.env` (both

@@ -1,0 +1,32 @@
+import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { readConfig } from './config.ts';
+import type { AppEnv } from './env.ts';
+import { configRoutes } from './routes/config.ts';
+import { healthRoutes } from './routes/health.ts';
+import { errorResponse, notFound, onError } from './server/security/errors.ts';
+import { securityHeaders } from './server/security/headers.ts';
+import { requestLogger } from './server/security/log.ts';
+import { requestId } from './server/security/request-id.ts';
+
+export const API_BASE_PATH = '/api/v1';
+
+/** JSON request bodies are small (architecture.md § 13.4); photo uploads get their own limit (§ 12). */
+export const MAX_JSON_BODY_BYTES = 64 * 1024;
+
+const jsonBodyLimit = bodyLimit({
+  maxSize: MAX_JSON_BODY_BYTES,
+  onError: (c) => errorResponse(c, 413, 'payload_too_large'),
+});
+
+export const app = new Hono<AppEnv>()
+  .use(requestId, requestLogger, securityHeaders)
+  .use('/api/*', jsonBodyLimit)
+  .use('/api/*', async (c, next) => {
+    c.set('config', readConfig(c.env));
+    await next();
+  })
+  .route(`${API_BASE_PATH}/health`, healthRoutes)
+  .route(`${API_BASE_PATH}/config`, configRoutes)
+  .notFound(notFound)
+  .onError(onError);
