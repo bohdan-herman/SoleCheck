@@ -1,0 +1,2833 @@
+openapi: 3.1.0
+info:
+  title: SoleCheck API
+  version: 0.1.0
+  summary: REST API мобильного приложения SoleCheck (MVP).
+  description: |
+    Контракт MVP. Архитектура и правила — `docs/architecture.md`.
+
+    Общие правила:
+    - Базовый путь `/api/v1`. Только JSON (`application/json; charset=utf-8`), кроме загрузки фото
+      (`multipart/form-data`) и выдачи медиа (бинарные ответы).
+    - Авторизация: `Authorization: Bearer <session token>`. Токен выдают `/auth/login`,
+      `/auth/register` и `/auth/exchange`. Эндпоинты без `security` доступны анонимно;
+      `security: [{bearer: []}, {}]` — токен необязателен (меняет видимость данных).
+    - Роль `admin` нужна для всех `/admin/*` (иначе 403 `forbidden`).
+    - Чужой или несуществующий ресурс → одинаково `404 not_found`.
+    - Неподтверждённый email: продажа, чат и оформление заказа → `403 email_not_verified`.
+    - Деньги — целые Kč (`*Czk`). Размеры — EU (`sizeEu`), шаг 0.5.
+    - Время — RFC 3339 UTC. ID — UUID.
+    - Пагинация — cursor (keyset): ответ `{ items, nextCursor }`; `nextCursor = null` — конец.
+      Курсор непрозрачный (base64url), действует только с теми же фильтрами и сортировкой.
+    - Идемпотентность: заголовок `Idempotency-Key` (UUID) обязателен там, где указан. Повтор с тем же
+      ключом и телом возвращает сохранённый ответ; с другим телом — `422 idempotency_mismatch`.
+    - Ошибки — единый формат `Error` (см. components). Тексты `message` на чешском для показа
+      пользователю; клиент решает по `code`.
+    - Rate limiting — `429 rate_limited` с заголовком `Retry-After` (секунды).
+    - WebSocket-протокол чата описан в `docs/architecture.md` § 11.3.
+servers:
+  - url: https://solecheck.{subdomain}.workers.dev/api/v1
+    description: prod
+    variables:
+      subdomain: { default: bohdan-herman }
+  - url: https://solecheck-preview.{subdomain}.workers.dev/api/v1
+    description: preview / dev
+    variables:
+      subdomain: { default: bohdan-herman }
+  - url: http://localhost:8787/api/v1
+    description: local (wrangler dev)
+
+tags:
+  - name: system
+  - name: auth
+  - name: me
+  - name: catalog
+  - name: selling
+  - name: media
+  - name: chat
+  - name: realtime
+  - name: checkout
+  - name: orders
+  - name: wallet
+  - name: webhooks
+  - name: admin
+
+security:
+  - bearer: []
+
+paths:
+  # ───────────────────────────── system ─────────────────────────────
+  /health:
+    get:
+      tags: [system]
+      operationId: health
+      security: []
+      summary: Проверка живости (без обращения к БД)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, env, version]
+                properties:
+                  status: { const: ok }
+                  env: { type: string, enum: [development, preview, production] }
+                  version: { type: string }
+
+  /config:
+    get:
+      tags: [system]
+      operationId: getPublicConfig
+      security: []
+      summary: Публичная бизнес-конфигурация для приложения
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicConfig' }
+
+  # ───────────────────────────── auth ─────────────────────────────
+  /auth/register:
+    post:
+      tags: [auth]
+      operationId: register
+      security: []
+      summary: Регистрация email + пароль; отправляет код подтверждения
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password, name]
+              properties:
+                email: { type: string, format: email, maxLength: 255 }
+                password: { type: string, minLength: 10, maxLength: 128 }
+                name: { type: string, minLength: 2, maxLength: 100 }
+      responses:
+        '201':
+          description: Создан, сессия выдана (email ещё не подтверждён)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthSession' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '409':
+          description: '`email_taken`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422':
+          description: '`weak_password`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      summary: Вход по email и паролю
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, maxLength: 128 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthSession' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401':
+          description: '`invalid_credentials` (одинаково для неизвестного email и неверного пароля)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      summary: Отзывает текущую сессию, удаляет push-токен устройства, закрывает WS устройства
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                pushToken: { type: string, maxLength: 255 }
+      responses:
+        '204': { description: Выход выполнен }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /auth/email/verify/request:
+    post:
+      tags: [auth]
+      operationId: requestEmailVerification
+      summary: Повторно отправить 6-значный код подтверждения email
+      responses:
+        '202': { description: Код отправлен (если email ещё не подтверждён) }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /auth/email/verify/confirm:
+    post:
+      tags: [auth]
+      operationId: confirmEmailVerification
+      summary: Подтвердить email кодом
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code]
+              properties:
+                code: { type: string, pattern: '^[0-9]{6}$' }
+      responses:
+        '200':
+          description: Подтверждено
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422':
+          description: '`invalid_code` | `code_expired` | `too_many_attempts`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /auth/password/forgot:
+    post:
+      tags: [auth]
+      operationId: forgotPassword
+      security: []
+      summary: Отправить код сброса пароля. Ответ одинаковый, существует email или нет
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        '202': { description: Принято }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /auth/password/reset:
+    post:
+      tags: [auth]
+      operationId: resetPassword
+      security: []
+      summary: Сброс пароля по коду; отзывает все сессии пользователя
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, code, newPassword]
+              properties:
+                email: { type: string, format: email }
+                code: { type: string, pattern: '^[0-9]{6}$' }
+                newPassword: { type: string, minLength: 10, maxLength: 128 }
+      responses:
+        '204': { description: Пароль изменён }
+        '422':
+          description: '`invalid_code` | `code_expired` | `too_many_attempts` | `weak_password`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /auth/password/change:
+    post:
+      tags: [auth]
+      operationId: changePassword
+      summary: Смена пароля (для аккаунтов с паролем); отзывает остальные сессии
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword: { type: string, maxLength: 128 }
+                newPassword: { type: string, minLength: 10, maxLength: 128 }
+      responses:
+        '204': { description: Изменён }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422':
+          description: '`invalid_credentials` | `weak_password` | `no_password` (аккаунт только Google)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /auth/google/start:
+    get:
+      tags: [auth]
+      operationId: googleStart
+      security: []
+      summary: Начало Google OAuth (открывается в системном браузере)
+      description: |
+        Проверяет `redirect_uri` по allowlist (`ALLOWED_APP_REDIRECTS`) и перенаправляет на Google
+        через Better Auth. После входа браузер вернётся на `redirect_uri?code=…` (или `?error=…`).
+      parameters:
+        - name: redirect_uri
+          in: query
+          required: true
+          schema: { type: string, maxLength: 300 }
+          example: solecheck://auth
+        - name: code_challenge
+          in: query
+          required: true
+          description: base64url(SHA-256(code_verifier)), 43 символа
+          schema: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+        - name: code_challenge_method
+          in: query
+          required: true
+          schema: { const: S256 }
+      responses:
+        '302': { description: Редирект на Google }
+        '400':
+          description: '`invalid_redirect_uri` | `validation_failed` (HTML-страница с ошибкой)'
+
+  /auth/google/complete:
+    get:
+      tags: [auth]
+      operationId: googleComplete
+      security: []
+      summary: Внутренний шаг после callback Better Auth; выдаёт одноразовый код и редиректит в приложение
+      parameters:
+        - name: state
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '302': { description: 'Редирект на `redirect_uri?code=…` или `redirect_uri?error=oauth_failed`' }
+
+  /auth/exchange:
+    post:
+      tags: [auth]
+      operationId: exchangeCode
+      security: []
+      summary: Обмен одноразового кода (60 с, одно использование) + PKCE verifier на сессию
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code, codeVerifier]
+              properties:
+                code: { type: string, minLength: 43, maxLength: 64 }
+                codeVerifier: { type: string, minLength: 43, maxLength: 128 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthSession' }
+        '400':
+          description: '`invalid_code` (истёк, использован или verifier не подходит)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  # ───────────────────────────── me ─────────────────────────────
+  /me:
+    get:
+      tags: [me]
+      operationId: getMe
+      summary: Мой профиль
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    patch:
+      tags: [me]
+      operationId: updateMe
+      summary: Изменить имя или телефон
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                name: { type: string, minLength: 2, maxLength: 100 }
+                phone:
+                  type: [string, 'null']
+                  pattern: '^\+[1-9][0-9]{7,14}$'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      tags: [me]
+      operationId: deleteMe
+      summary: Удаление (анонимизация) аккаунта (Q10)
+      responses:
+        '204': { description: Удалён }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: '`open_orders` | `wallet_not_empty` | `last_admin`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /me/badges:
+    get:
+      tags: [me]
+      operationId: getBadges
+      summary: Счётчики для бейджей вкладок
+      responses:
+        '200':
+          description: Счётчики для вкладок
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Badges' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /me/listings:
+    get:
+      tags: [me, selling]
+      operationId: listMyListings
+      summary: Мои объявления
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: array
+            items: { $ref: '#/components/schemas/ListingStatus' }
+          style: form
+          explode: true
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/MyListingSummary' } }
+                  nextCursor: { $ref: '#/components/schemas/NextCursor' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /me/push-tokens:
+    post:
+      tags: [me]
+      operationId: registerPushToken
+      summary: Регистрация Expo push-токена (Android-сборка). Повтор обновляет last_seen_at
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token, platform]
+              properties:
+                token: { type: string, pattern: '^Expo(nent)?PushToken\[.+\]$', maxLength: 255 }
+                platform: { type: string, enum: [android, ios] }
+      responses:
+        '204': { description: Сохранено }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # ───────────────────────────── catalog ─────────────────────────────
+  /products:
+    get:
+      tags: [catalog]
+      operationId: listProducts
+      security: []
+      summary: Каталог моделей (выбор модели при продаже, админка)
+      parameters:
+        - name: q
+          in: query
+          description: Поиск по бренду, модели, расцветке, SKU (триграммы)
+          schema: { type: string, minLength: 2, maxLength: 80 }
+        - name: brand
+          in: query
+          schema: { type: array, items: { type: string, maxLength: 50 } }
+          style: form
+          explode: true
+        - name: includeArchived
+          in: query
+          description: Только для админа
+          schema: { type: boolean, default: false }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Product' } }
+                  nextCursor: { $ref: '#/components/schemas/NextCursor' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+
+  /products/{productId}:
+    parameters:
+      - $ref: '#/components/parameters/ProductId'
+    get:
+      tags: [catalog]
+      operationId: getProduct
+      summary: Модель из каталога
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Product' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /catalog/facets:
+    get:
+      tags: [catalog]
+      operationId: getFacets
+      security: []
+      summary: Значения для фильтра (бренды, цвета, диапазон цен) по активным объявлениям; кэш KV 60 с
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Facets' }
+
+  /listings:
+    get:
+      tags: [catalog]
+      operationId: searchListings
+      security: [{ bearer: [] }, {}]
+      summary: Публичный каталог объявлений (status active и sold) с фильтрами
+      description: |
+        По умолчанию только `active`. Размер: либо `sizeEu`, либо `size` + `sizeSystem`
+        (US/UK пересчитываются в EU на сервере по таблицам бренда из `packages/domain`).
+        `sold` показываются только при `includeSold=true`.
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string, minLength: 2, maxLength: 80 }
+        - name: productId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: brand
+          in: query
+          schema: { type: array, maxItems: 20, items: { type: string, maxLength: 50 } }
+          style: form
+          explode: true
+        - name: model
+          in: query
+          schema: { type: string, maxLength: 100 }
+        - name: sizeEu
+          in: query
+          schema: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/SizeEu' } }
+          style: form
+          explode: true
+        - name: size
+          in: query
+          schema: { type: array, maxItems: 20, items: { type: number, multipleOf: 0.5, minimum: 1, maximum: 52 } }
+          style: form
+          explode: true
+        - name: sizeSystem
+          in: query
+          schema: { type: string, enum: [EU, US, UK], default: EU }
+        - name: priceMin
+          in: query
+          schema: { type: integer, minimum: 0 }
+        - name: priceMax
+          in: query
+          schema: { type: integer, minimum: 0 }
+        - name: condition
+          in: query
+          schema: { $ref: '#/components/schemas/ListingCondition' }
+        - name: minAiScore
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 10 }
+        - name: color
+          in: query
+          schema: { type: array, maxItems: 12, items: { $ref: '#/components/schemas/PrimaryColor' } }
+          style: form
+          explode: true
+        - name: category
+          in: query
+          schema: { type: array, items: { $ref: '#/components/schemas/ProductCategory' } }
+          style: form
+          explode: true
+        - name: gender
+          in: query
+          schema: { type: array, items: { $ref: '#/components/schemas/ProductGender' } }
+          style: form
+          explode: true
+        - name: releaseYearMin
+          in: query
+          schema: { type: integer, minimum: 1970, maximum: 2100 }
+        - name: releaseYearMax
+          in: query
+          schema: { type: integer, minimum: 1970, maximum: 2100 }
+        - name: saleType
+          in: query
+          description: В MVP принимается только `fixed`; UI фильтр не показывает
+          schema: { type: string, enum: [fixed] }
+        - name: includeSold
+          in: query
+          schema: { type: boolean, default: false }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [newest, price_asc, price_desc, ai_desc], default: newest }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor, total]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/ListingCard' } }
+                  nextCursor: { $ref: '#/components/schemas/NextCursor' }
+                  total:
+                    type: [integer, 'null']
+                    description: Число объявлений по фильтру («Zobrazit 128 párů»), только на первой странице; иначе null
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    post:
+      tags: [selling]
+      operationId: createListing
+      summary: Создать черновик объявления
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ListingInput' }
+      responses:
+        '201':
+          description: Создан
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ListingDetail' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: '`email_not_verified` | `phone_required`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422':
+          description: '`product_archived`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /listings/{listingId}:
+    parameters:
+      - $ref: '#/components/parameters/ListingId'
+    get:
+      tags: [catalog]
+      operationId: getListing
+      security: [{ bearer: [] }, {}]
+      summary: Деталь объявления. Публичное — всем; черновики и прочее — владельцу и админу
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ListingDetail' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [selling]
+      operationId: updateListing
+      summary: Правка. В draft/rejected/withdrawn — все поля; в active — только priceCzk и description
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ListingPatch' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ListingDetail' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`invalid_state` | `version_conflict` | `reserved`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      tags: [selling]
+      operationId: deleteListing
+      summary: Удалить черновик / отклонённое / снятое объявление без заказов (фото удаляются из R2)
+      responses:
+        '204': { description: Удалено }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidState' }
+
+  /listings/{listingId}/photos/{angle}:
+    parameters:
+      - $ref: '#/components/parameters/ListingId'
+      - name: angle
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/PhotoAngle' }
+    put:
+      tags: [selling, media]
+      operationId: uploadListingPhoto
+      summary: Загрузить (заменить) фото угла. Только в draft
+      description: |
+        Части: `full` (JPEG, длинная сторона ≤ 1600 px, ≤ 2 MiB) и `thumb` (JPEG, ≤ 480 px, ≤ 300 KiB).
+        Сервер проверяет magic bytes, размеры, вырезает EXIF, считает SHA-256.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [full, thumb]
+              properties:
+                full: { type: string, contentMediaType: image/jpeg }
+                thumb: { type: string, contentMediaType: image/jpeg }
+      responses:
+        '200':
+          description: Сохранено
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ListingPhoto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidState' }
+        '413':
+          description: '`payload_too_large`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415':
+          description: '`unsupported_media_type` (не JPEG по magic bytes)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    delete:
+      tags: [selling, media]
+      operationId: deleteListingPhoto
+      summary: Удалить фото угла
+      responses:
+        '204': { description: Удалено }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidState' }
+
+  /listings/{listingId}/submit:
+    parameters:
+      - $ref: '#/components/parameters/ListingId'
+    post:
+      tags: [selling]
+      operationId: submitListing
+      summary: draft → checking; ставит AI-проверку в очередь
+      responses:
+        '202':
+          description: Принято
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AiCheck' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: '`email_not_verified` | `phone_required`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidState' }
+        '422':
+          description: '`photos_incomplete` (не все 6 углов)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: '`rate_limited` | `ai_daily_cap` (дневной лимит проверок; попробовать завтра)'
+          headers:
+            Retry-After: { schema: { type: integer } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /listings/{listingId}/unsubmit:
+    parameters:
+      - $ref: '#/components/parameters/ListingId'
+    post:
+      tags: [selling]
+      operationId: unsubmitListing
+      summary: checking → draft, только пока проверка в статусе queued
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ListingDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidState' }
+
+  /listings/{listingId}/withdraw:
+    parameters:
+      - $ref: '#/components/parameters/ListingId'
+    post:
+      tags: [selling]
+      operationId: withdrawListing
+      summary: active → withdrawn (Q6). Нельзя во время резерва
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ListingDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`invalid_state` | `reserved`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /listings/{listingId}/reopen:
+    parameters:
+      - $ref: '#/components/parameters/ListingId'
+    post:
+      tags: [selling]
+      operationId: reopenListing
+      summary: rejected | withdrawn → draft (для правок и повторной проверки)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ListingDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidState' }
+
+  /listings/{listingId}/ai-checks:
+    parameters:
+      - $ref: '#/components/parameters/ListingId'
+    get:
+      tags: [selling]
+      operationId: listListingAiChecks
+      summary: История проверок своего объявления (новые первыми). Админ — любого
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/AiCheck' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ───────────────────────────── media ─────────────────────────────
+  /media/{key}:
+    get:
+      tags: [media]
+      operationId: getMedia
+      security: [{ bearer: [] }, {}]
+      summary: Выдача файла из R2 с проверкой видимости
+      description: |
+        `key` — путь объекта (`listings/{id}/{photoId}.jpg`, `…_t.jpg`, `chat/{conversationId}/{id}.jpg`,
+        `products/{id}/{id}.jpg`), URL-кодированный целиком. Публичные фото: `Cache-Control: public,
+        max-age=31536000, immutable`; приватные: `private, no-store`. Поддерживается `If-None-Match` (ETag = sha256).
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema: { type: string, maxLength: 200, pattern: '^(listings|chat|products)/[0-9a-f-]{36}/[0-9a-f-]{36}(_t)?\.(jpg|png|webp)$' }
+      responses:
+        '200':
+          description: Файл
+          content:
+            image/jpeg: { schema: { type: string, contentMediaType: image/jpeg } }
+            image/png: { schema: { type: string, contentMediaType: image/png } }
+            image/webp: { schema: { type: string, contentMediaType: image/webp } }
+        '304': { description: Не изменился }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ───────────────────────────── chat ─────────────────────────────
+  /conversations:
+    get:
+      tags: [chat]
+      operationId: listConversations
+      summary: Мои конверсации (как покупатель и как продавец), по last_message_at убыв.
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Conversation' } }
+                  nextCursor: { $ref: '#/components/schemas/NextCursor' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [chat]
+      operationId: openConversation
+      summary: Получить или создать конверсацию покупателя по объявлению (одна на пару и объявление)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [listingId]
+              properties:
+                listingId: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Уже существовала
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Conversation' }
+        '201':
+          description: Создана
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Conversation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: '`email_not_verified`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422':
+          description: '`own_listing` (продавец не пишет сам себе)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /conversations/{conversationId}:
+    parameters:
+      - $ref: '#/components/parameters/ConversationId'
+    get:
+      tags: [chat]
+      operationId: getConversation
+      summary: Конверсация
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Conversation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /conversations/{conversationId}/messages:
+    parameters:
+      - $ref: '#/components/parameters/ConversationId'
+    get:
+      tags: [chat]
+      operationId: listMessages
+      summary: Сообщения. По умолчанию новые первыми (cursor назад); `after` — догрузка новых после переподключения
+      parameters:
+        - name: after
+          in: query
+          description: ID сообщения; вернуть более новые, по возрастанию (до `limit`)
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Message' } }
+                  nextCursor: { $ref: '#/components/schemas/NextCursor' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [chat]
+      operationId: sendMessage
+      summary: Отправить сообщение (идемпотентно по clientMessageId)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [clientMessageId]
+              anyOf:
+                - required: [body]
+                - required: [imageKey]
+              properties:
+                clientMessageId: { type: string, format: uuid }
+                body: { type: string, minLength: 1, maxLength: 2000 }
+                imageKey:
+                  type: string
+                  description: Ключ, полученный из POST /conversations/{id}/images этой же конверсации
+                  maxLength: 200
+      responses:
+        '200':
+          description: Повтор (сообщение уже было создано с этим clientMessageId)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+        '201':
+          description: Создано
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: '`email_not_verified`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /conversations/{conversationId}/images:
+    parameters:
+      - $ref: '#/components/parameters/ConversationId'
+    post:
+      tags: [chat, media]
+      operationId: uploadChatImage
+      summary: Загрузить фото для сообщения (JPEG ≤ 2 MiB, ≤ 1600 px)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [full]
+              properties:
+                full: { type: string, contentMediaType: image/jpeg }
+      responses:
+        '201':
+          description: Загружено (неиспользованные ключи удаляются через 24 ч)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [imageKey, imageUrl]
+                properties:
+                  imageKey: { type: string }
+                  imageUrl: { type: string, format: uri }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413':
+          description: '`payload_too_large`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415':
+          description: '`unsupported_media_type`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /conversations/{conversationId}/read:
+    parameters:
+      - $ref: '#/components/parameters/ConversationId'
+    post:
+      tags: [chat]
+      operationId: markConversationRead
+      summary: Отметить входящие до lastMessageId включительно как прочитанные
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [lastMessageId]
+              properties:
+                lastMessageId: { type: string, format: uuid }
+      responses:
+        '204': { description: OK }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /messages/{messageId}/report:
+    parameters:
+      - name: messageId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [chat]
+      operationId: reportMessage
+      summary: Пожаловаться на входящее сообщение (только получатель; повтор — 200)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: { $ref: '#/components/schemas/ReportReason' }
+                note: { type: string, maxLength: 500 }
+      responses:
+        '200':
+          description: Жалоба уже была
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessageReport' }
+        '201':
+          description: Создана
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessageReport' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422':
+          description: '`own_message`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  # ───────────────────────────── realtime ─────────────────────────────
+  /realtime/ticket:
+    post:
+      tags: [realtime]
+      operationId: createRealtimeTicket
+      summary: Одноразовый тикет (60 с) для подключения к WebSocket
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [deviceId]
+              properties:
+                deviceId: { type: string, format: uuid, description: Случайный UUID установки приложения }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ticket, url, expiresAt]
+                properties:
+                  ticket: { type: string }
+                  url: { type: string, format: uri, description: 'wss://…/api/v1/realtime' }
+                  expiresAt: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /realtime:
+    get:
+      tags: [realtime]
+      operationId: connectRealtime
+      security: []
+      summary: WebSocket upgrade (протокол — architecture.md § 11.3)
+      parameters:
+        - name: ticket
+          in: query
+          required: true
+          schema: { type: string }
+        - name: Upgrade
+          in: header
+          required: true
+          schema: { const: websocket }
+      responses:
+        '101': { description: Switching Protocols }
+        '401':
+          description: '`invalid_ticket` (подпись, срок или повтор nonce)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '426': { description: Ожидался WebSocket upgrade }
+
+  # ───────────────────────────── checkout ─────────────────────────────
+  /checkout/quote:
+    post:
+      tags: [checkout]
+      operationId: quoteCheckout
+      summary: Проверить корзину и посчитать заказы по продавцам (ничего не резервирует)
+      security: [{ bearer: [] }, {}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [listingIds]
+              properties:
+                listingIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  uniqueItems: true
+                  items: { type: string, format: uuid }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CheckoutQuote' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+
+  /checkout:
+    post:
+      tags: [checkout]
+      operationId: createCheckout
+      summary: Резервирует пары, создаёт заказы (по продавцам) и Stripe PaymentIntent
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CheckoutInput' }
+      responses:
+        '201':
+          description: Создан платёж; клиент открывает PaymentSheet с clientSecret
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CheckoutSession' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: '`email_not_verified`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: |
+            `listing_unavailable` — одна или несколько пар проданы, сняты или зарезервированы
+            (`details.listingIds`); `own_listing`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/IdempotencyMismatch' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '502':
+          description: '`payment_provider_error` (Stripe недоступен; резерв снят)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /payments/{paymentId}:
+    parameters:
+      - $ref: '#/components/parameters/PaymentId'
+    get:
+      tags: [checkout]
+      operationId: getPayment
+      summary: Статус платежа (опрос после PaymentSheet; при необходимости сверяется со Stripe)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /payments/{paymentId}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/PaymentId'
+    post:
+      tags: [checkout]
+      operationId: cancelPayment
+      summary: Покупатель отказался от оплаты; PI отменяется, резерв снимается, заказы cancelled
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`invalid_state` (уже оплачен или в обработке)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  # ───────────────────────────── orders ─────────────────────────────
+  /orders:
+    get:
+      tags: [orders]
+      operationId: listOrders
+      summary: Мои покупки (`role=buyer`) или продажи (`role=seller`, только оплаченные)
+      parameters:
+        - name: role
+          in: query
+          required: true
+          schema: { type: string, enum: [buyer, seller] }
+        - name: status
+          in: query
+          schema: { type: array, items: { $ref: '#/components/schemas/OrderStatus' } }
+          style: form
+          explode: true
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Order' } }
+                  nextCursor: { $ref: '#/components/schemas/NextCursor' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /orders/{orderId}:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    get:
+      tags: [orders]
+      operationId: getOrder
+      summary: Заказ
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /orders/{orderId}/ship:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [orders]
+      operationId: shipOrder
+      summary: Продавец отмечает отправку (new + paid → shipped)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                trackingNumber: { type: string, maxLength: 64, pattern: '^[A-Za-z0-9 -]+$' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidState' }
+
+  /orders/{orderId}/confirm-delivery:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [orders]
+      operationId: confirmDelivery
+      summary: Покупатель подтверждает получение (shipped → delivered), запускает разблокировку денег продавцу
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidState' }
+
+  # ───────────────────────────── wallet ─────────────────────────────
+  /wallet:
+    get:
+      tags: [wallet]
+      operationId: getWallet
+      summary: Балансы кошелька
+      responses:
+        '200':
+          description: Балансы (нули, если продаж ещё не было)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Wallet' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /wallet/transactions:
+    get:
+      tags: [wallet]
+      operationId: listWalletTransactions
+      summary: История проводок кошелька
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/WalletTransaction' } }
+                  nextCursor: { $ref: '#/components/schemas/NextCursor' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /wallet/payout-details:
+    get:
+      tags: [wallet]
+      operationId: getPayoutDetails
+      summary: Мои реквизиты для вывода
+      responses:
+        '200':
+          description: OK (IBAN не возвращается целиком)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PayoutDetails' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Реквизиты не заданы, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    put:
+      tags: [wallet]
+      operationId: setPayoutDetails
+      summary: Сохранить IBAN и владельца счёта
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [iban, accountHolder]
+              properties:
+                iban: { type: string, minLength: 15, maxLength: 34, description: 'Пробелы допускаются; проверка mod-97' }
+                accountHolder: { type: string, minLength: 2, maxLength: 100 }
+      responses:
+        '200':
+          description: Сохранено
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PayoutDetails' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422':
+          description: '`invalid_iban`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /wallet/payouts:
+    get:
+      tags: [wallet]
+      operationId: listMyPayouts
+      summary: Мои заявки на вывод
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Payout' } }
+                  nextCursor: { $ref: '#/components/schemas/NextCursor' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [wallet]
+      operationId: requestPayout
+      summary: Заявка на вывод (available → payout_reserved)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [amountCzk]
+              properties:
+                amountCzk: { type: integer, minimum: 1 }
+      responses:
+        '201':
+          description: Создана
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payout' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: '`payout_open` (уже есть открытая заявка)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422':
+          description: '`insufficient_funds` | `below_minimum` | `payout_details_missing` | `idempotency_mismatch`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  # ───────────────────────────── webhooks ─────────────────────────────
+  /webhooks/stripe:
+    post:
+      tags: [webhooks]
+      operationId: stripeWebhook
+      security: []
+      summary: Вебхук Stripe (проверка подписи, идемпотентно по event.id)
+      parameters:
+        - name: Stripe-Signature
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, description: Stripe Event (сырой body для проверки подписи) }
+      responses:
+        '200': { description: Принято (в том числе дубликат или неинтересный тип) }
+        '400': { description: '`invalid_signature`' }
+        '500': { description: Ошибка обработки — Stripe повторит }
+
+  # ───────────────────────────── admin ─────────────────────────────
+  /admin/ai-reviews:
+    get:
+      tags: [admin]
+      operationId: adminListAiReviews
+      summary: Очередь ручной проверки (needs_review), старые первыми
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/AdminAiReviewItem' } }
+                  nextCursor: { $ref: '#/components/schemas/NextCursor' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/ai-reviews/{aiCheckId}/decision:
+    parameters:
+      - name: aiCheckId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [admin]
+      operationId: adminDecideAiReview
+      summary: Решение по ручной проверке
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [approve, reject] }
+                authenticityPct: { type: number, minimum: 0, maximum: 100 }
+                conditionScore: { type: integer, minimum: 1, maximum: 10 }
+                defects: { type: array, maxItems: 12, items: { $ref: '#/components/schemas/AiDefect' } }
+                note: { type: string, maxLength: 1000, description: Для reject обязательна (показывается продавцу) }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AiCheck' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidState' }
+        '422': { $ref: '#/components/responses/IdempotencyMismatch' }
+
+  /admin/reports:
+    get:
+      tags: [admin]
+      operationId: adminListReports
+      summary: Жалобы на сообщения
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/ReportStatus' }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/AdminReportItem' } }
+                  nextCursor: { $ref: '#/components/schemas/NextCursor' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/reports/{reportId}/resolve:
+    parameters:
+      - name: reportId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [admin]
+      operationId: adminResolveReport
+      summary: Закрыть жалобу
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action]
+              properties:
+                action: { type: string, enum: [dismiss, hide_message] }
+                blockListing: { type: boolean, default: false, description: 'Также перевести объявление в rejected' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessageReport' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidState' }
+
+  /admin/users:
+    get:
+      tags: [admin]
+      operationId: adminListUsers
+      summary: Пользователи
+      parameters:
+        - name: q
+          in: query
+          description: Часть email или имени
+          schema: { type: string, minLength: 2, maxLength: 100 }
+        - name: role
+          in: query
+          schema: { $ref: '#/components/schemas/UserRole' }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/AdminUser' } }
+                  nextCursor: { $ref: '#/components/schemas/NextCursor' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/users/{userId}/role:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [admin]
+      operationId: adminSetUserRole
+      summary: Сменить роль пользователя
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [role]
+              properties:
+                role: { $ref: '#/components/schemas/UserRole' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUser' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`last_admin`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /admin/products:
+    post:
+      tags: [admin]
+      operationId: adminCreateProduct
+      summary: Добавить модель в каталог
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductInput' }
+      responses:
+        '201':
+          description: Создана
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Product' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: '`sku_taken`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /admin/products/{productId}:
+    parameters:
+      - $ref: '#/components/parameters/ProductId'
+    patch:
+      tags: [admin]
+      operationId: adminUpdateProduct
+      summary: Изменить модель
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ProductPatch'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Product' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`sku_taken`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      tags: [admin]
+      operationId: adminDeleteProduct
+      summary: Удаляет модель без объявлений; иначе 409 (используйте isArchived)
+      responses:
+        '204': { description: Удалена }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`has_listings`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /admin/products/{productId}/image:
+    parameters:
+      - $ref: '#/components/parameters/ProductId'
+    put:
+      tags: [admin, media]
+      operationId: adminUploadProductImage
+      summary: Загрузить фото модели
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [full]
+              properties:
+                full: { type: string, contentMediaType: image/jpeg }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Product' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413':
+          description: '`payload_too_large`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415':
+          description: '`unsupported_media_type`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /admin/orders:
+    get:
+      tags: [admin]
+      operationId: adminListOrders
+      summary: Все заказы
+      parameters:
+        - name: status
+          in: query
+          schema: { type: array, items: { $ref: '#/components/schemas/OrderStatus' } }
+          style: form
+          explode: true
+        - name: paymentStatus
+          in: query
+          schema: { $ref: '#/components/schemas/PaymentStatus' }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Order' } }
+                  nextCursor: { $ref: '#/components/schemas/NextCursor' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/orders/{orderId}/status:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [admin]
+      operationId: adminSetOrderStatus
+      summary: Принудительный переход (shipped или delivered) по автомату § 6.2
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status: { type: string, enum: [shipped, delivered] }
+                note: { type: string, maxLength: 300 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidState' }
+
+  /admin/orders/{orderId}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [admin]
+      operationId: adminCancelOrder
+      summary: Отмена с полным возвратом через Stripe (только пока деньги не в available, Q5)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 3, maxLength: 300 }
+                relistListing: { type: boolean, default: true, description: 'Вернуть пару в active' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`invalid_state` | `funds_released`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '502':
+          description: '`payment_provider_error`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /admin/payouts:
+    get:
+      tags: [admin]
+      operationId: adminListPayouts
+      summary: Заявки на вывод
+      parameters:
+        - name: status
+          in: query
+          schema: { type: array, items: { $ref: '#/components/schemas/PayoutStatus' } }
+          style: form
+          explode: true
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/AdminPayout' } }
+                  nextCursor: { $ref: '#/components/schemas/NextCursor' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/payouts/{payoutId}/bank-details:
+    parameters:
+      - $ref: '#/components/parameters/PayoutId'
+    get:
+      tags: [admin]
+      operationId: adminRevealPayoutBankDetails
+      summary: Расшифрованный IBAN заявки (запись в audit_log при каждом вызове)
+      responses:
+        '200':
+          description: OK
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [iban, accountHolder]
+                properties:
+                  iban: { type: string }
+                  accountHolder: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /admin/payouts/{payoutId}/decision:
+    parameters:
+      - $ref: '#/components/parameters/PayoutId'
+    post:
+      tags: [admin]
+      operationId: adminDecidePayout
+      summary: Одобрить, отклонить или отметить выплату
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action]
+              properties:
+                action: { type: string, enum: [approve, reject, mark_paid] }
+                bankReference: { type: string, maxLength: 100, description: Обязателен для mark_paid }
+                reason: { type: string, maxLength: 300, description: Обязателен для reject }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminPayout' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidState' }
+        '422': { $ref: '#/components/responses/IdempotencyMismatch' }
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: Непрозрачный токен сессии Better Auth (30 дней, скользящий). Хранится в SecureStore.
+
+  parameters:
+    Cursor:
+      name: cursor
+      in: query
+      schema: { type: string, maxLength: 512 }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, format: uuid }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: false
+      description: '`version` объявления; несовпадение → 409 version_conflict'
+      schema: { type: string }
+    ListingId:
+      name: listingId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ProductId:
+      name: productId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ConversationId:
+      name: conversationId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    OrderId:
+      name: orderId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    PaymentId:
+      name: paymentId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    PayoutId:
+      name: payoutId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    ValidationError:
+      description: '`validation_failed`; `details.issues` — список полей'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: '`unauthenticated` (нет, истёк или отозван токен)'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: '`forbidden`'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: '`not_found` (в том числе чужой ресурс)'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    InvalidState:
+      description: '`invalid_state` — переход недопустим из текущего статуса'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    IdempotencyMismatch:
+      description: '`idempotency_mismatch` — ключ уже использован с другим телом'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: '`rate_limited`'
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Error:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, requestId]
+          properties:
+            code:
+              type: string
+              description: Машинный код (snake_case). Полный список — enum ниже; новые коды добавляются только вместе с этим файлом.
+              enum:
+                - validation_failed
+                - unauthenticated
+                - forbidden
+                - not_found
+                - email_not_verified
+                - phone_required
+                - email_taken
+                - weak_password
+                - invalid_credentials
+                - invalid_code
+                - code_expired
+                - too_many_attempts
+                - no_password
+                - invalid_redirect_uri
+                - invalid_ticket
+                - invalid_state
+                - version_conflict
+                - reserved
+                - photos_incomplete
+                - product_archived
+                - own_listing
+                - own_message
+                - listing_unavailable
+                - payment_provider_error
+                - funds_released
+                - insufficient_funds
+                - below_minimum
+                - payout_open
+                - payout_details_missing
+                - invalid_iban
+                - open_orders
+                - wallet_not_empty
+                - last_admin
+                - sku_taken
+                - has_listings
+                - payload_too_large
+                - unsupported_media_type
+                - idempotency_mismatch
+                - rate_limited
+                - ai_daily_cap
+                - internal_error
+            message: { type: string, description: Текст на чешском для пользователя }
+            requestId: { type: string }
+            details:
+              type: object
+              description: Необязательные структурированные детали, напр. `issues` или `listingIds`
+              properties:
+                issues:
+                  type: array
+                  items:
+                    type: object
+                    required: [path, message]
+                    properties:
+                      path: { type: string }
+                      message: { type: string }
+                listingIds:
+                  type: array
+                  items: { type: string, format: uuid }
+              additionalProperties: true
+
+    NextCursor:
+      type: [string, 'null']
+
+    PublicConfig:
+      type: object
+      required: [shippingFeeCzk, reservationMinutes, payoutMinCzk, aiReviewThresholdPct, shippingMethods, stripePublishableKeyHint]
+      properties:
+        shippingFeeCzk: { type: integer, examples: [100] }
+        reservationMinutes: { type: integer, examples: [20] }
+        payoutMinCzk: { type: integer, examples: [200] }
+        aiReviewThresholdPct: { type: number, examples: [90] }
+        shippingMethods:
+          type: array
+          items: { $ref: '#/components/schemas/ShippingMethod' }
+        stripePublishableKeyHint:
+          type: string
+          description: Префикс publishable key, который ждёт сервер (`pk_test`), для проверки конфигурации приложения
+
+    # ── enums ──
+    UserRole: { type: string, enum: [customer, admin] }
+    ListingStatus: { type: string, enum: [draft, checking, active, sold, rejected, withdrawn] }
+    ListingCondition: { type: string, enum: [new, used] }
+    SaleType: { type: string, enum: [fixed, auction], description: 'В MVP создаётся только fixed' }
+    ProductCategory: { type: string, enum: [lifestyle, running, basketball, skate] }
+    ProductGender: { type: string, enum: [men, women, unisex, kids] }
+    PrimaryColor:
+      type: string
+      enum: [black, white, grey, beige, brown, red, orange, yellow, green, blue, purple, pink, multi]
+    PhotoAngle: { type: string, enum: [side, toe, heel, sole, label, box] }
+    AiVerdict: { type: string, enum: [ok, suspicious, fake] }
+    AiCheckStatus: { type: string, enum: [queued, running, completed, needs_review, reviewed, failed] }
+    ShippingMethod: { type: string, enum: [zasilkovna, ppl, balikovna] }
+    PaymentStatus: { type: string, enum: [pending, paid, refunded] }
+    OrderStatus: { type: string, enum: [new, shipped, delivered, cancelled] }
+    PaymentIntentStatus:
+      type: string
+      enum: [requires_payment, processing, succeeded, canceled, refunded, partially_refunded]
+    ReportReason: { type: string, enum: [spam, abuse, scam, other] }
+    ReportStatus: { type: string, enum: [open, dismissed, actioned] }
+    PayoutStatus: { type: string, enum: [requested, approved, paid, rejected] }
+    SizeEu: { type: number, minimum: 16, maximum: 52, multipleOf: 0.5 }
+
+    # ── auth / users ──
+    AuthSession:
+      type: object
+      required: [token, expiresAt, user]
+      properties:
+        token: { type: string, description: Сохранить в SecureStore; в логи не писать }
+        expiresAt: { type: string, format: date-time }
+        user: { $ref: '#/components/schemas/Me' }
+
+    Me:
+      type: object
+      required: [id, email, emailVerified, name, phone, role, hasPassword, providers, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        emailVerified: { type: boolean }
+        name: { type: string }
+        phone: { type: [string, 'null'] }
+        role: { $ref: '#/components/schemas/UserRole' }
+        hasPassword: { type: boolean }
+        providers: { type: array, items: { type: string, enum: [credential, google] } }
+        createdAt: { type: string, format: date-time }
+
+    PublicUser:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+
+    Badges:
+      type: object
+      required: [unreadMessages, salesToShip, pendingAiChecks]
+      properties:
+        unreadMessages: { type: integer }
+        salesToShip: { type: integer }
+        pendingAiChecks: { type: integer }
+        adminQueues:
+          type: [object, 'null']
+          description: Только для админа
+          properties:
+            aiReviews: { type: integer }
+            reports: { type: integer }
+            payouts: { type: integer }
+
+    AdminUser:
+      allOf:
+        - $ref: '#/components/schemas/Me'
+        - type: object
+          properties:
+            deletedAt: { type: [string, 'null'], format: date-time }
+            listingsCount: { type: integer }
+            ordersCount: { type: integer }
+
+    # ── catalog ──
+    Product:
+      type: object
+      required: [id, brand, model, colorway, primaryColor, category, gender, sku, releaseDate, imageUrl, isArchived]
+      properties:
+        id: { type: string, format: uuid }
+        brand: { type: string, maxLength: 50 }
+        model: { type: string, maxLength: 100 }
+        colorway: { type: string, maxLength: 100 }
+        primaryColor: { $ref: '#/components/schemas/PrimaryColor' }
+        category: { $ref: '#/components/schemas/ProductCategory' }
+        gender: { $ref: '#/components/schemas/ProductGender' }
+        sku: { type: string, maxLength: 30 }
+        releaseDate: { type: [string, 'null'], format: date }
+        imageUrl: { type: [string, 'null'], format: uri }
+        isArchived: { type: boolean }
+        activeListingsCount: { type: integer, description: Только в списке }
+
+    ProductInput:
+      type: object
+      additionalProperties: false
+      required: [brand, model, colorway, primaryColor, category, gender, sku]
+      properties:
+        brand: { type: string, minLength: 1, maxLength: 50 }
+        model: { type: string, minLength: 1, maxLength: 100 }
+        colorway: { type: string, minLength: 1, maxLength: 100 }
+        primaryColor: { $ref: '#/components/schemas/PrimaryColor' }
+        category: { $ref: '#/components/schemas/ProductCategory' }
+        gender: { $ref: '#/components/schemas/ProductGender' }
+        sku: { type: string, minLength: 3, maxLength: 30, pattern: '^[A-Za-z0-9 -]+$' }
+        releaseDate: { type: [string, 'null'], format: date }
+
+    ProductPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        brand: { type: string, minLength: 1, maxLength: 50 }
+        model: { type: string, minLength: 1, maxLength: 100 }
+        colorway: { type: string, minLength: 1, maxLength: 100 }
+        primaryColor: { $ref: '#/components/schemas/PrimaryColor' }
+        category: { $ref: '#/components/schemas/ProductCategory' }
+        gender: { $ref: '#/components/schemas/ProductGender' }
+        sku: { type: string, minLength: 3, maxLength: 30, pattern: '^[A-Za-z0-9 -]+$' }
+        releaseDate: { type: [string, 'null'], format: date }
+        isArchived: { type: boolean }
+
+    Facets:
+      type: object
+      required: [brands, colors, price, sizesEu, totalActive]
+      properties:
+        brands:
+          type: array
+          items:
+            type: object
+            required: [brand, count]
+            properties:
+              brand: { type: string }
+              count: { type: integer }
+        colors:
+          type: array
+          items:
+            type: object
+            required: [color, count]
+            properties:
+              color: { $ref: '#/components/schemas/PrimaryColor' }
+              count: { type: integer }
+        price:
+          type: object
+          required: [min, max]
+          properties:
+            min: { type: integer }
+            max: { type: integer }
+        sizesEu: { type: array, items: { $ref: '#/components/schemas/SizeEu' } }
+        totalActive: { type: integer }
+
+    AiCardPublic:
+      type: object
+      description: «AI karta» — что видит покупатель
+      required: [aiCheckId, authenticityPct, conditionScore, verdict, defects, reviewedByHuman, modelVersion, checkedAt]
+      properties:
+        aiCheckId: { type: string, format: uuid }
+        authenticityPct: { type: number }
+        conditionScore: { type: integer, minimum: 1, maximum: 10 }
+        verdict: { $ref: '#/components/schemas/AiVerdict' }
+        defects: { type: array, items: { $ref: '#/components/schemas/AiDefect' } }
+        summaryCs: { type: [string, 'null'] }
+        reviewedByHuman: { type: boolean }
+        modelVersion: { type: string }
+        checkedAt: { type: string, format: date-time }
+
+    AiDefect:
+      type: object
+      additionalProperties: false
+      required: [code, labelCs, angle, severity]
+      properties:
+        code:
+          type: string
+          enum: [sole_separation, midsole_dirt, toe_crease, heel_wear, outsole_wear, upper_stain, upper_tear, yellowing, missing_laces, box_damage, other]
+        labelCs: { type: string, maxLength: 80 }
+        angle: { $ref: '#/components/schemas/PhotoAngle' }
+        severity: { type: string, enum: [minor, moderate, major] }
+
+    AiCheck:
+      type: object
+      description: Видит продавец (свои) и админ. Без raw_output
+      required: [id, listingId, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        listingId: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/AiCheckStatus' }
+        authenticityPct: { type: [number, 'null'] }
+        conditionScore: { type: [integer, 'null'] }
+        verdict:
+          oneOf:
+            - $ref: '#/components/schemas/AiVerdict'
+            - type: 'null'
+        defects: { type: array, items: { $ref: '#/components/schemas/AiDefect' } }
+        angleChecks:
+          type: array
+          items:
+            type: object
+            required: [angle, status, noteCs]
+            properties:
+              angle: { $ref: '#/components/schemas/PhotoAngle' }
+              status: { type: string, enum: [ok, warn, unusable] }
+              noteCs: { type: string }
+        labelSkuRead: { type: [string, 'null'] }
+        summaryCs: { type: [string, 'null'] }
+        reviewReason:
+          type: [string, 'null']
+          enum: [low_authenticity, suspicious, fake, sku_mismatch, unusable_photo, ai_failed, null]
+        reviewNote: { type: [string, 'null'], description: Текст админа при reject (видит продавец) }
+        reviewedByHuman: { type: boolean }
+        modelVersion: { type: string }
+        durationMs: { type: [integer, 'null'] }
+        createdAt: { type: string, format: date-time }
+        completedAt: { type: [string, 'null'], format: date-time }
+
+    ListingPhoto:
+      type: object
+      required: [id, angle, position, url, thumbUrl, width, height]
+      properties:
+        id: { type: string, format: uuid }
+        angle: { $ref: '#/components/schemas/PhotoAngle' }
+        position: { type: integer, minimum: 0, maximum: 5 }
+        url: { type: string, format: uri, description: '/api/v1/media/…' }
+        thumbUrl: { type: string, format: uri }
+        width: { type: integer }
+        height: { type: integer }
+
+    ListingCard:
+      type: object
+      description: Элемент списка каталога
+      required: [id, product, sizeEu, condition, priceCzk, status, isReserved, thumbUrl, aiConditionScore, aiAuthenticityPct, publishedAt]
+      properties:
+        id: { type: string, format: uuid }
+        product:
+          type: object
+          required: [id, brand, model, colorway]
+          properties:
+            id: { type: string, format: uuid }
+            brand: { type: string }
+            model: { type: string }
+            colorway: { type: string }
+        sizeEu: { $ref: '#/components/schemas/SizeEu' }
+        condition: { $ref: '#/components/schemas/ListingCondition' }
+        priceCzk: { type: integer }
+        status: { type: string, enum: [active, sold] }
+        isReserved: { type: boolean }
+        thumbUrl: { type: [string, 'null'], format: uri }
+        aiConditionScore: { type: [integer, 'null'] }
+        aiAuthenticityPct: { type: [number, 'null'] }
+        publishedAt: { type: [string, 'null'], format: date-time }
+
+    MyListingSummary:
+      allOf:
+        - $ref: '#/components/schemas/ListingCard'
+        - type: object
+          properties:
+            status: { $ref: '#/components/schemas/ListingStatus' }
+            aiCheckStatus:
+              oneOf:
+                - $ref: '#/components/schemas/AiCheckStatus'
+                - type: 'null'
+            createdAt: { type: string, format: date-time }
+
+    ListingDetail:
+      type: object
+      required: [id, product, seller, sizeEu, condition, priceCzk, saleType, status, description, photos, aiCard, isReserved, isOwn, otherSizes, version, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        product: { $ref: '#/components/schemas/Product' }
+        seller: { $ref: '#/components/schemas/PublicUser' }
+        sizeEu: { $ref: '#/components/schemas/SizeEu' }
+        condition: { $ref: '#/components/schemas/ListingCondition' }
+        priceCzk: { type: integer }
+        saleType: { $ref: '#/components/schemas/SaleType' }
+        status: { $ref: '#/components/schemas/ListingStatus' }
+        description: { type: [string, 'null'] }
+        photos: { type: array, items: { $ref: '#/components/schemas/ListingPhoto' } }
+        aiCard:
+          description: Действующая проверка (null, пока объявление не опубликовано)
+          oneOf:
+            - $ref: '#/components/schemas/AiCardPublic'
+            - type: 'null'
+        latestAiCheck:
+          description: Только владельцу и админу — последняя проверка в любом статусе
+          oneOf:
+            - $ref: '#/components/schemas/AiCheck'
+            - type: 'null'
+        isReserved: { type: boolean }
+        isOwn: { type: boolean }
+        otherSizes:
+          type: array
+          description: Другие активные объявления той же модели (для ряда размеров на детали)
+          items:
+            type: object
+            required: [listingId, sizeEu, priceCzk, condition]
+            properties:
+              listingId: { type: string, format: uuid }
+              sizeEu: { $ref: '#/components/schemas/SizeEu' }
+              priceCzk: { type: integer }
+              condition: { $ref: '#/components/schemas/ListingCondition' }
+        version: { type: integer }
+        publishedAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+
+    ListingInput:
+      type: object
+      additionalProperties: false
+      required: [productId, sizeEu, condition, priceCzk]
+      properties:
+        productId: { type: string, format: uuid }
+        sizeEu: { $ref: '#/components/schemas/SizeEu' }
+        condition: { $ref: '#/components/schemas/ListingCondition' }
+        priceCzk: { type: integer, minimum: 100, maximum: 500000 }
+        description: { type: [string, 'null'], maxLength: 2000 }
+        saleType: { type: string, enum: [fixed], default: fixed }
+
+    ListingPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        productId: { type: string, format: uuid }
+        sizeEu: { $ref: '#/components/schemas/SizeEu' }
+        condition: { $ref: '#/components/schemas/ListingCondition' }
+        priceCzk: { type: integer, minimum: 100, maximum: 500000 }
+        description: { type: [string, 'null'], maxLength: 2000 }
+
+    # ── chat ──
+    Conversation:
+      type: object
+      required: [id, listing, buyer, seller, myRole, lastMessage, lastMessageAt, unreadCount, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        listing:
+          type: object
+          required: [id, title, sizeEu, priceCzk, status, thumbUrl, aiConditionScore]
+          properties:
+            id: { type: string, format: uuid }
+            title: { type: string, description: 'brand + model + "colorway"' }
+            sizeEu: { $ref: '#/components/schemas/SizeEu' }
+            priceCzk: { type: integer }
+            status: { $ref: '#/components/schemas/ListingStatus' }
+            thumbUrl: { type: [string, 'null'], format: uri }
+            aiConditionScore: { type: [integer, 'null'] }
+        buyer: { $ref: '#/components/schemas/PublicUser' }
+        seller: { $ref: '#/components/schemas/PublicUser' }
+        myRole: { type: string, enum: [buyer, seller] }
+        lastMessage:
+          oneOf:
+            - $ref: '#/components/schemas/Message'
+            - type: 'null'
+        lastMessageAt: { type: [string, 'null'], format: date-time }
+        unreadCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+
+    Message:
+      type: object
+      required: [id, conversationId, senderId, clientMessageId, body, imageUrl, readAt, isHidden, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        conversationId: { type: string, format: uuid }
+        senderId: { type: string, format: uuid }
+        clientMessageId: { type: string, format: uuid }
+        body: { type: [string, 'null'], description: 'null, если сообщение скрыто админом' }
+        imageUrl: { type: [string, 'null'], format: uri }
+        readAt: { type: [string, 'null'], format: date-time }
+        isHidden: { type: boolean }
+        reportedByMe: { type: boolean }
+        createdAt: { type: string, format: date-time }
+
+    MessageReport:
+      type: object
+      required: [id, messageId, reason, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        messageId: { type: string, format: uuid }
+        reason: { $ref: '#/components/schemas/ReportReason' }
+        note: { type: [string, 'null'] }
+        status: { $ref: '#/components/schemas/ReportStatus' }
+        createdAt: { type: string, format: date-time }
+        resolvedAt: { type: [string, 'null'], format: date-time }
+
+    AdminReportItem:
+      type: object
+      required: [report, message, context, reporter, sender, listingId]
+      properties:
+        report: { $ref: '#/components/schemas/MessageReport' }
+        message: { $ref: '#/components/schemas/Message' }
+        context:
+          type: array
+          description: До 5 соседних сообщений той же конверсации (только для решения по жалобе)
+          items: { $ref: '#/components/schemas/Message' }
+        reporter: { $ref: '#/components/schemas/PublicUser' }
+        sender: { $ref: '#/components/schemas/PublicUser' }
+        listingId: { type: string, format: uuid }
+
+    AdminAiReviewItem:
+      type: object
+      required: [aiCheck, listing, seller]
+      properties:
+        aiCheck:
+          allOf:
+            - $ref: '#/components/schemas/AiCheck'
+            - type: object
+              properties:
+                rawOutput: { type: [object, 'null'], description: Сырой ответ модели }
+        listing: { $ref: '#/components/schemas/ListingDetail' }
+        seller: { $ref: '#/components/schemas/PublicUser' }
+
+    # ── checkout / orders ──
+    ShippingSelection:
+      type: object
+      additionalProperties: false
+      required: [sellerId, method, pointLabel]
+      properties:
+        sellerId: { type: string, format: uuid }
+        method: { $ref: '#/components/schemas/ShippingMethod' }
+        pointId: { type: [string, 'null'], maxLength: 64, description: 'ID пункта из виджета; null при ручном вводе (Q12)' }
+        pointLabel: { type: string, minLength: 5, maxLength: 300, description: 'Человекочитаемый адрес пункта → orders.shipping_address' }
+
+    CheckoutInput:
+      type: object
+      additionalProperties: false
+      required: [listingIds, shipping, recipient]
+      properties:
+        listingIds:
+          type: array
+          minItems: 1
+          maxItems: 20
+          uniqueItems: true
+          items: { type: string, format: uuid }
+        shipping:
+          type: array
+          minItems: 1
+          description: По одному на каждого продавца из корзины
+          items: { $ref: '#/components/schemas/ShippingSelection' }
+        recipient:
+          type: object
+          additionalProperties: false
+          required: [name, phone, email]
+          properties:
+            name: { type: string, minLength: 2, maxLength: 100 }
+            phone: { type: string, pattern: '^\+[1-9][0-9]{7,14}$' }
+            email: { type: string, format: email }
+        expectedTotalCzk:
+          type: integer
+          description: Сумма, которую видел пользователь; при расхождении с серверной → 409 listing_unavailable с актуальной котировкой в details
+
+    CheckoutQuote:
+      type: object
+      required: [groups, unavailable, itemsCzk, shippingCzk, totalCzk]
+      properties:
+        groups:
+          type: array
+          items:
+            type: object
+            required: [seller, listings, itemsCzk, shippingCzk, totalCzk]
+            properties:
+              seller: { $ref: '#/components/schemas/PublicUser' }
+              listings: { type: array, items: { $ref: '#/components/schemas/ListingCard' } }
+              itemsCzk: { type: integer }
+              shippingCzk: { type: integer }
+              totalCzk: { type: integer }
+        unavailable:
+          type: array
+          description: Пары, которые нельзя купить (проданы, сняты, зарезервированы, свои)
+          items:
+            type: object
+            required: [listingId, reason]
+            properties:
+              listingId: { type: string, format: uuid }
+              reason: { type: string, enum: [sold, reserved, not_active, own_listing, not_found] }
+        itemsCzk: { type: integer }
+        shippingCzk: { type: integer }
+        totalCzk: { type: integer }
+
+    CheckoutSession:
+      type: object
+      required: [payment, orders, stripe]
+      properties:
+        payment: { $ref: '#/components/schemas/Payment' }
+        orders: { type: array, items: { $ref: '#/components/schemas/Order' } }
+        stripe:
+          type: object
+          required: [paymentIntentClientSecret, merchantDisplayName]
+          properties:
+            paymentIntentClientSecret: { type: string, description: Не логировать }
+            merchantDisplayName: { const: SoleCheck }
+
+    Payment:
+      type: object
+      required: [id, amountCzk, status, expiresAt, orderIds, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        amountCzk: { type: integer }
+        status: { $ref: '#/components/schemas/PaymentIntentStatus' }
+        expiresAt: { type: string, format: date-time }
+        orderIds: { type: array, items: { type: string, format: uuid } }
+        createdAt: { type: string, format: date-time }
+
+    Order:
+      type: object
+      required: [id, buyer, seller, items, itemsCzk, shippingCzk, feeCzk, totalCzk, shippingMethod, shippingAddress, shippingPointId, recipient, trackingNumber, paymentStatus, status, myRole, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        buyer: { $ref: '#/components/schemas/PublicUser' }
+        seller: { $ref: '#/components/schemas/PublicUser' }
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, listingId, priceCzk, title, sizeEu, thumbUrl]
+            properties:
+              id: { type: string, format: uuid }
+              listingId: { type: string, format: uuid }
+              priceCzk: { type: integer }
+              title: { type: string }
+              sizeEu: { $ref: '#/components/schemas/SizeEu' }
+              thumbUrl: { type: [string, 'null'], format: uri }
+        itemsCzk: { type: integer }
+        shippingCzk: { type: integer }
+        feeCzk: { type: integer }
+        totalCzk: { type: integer }
+        shippingMethod: { $ref: '#/components/schemas/ShippingMethod' }
+        shippingAddress: { type: string }
+        shippingPointId: { type: [string, 'null'] }
+        recipient:
+          type: object
+          required: [name, phone, email]
+          description: Видят покупатель, продавец оплаченного заказа и админ
+          properties:
+            name: { type: string }
+            phone: { type: string }
+            email: { type: string }
+        trackingNumber: { type: [string, 'null'] }
+        paymentStatus: { $ref: '#/components/schemas/PaymentStatus' }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        cancelReason:
+          type: [string, 'null']
+          enum: [payment_expired, payment_failed, admin, listing_unavailable, null]
+        myRole: { type: string, enum: [buyer, seller, admin] }
+        paidAt: { type: [string, 'null'], format: date-time }
+        shippedAt: { type: [string, 'null'], format: date-time }
+        deliveredAt: { type: [string, 'null'], format: date-time }
+        autoDeliveryAt: { type: [string, 'null'], format: date-time, description: 'shipped_at + AUTO_DELIVERY_DAYS' }
+        fundsReleaseAt: { type: [string, 'null'], format: date-time, description: Только продавцу }
+        cancelledAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+
+    # ── wallet ──
+    Wallet:
+      type: object
+      required: [pendingCzk, availableCzk, payoutReservedCzk, payoutMinCzk, hasPayoutDetails]
+      properties:
+        pendingCzk: { type: integer, description: 'Оплачено, ждёт доставки' }
+        availableCzk: { type: integer, description: Можно вывести }
+        payoutReservedCzk: { type: integer, description: В открытой заявке }
+        payoutMinCzk: { type: integer }
+        hasPayoutDetails: { type: boolean }
+
+    WalletTransaction:
+      type: object
+      required: [id, kind, account, amountCzk, createdAt]
+      properties:
+        id: { type: string, format: uuid, description: ID проводки }
+        kind: { type: string, enum: [sale_paid, sale_released, sale_refunded, payout_requested, payout_rejected, payout_paid, adjustment] }
+        account: { type: string, enum: [pending, available, payout_reserved] }
+        amountCzk: { type: integer, description: Со знаком }
+        orderId: { type: [string, 'null'], format: uuid }
+        payoutId: { type: [string, 'null'], format: uuid }
+        memo: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+
+    PayoutDetails:
+      type: object
+      required: [ibanLast4, accountHolder, updatedAt]
+      properties:
+        ibanLast4: { type: string, pattern: '^[0-9A-Z]{4}$' }
+        accountHolder: { type: string }
+        updatedAt: { type: string, format: date-time }
+
+    Payout:
+      type: object
+      required: [id, amountCzk, status, ibanLast4, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        amountCzk: { type: integer }
+        status: { $ref: '#/components/schemas/PayoutStatus' }
+        ibanLast4: { type: string }
+        bankReference: { type: [string, 'null'] }
+        rejectReason: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        decidedAt: { type: [string, 'null'], format: date-time }
+        paidAt: { type: [string, 'null'], format: date-time }
+
+    AdminPayout:
+      allOf:
+        - $ref: '#/components/schemas/Payout'
+        - type: object
+          required: [user, accountHolder, walletAvailableCzk]
+          properties:
+            user: { $ref: '#/components/schemas/PublicUser' }
+            accountHolder: { type: string }
+            walletAvailableCzk: { type: integer }
