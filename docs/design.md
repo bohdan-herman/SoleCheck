@@ -1,6 +1,6 @@
 # SoleCheck — дизайн: потоки, экраны, дизайн-система
 
-> Этап 2, режим DESIGN, ревизия 2 (после ответов заказчика и сверки с архитектурой).
+> Этап 2, режим DESIGN, ревизия 3 (после ответов заказчика и финальной сверки с architecture.md § 0 и api.yaml, ветка stage/1-architecture).
 > Документ на русском, все тексты интерфейса на чешском.
 > Источники по приоритету: `docs/decisions.md` (включая «Решения второго раунда»), `docs/architecture.md`
 > и `docs/api.yaml`, затем `SoleCheck - projektovy navrh.pdf` (ТЗ), `mockups/` (лишь пример).
@@ -49,18 +49,22 @@
 | D10 | Доставка | Корзина делится на заказы по продавцам; **100 Kč за каждый заказ**, целиком продавцу; **только пункты выдачи**. Один выбор перевозчика и пункта применяется ко всем продавцам покупки (API принимает выбор на продавца, UI отправляет одинаковый) | R2-4 |
 | D11 | Пункты выдачи | Zásilkovna — виджет Packeta; PPL и Balíkovna — их виджеты в WebView; если виджет недоступен — **ручной ввод адреса пункта** | R2-5 |
 | D12 | Доставка и деньги | Продавец ставит «Odesláno» (номер отслеживания необязателен). «Doručeno» ставит **покупатель** («Potvrdit převzetí») или **система через 14 дней** после отправки (`autoDeliveryAt`). Деньги доступны сразу после доставки | R2-6 |
-| D13 | Возвраты и споры | **Нет.** Ни продавец, ни покупатель отменить оплаченный заказ не могут. **Админ** отменяет заказ с полным возвратом, пока деньги не разблокированы (`funds_released`) | R2-8 |
-| D14 | Вывод средств | Только **IBAN** + имя владельца, **минимум 200 Kč** (`payoutMinCzk` из `GET /config`), одна открытая заявка, перевод вручную делает админ → экран **AD9 Výplaty обязателен** | R2-7 |
+| D13 | Возвраты и споры | Споров и рекламаций нет. Отменить оплаченный заказ может **только админ** с полным возвратом, пока деньги не разблокированы продавцу (до `delivered`), иначе `funds_released`. Ни продавец, ни покупатель отменить не могут | R2-8, arch § 0 |
+| D14 | Вывод средств | IBAN + имя владельца (поле принимает и чешский номер `123456789/0800`, приложение переводит его в IBAN), **минимум 200 Kč** (`payoutMinCzk`), «Minimální výplata je 200 Kč», одна открытая заявка; перевод вручную делает админ → экран **AD9 Výplaty обязателен**, полный номер счёта открывается отдельным нажатием с записью в audit log | R2-7 |
 | D15 | Комиссия | 0 (`feeCzk` в заказе есть, в UI строка скрыта, пока 0) | R2-2 |
-| D16 | Снятие с продажи | Статус **`withdrawn`** «Staženo z prodeje». Из него «Upravit» (`POST /listings/{id}/reopen`) возвращает в черновик; удалить можно | R2-9 |
-| D17 | Правка активного объявления | Цена и описание — без проверки. Фото и ключевые поля — только через снятие с продажи → черновик → новая проверка (фото меняются только в `draft`) | arch § 5.4, Q23 |
+| D16 | Снятие с продажи | «Stáhnout z prodeje» → статус **`withdrawn`** «Staženo z prodeje» (сегмент «Stažené» в U4). Из него «Upravit a vrátit do prodeje» (`POST /listings/{id}/reopen` → черновик → новая проверка) или «Smazat» | R2-9 |
+| D17 | Правка активного объявления | Цена и описание — `PATCH` без проверки. Фото — «Upravit fotky»: `POST /listings/{id}/reopen` (`active → draft`, объявление скрывается из каталога) → P3 → новая проверка | arch § 0 (Q23) |
 | D18 | Жалобы на сообщения | Причина обязательна (`spam`/`abuse`/`scam`/`other`). Админ: «Vyřešeno» (`dismiss`) или «Skrýt zprávu» (`hide_message`), опционально «Stáhnout i inzerát» (`blockListing`). Блокировки пользователей нет | R2-13, arch § 11.2 |
-| D19 | Удаление аккаунта | Анонимизация. Запрещено при открытых заказах (`open_orders`), ненулевом кошельке (`wallet_not_empty`) и для последнего админа (`last_admin`) | R2-14 |
+| D19 | Удаление аккаунта | Анонимизация: имя, e-mail, телефон стираются, переписки и заказы остаются (с «Smazaný uživatel»). Запрещено при открытых заказах (`open_orders`) и ненулевом кошельке (`wallet_not_empty`). Подтверждение: паролем для парольного аккаунта, повторным входом через Google для Google-аккаунта (`reauth_required`) | R2-14, arch § 10.5 |
 | D20 | Фото моделей каталога | Seed без фото: **нейтральный силуэт** кроссовка (одна линия, `text.tertiary` на `bg.photo`). Админ может загрузить фото | R2-15 |
 | D21 | Проданные пары | Каталог показывает только `active` (зарезервированные — с бейджем «Rezervováno»); `sold` открывается по прямой ссылке | Q24, arch § 6.1 |
-| D22 | Модель каталога у админа | Архивация (`isArchived`) вместо удаления; удалить можно только модель без объявлений (`has_listings`) | arch § 5.3 |
+| D22 | Модель каталога у админа | Удаления нет, только архивация (`isArchived`) | arch § 0 (Q25) |
 | D23 | Размеры US/UK в фильтре | Сервер пересчитывает US/UK → EU по таблицам бренда (`size` + `sizeSystem`), ограничения «один бренд» больше нет | arch `GET /listings` |
 | D24 | Резерв при оплате | Пары резервируются на **20 минут** (`reservationMinutes`), таймер на экране оплаты | arch § 7.2 |
+| D25 | Номер заказа | `displayNumber` «SC-10234» | arch § 0 |
+| D26 | Срок отправки продавцом | Не вводится в MVP: ни текстов, ни таймеров срока | arch § 0 |
+| D28 | Телефон | Для объявления не требуется (гейта нет). Телефон получателя обязателен при оформлении (K2) | arch § 0 |
+| D27 | Push о сообщении | Без текста: «Nová zpráva od {jméno}» или «{jméno} poslal(a) fotku» | arch § 11.2 |
 
 ---
 
@@ -168,12 +172,12 @@ app/
     reset.tsx                      A5  Nové heslo
   login-required.tsx               A0  Přihlaste se (гейт)             formSheet (medium)
   verify-required.tsx              A6  Ověřte e-mail (гейт)            formSheet (medium)
-  phone-required.tsx               A7  Doplňte telefon (гейт)          formSheet (medium)
   account/
     orders/index.tsx               U2  Moje nákupy
     orders/[id].tsx                U3  Detail objednávky (покупатель и продавец)
     listings.tsx                   U4  Moje inzeráty
-    sales.tsx                      U5  Moje prodeje (деталь = U3 в роли продавца)
+    sales/index.tsx                U5  Moje prodeje
+    sales/[id].tsx                 U6  Detail prodeje (тот же компонент, что U3, `myRole = seller`)
     wallet/index.tsx               U7  Peněženka
     wallet/payout.tsx              U8  Výplata                         formSheet (large)
     wallet/bank-account.tsx        U8a Bankovní účet (IBAN)            formSheet (large)
@@ -196,7 +200,7 @@ app/
     orders/[orderId].tsx           AD11 Detail objednávky (админ)
 ```
 
-Номер U6 из первой ревизии упразднён: деталь продажи — тот же экран U3 с `myRole = seller`.
+U3 и U6 — один компонент детали заказа, режим по `myRole`; разные маршруты, чтобы «назад» вёл в свой список.
 
 ### 3.2 Табы и бейджи
 
@@ -207,7 +211,7 @@ app/
 |---|---|---|---|
 | Katalog | `search` | — | доступен |
 | Prodat | `circle-plus` | `pendingAiChecks` (проверки в работе), нейтральный | встроенное приглашение войти |
-| Zprávy | `message-circle` | `unreadMessages` (9+ → «9+») | встроенное приглашение войти |
+| Zprávy | `message-circle` | `unreadConversations` (9+ → «9+») | встроенное приглашение войти |
 | Košík | `shopping-bag` | число пар в локальной корзине | доступен |
 | Účet | `user-round` | точка, если `salesToShip > 0` или (админ) сумма `adminQueues` > 0 | экран входа/регистрации |
 
@@ -215,13 +219,13 @@ app/
 
 ### 3.3 Гейты
 
-Три гейта-листа, после прохождения действие выполняется автоматически (pending intent):
+Два гейта-листа, после прохождения действие выполняется автоматически (pending intent):
 
 | Гейт | Когда | Содержимое |
 |---|---|---|
 | **A0 Přihlaste se** | гость: «Napsat prodejci», «Pokračovat k doručení», «Nový inzerát»; ответ `401 unauthenticated` | «Přihlaste se, abyste mohli {nakupovat / psát prodejcům / prodávat}.» + «Pokračovat přes Google» + «Přihlásit se e-mailem» + «Vytvořit účet» |
 | **A6 Ověřte e-mail** | `me.emailVerified = false` перед продажей, чатом, оформлением; ответ `403 email_not_verified` | «Nejdřív ověřte e-mail» / «Poslali jsme kód na {email}.» + `CodeInput` (как A3) + «Poslat kód znovu» |
-| **A7 Doplňte telefon** | `me.phone = null` перед созданием объявления; ответ `403 phone_required` | «Telefon pro dopravce» / «Prodejce i kupující ho potřebují kvůli doručení.» + поле «+420» → `PATCH /me` |
+| **A7** | упразднён: телефон для объявления не нужен (D28) | — |
 
 Табы Prodat и Zprávy показывают гостю встроенное приглашение с теми же кнопками, что A0.
 
@@ -232,11 +236,11 @@ app/
 
 | Событие (WS / push) | Текст уведомления | Открывает |
 |---|---|---|
-| `message.created` | «Nová zpráva od {jméno}» (без текста сообщения, arch § 11.2) | `chat/[id]` |
+| `message.created` | «Nová zpráva od {jméno}» / «{jméno} poslal(a) fotku» (без текста сообщения) | `chat/[id]` |
 | `ai_check.updated` → active | «Inzerát {model} je zveřejněn» | `sell/result/[listingId]` |
 | `ai_check.updated` → needs_review | «Inzerát {model} čeká na ruční kontrolu» | `sell/result/[listingId]` |
 | объявление → rejected | «Inzerát {model} neprošel kontrolou» | `sell/result/[listingId]` |
-| `order.updated` продавцу: paid | «Prodáno: {model}. Odešlete pár na výdejní místo.» | `account/orders/[id]` |
+| `order.updated` продавцу: paid | «Prodáno: {model}» | `account/sales/[id]` |
 | `order.updated` покупателю: shipped | «Vaše objednávka je na cestě» | `account/orders/[id]` |
 | `order.updated`: cancelled + refunded | «Objednávka byla zrušena, peníze vrátíme na kartu» | `account/orders/[id]` |
 | выплата `paid` / `rejected` | «Výplata {částka} byla odeslána» / «Výplata byla zamítnuta» | `account/wallet` |
@@ -261,7 +265,7 @@ flowchart TD
   CHK -->|ok, emailVerified| DONE
   CHK -->|ok, не подтверждён| DONEV[Вход выполнен, гейт A6 при продаже/чате/оплате]
   CHK -->|invalid_credentials| A1E[Banner под формой]
-  CHK -->|no_password| A1G[«Tento účet používá přihlášení přes Google» + Google]
+  CHK -->|google_account| A1G[«Tento účet používá přihlášení přes Google» + Google]
   CHK -->|rate_limited| A1R[«Příliš mnoho pokusů. Zkuste to za N min.»]
   A1 -->|Vytvořit účet| A2[A2 Registrace]
   A2 -->|POST /auth/register 201: сессия| A3[A3 Ověření e-mailu]
@@ -305,7 +309,7 @@ flowchart TD
   C5 -->|Napsat prodejci| L2{Вошёл и подтвердил e-mail?}
   L2 -->|нет| GATE[A0 / A6] --> C5
   L2 -->|да| OPEN[POST /conversations, 200 или 201] --> M2[M2 Chat]
-  C5 -->|isOwn| OWN[Панель владельца: Upravit cenu a popis · Stáhnout z prodeje]
+  C5 -->|isOwn| OWN[Панель владельца: Upravit cenu a popis · Upravit fotky · Stáhnout z prodeje]
   C5 -->|isReserved| RES[Бейдж «Rezervováno», CTA disabled]
   C5 -->|status sold| SOLD[Плашка «Prodáno», CTA скрыты]
   C5 -->|otherSizes| C5b[C5 другого объявления той же модели]
@@ -315,8 +319,8 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  P0[P0 Prodat] -->|Nový inzerát| GATES{Вошёл, e-mail, телефон?}
-  GATES -->|нет| A067[A0 / A6 / A7] --> P0
+  P0[P0 Prodat] -->|Nový inzerát| GATES{Вошёл, e-mail подтверждён?}
+  GATES -->|нет| A067[A0 / A6] --> P0
   GATES -->|да| P1[P1 Model: GET /products?q=]
   P0 -->|черновик| P2
   P1 -->|нет модели| P1E[EmptyState D7]
@@ -394,20 +398,22 @@ flowchart TD
   U1[U1 Účet] --> U2[U2 Moje nákupy: GET /orders?role=buyer] --> U3[U3 Detail]
   U3 -->|shipped| CONF[Potvrdit převzetí: POST /orders/id/confirm-delivery]
   U3 -->|автоматически| AUTO[Cron через 14 dní → delivered]
-  U1 --> U5[U5 Moje prodeje: GET /orders?role=seller] --> U3S[U3 как продавец]
+  U1 --> U5[U5 Moje prodeje: GET /orders?role=seller] --> U3S[U6 Detail prodeje]
   U3S -->|Označit jako odeslané| SH[Лист: číslo zásilky → POST /orders/id/ship]
   U1 --> U4[U4 Moje inzeráty: GET /me/listings?status=]
   U4 -->|active| C5[C5 владельца]
   C5 -->|Stáhnout z prodeje: POST /listings/id/withdraw| WD[withdrawn]
-  WD -->|Upravit: POST /listings/id/reopen| P2[P2 черновик]
+  WD -->|Upravit a vrátit do prodeje: POST /listings/id/reopen| P2[P2 черновик → новая проверка]
+  C5 -->|Upravit fotky: POST /listings/id/reopen| P3[P3 черновик]
   U4 -->|checking / rejected| P5[P5]
   U4 -->|draft| P2
   U1 --> U7[U7 Peněženka: GET /wallet, /wallet/transactions, /wallet/payouts]
   U7 -->|нет IBAN| U8a[U8a PUT /wallet/payout-details]
   U7 -->|Vybrat peníze| U8[U8 POST /wallet/payouts] --> U7
   U1 --> U9[U9 PATCH /me]
-  U1 --> U10[U10 Nastavení] -->|Smazat účet: DELETE /me| DEL{409?}
-  DEL -->|open_orders / wallet_not_empty / last_admin| DELE[Alert с причиной]
+  U1 --> U10[U10 Nastavení] -->|Smazat účet: DELETE /me + heslo| DEL{Ответ}
+  DEL -->|open_orders / wallet_not_empty| DELE[Alert с причиной]
+  DEL -->|reauth_required / invalid_credentials| REA[Повторный вход Google / неверный пароль]
   DEL -->|204| OUT[Гость, C1, тост «Účet byl smazán»]
   U1 -->|role admin| AD0[AD0 Administrace]
 ```
@@ -421,16 +427,16 @@ flowchart TD
   AD2 -->|Schválit, можно поправить %, stav, vady| OK[POST …/decision approve → active]
   AD2 -->|Zamítnout + note| REJ[POST …/decision reject → rejected]
   OK & REJ --> AD1N[Следующий в очереди]
-  AD0 --> AD3[AD3 GET /admin/reports?status=open] --> AD4[AD4: сообщение + до 5 соседних]
+  AD0 --> AD3[AD3 GET /admin/reports?status=open] --> AD4[AD4: сообщение + 5 до и 5 после]
   AD4 -->|Vyřešeno| DIS[resolve action=dismiss]
   AD4 -->|Skrýt zprávu ± Stáhnout inzerát| HID[resolve action=hide_message, blockListing]
   AD0 --> AD5[AD5 GET /admin/users?q=] --> AD6[AD6 PUT /admin/users/id/role]
-  AD0 --> AD7[AD7 GET /products?includeArchived] --> AD8[AD8 POST / PATCH / DELETE /admin/products, фото PUT …/image]
+  AD0 --> AD7[AD7 GET /products?includeArchived] --> AD8[AD8 POST / PATCH /admin/products, архивация, фото PUT …/image]
   AD0 --> AD9[AD9 GET /admin/payouts] --> AD9a[AD9a]
   AD9a -->|Zobrazit IBAN| IB[GET …/bank-details, запись в audit_log]
   AD9a -->|Schválit / Zamítnout / Označit jako vyplacené| DEC[POST …/decision]
   AD0 --> AD10[AD10 GET /admin/orders] --> AD11[AD11]
-  AD11 -->|Zrušit a vrátit peníze| CAN[POST …/cancel reason, relistListing]
+  AD11 -->|до delivered: Zrušit a vrátit peníze| CAN[POST …/cancel reason, relistListing]
   AD11 -->|Označit odesláno / doručeno| ST[POST …/status]
 ```
 
@@ -448,9 +454,9 @@ flowchart TD
 | **Пусто** | `EmptyState`: иконка 32, заголовок, одна строка пояснения, максимум одна кнопка. | Свои для экрана |
 | **Ошибка загрузки** | `ErrorState` на месте контента: «Něco se pokazilo» + «Zkusit znovu». Если в кэше есть данные — показываем их + тост. | |
 | **Офлайн** | Глобальный баннер под шапкой: `wifi-off` «Jste offline. Zobrazujeme uložená data.» Действия, требующие сети, disabled с подписью «Vyžaduje připojení». Возврат сети → баннер исчезает, данные обновляются. | |
-| **Частичные данные** | Нет фото модели (`imageUrl = null`) → нейтральный силуэт (D20); фото объявления не загрузилось → `bg.photo` + `image-off`; черновик без проверки → бейдж «Koncept»; нет телефона → гейт A7. | |
+| **Частичные данные** | Нет фото модели (`imageUrl = null`) → нейтральный силуэт (D20); фото объявления не загрузилось → `bg.photo` + `image-off`; черновик без проверки → бейдж «Koncept»; нет телефона в профиле → поле в K2 пустое и обязательное. | |
 | **Нет доступа** | Гость → A0; e-mail не подтверждён → A6. Не-админ в `admin/*` → U1 + тост «Na tuto stránku nemáte přístup». Чужой или несуществующий ресурс (API отвечает одинаково `404`) → `ErrorState` «Tato položka už neexistuje» + «Zpět». | |
-| **Сессия истекла** | `401 unauthenticated` (refresh-токена нет, сессия 30 дней скользящая) → токен удаляется, A0 с тостом «Přihlášení vypršelo. Přihlaste se znovu.» Ввод в формах сохраняется; после входа действие повторяется. | |
+| **Сессия истекла** | `401 unauthenticated` (refresh-токена нет, сессия 30 дней скользящая) → токен удаляется, сразу A1 с тостом «Přihlášení vypršelo. Přihlaste se znovu.» Ввод в формах сохраняется; после входа действие повторяется. | |
 | **Деструктивное действие** | Системный `Alert` с деструктивной кнопкой справа/внизу; заголовок-вопрос, одна строка последствий. | «Smazat koncept?» / «Tuto akci nelze vrátit.» / «Smazat» · «Zrušit» |
 | **Успех короткого действия** | `Toast` снизу над таб-баром, 4 s, с действием при необходимости. Haptic success. | «Přidáno do košíku» · «Zobrazit» |
 | **Отправка формы** | Кнопка → спиннер + disabled, поля read-only; ошибка поля — под полем красным текстом с иконкой (`details.issues`); общая ошибка — `Banner` над кнопкой. Тексты по `code` — § 6.9. | |
@@ -465,7 +471,7 @@ flowchart TD
 Тексты ошибок: сервер присылает `message` на чешском; приложение показывает **свои** тексты по `code`
 (таблица § 6.9), а `message` сервера — только для неизвестных кодов.
 
-### 6.1 Вход (A0–A7)
+### 6.1 Вход (A0–A6)
 
 #### A0 Přihlaste se (лист-гейт)
 - **Структура:** граббер; `title2` «Přihlaste se»; `callout` по контексту («…abyste mohli nakupovat» /
@@ -483,7 +489,7 @@ flowchart TD
   «Zobrazit heslo», `textContentType="password"`); «Zapomenuté heslo?»; `Button primary` «Přihlásit se»
   (над клавиатурой); «Nemáte účet? Vytvořit účet».
 - **Состояния (`POST /auth/login`):** `invalid_credentials` → `Banner danger` «Nesprávný e-mail nebo
-  heslo.»; `no_password` → «Tento účet používá přihlášení přes Google.» + Google-кнопка в баннере;
+  heslo.»; `google_account` → «Tento účet používá přihlášení přes Google.» + Google-кнопка в баннере;
   `rate_limited` → «Příliš mnoho pokusů. Zkuste to za {Retry-After} min.»; успех с
   `emailVerified = false` → вход выполнен, тост «Ověřte prosím e-mail, než začnete nakupovat nebo prodávat.».
 - **Клавиатура:** `returnKeyType` next → done (= отправка); кнопка видна над клавиатурой.
@@ -512,12 +518,6 @@ flowchart TD
   (`POST /auth/password/forgot`, всегда 202) → «Pokud účet existuje, kód je na cestě.» → A5.
 - A5: `CodeInput` + «Nové heslo» (10–128) → «Nastavit heslo» (`POST /auth/password/reset`) → A1 с тостом
   «Heslo změněno. Přihlaste se.» (сервер отзывает все сессии). Ошибки кода — как в A3.
-
-#### A7 Doplňte telefon (лист-гейт)
-`title2` «Telefon pro dopravce»; `callout` «Kupující i prodejce ho potřebují kvůli doručení. Ostatním
-uživatelům ho nezobrazujeme.»; `Input` с префиксом «+420» (`phone-pad`, `telephoneNumber`; другой код
-страны — ввод с «+»), формат E.164; «Uložit» → `PATCH /me`. Ошибка формата → «Zadejte telefon ve tvaru
-+420 777 123 456.»
 
 ### 6.2 Каталог (C1–C6)
 
@@ -599,7 +599,8 @@ některý starší.»
   |---|---|
   | Пара уже в корзине | primary → «V košíku · Zobrazit» (→ K1) |
   | `isReserved` | `Badge warning` «Rezervováno» у цены; primary disabled + `footnote` «Někdo ji právě kupuje. Pokud platbu nedokončí, pár se za pár minut uvolní.» |
-  | `isOwn`, `active` | «Upravit cenu a popis» (secondary → лист с полями цены и описания, `PATCH` с `If-Match`) + «Stáhnout z prodeje» (Alert «Stáhnout inzerát z prodeje? Kupující ho přestanou vidět. Později ho můžete upravit a znovu odeslat ke kontrole.» → `POST …/withdraw`; `reserved` → тост «Inzerát se právě kupuje, teď ho stáhnout nelze.») |
+  | `isOwn`, `active` | «Upravit» (secondary → меню: «Cena a popis» — лист с полями, `PATCH` с `If-Match`; «Fotky» — Alert «Upravit fotky? Inzerát zmizí z katalogu, dokud ho AI znovu nezkontroluje.» → `POST …/reopen` → P3) + «Stáhnout z prodeje» (Alert «Stáhnout inzerát z prodeje? Kupující ho přestanou vidět. Později ho můžete upravit a vrátit do prodeje.» → `POST …/withdraw`; `reserved` → тост «Inzerát se právě kupuje, teď ho stáhnout nelze.») |
+  | `isOwn`, `withdrawn` | `Badge` «Staženo z prodeje»; «Upravit a vrátit do prodeje» (`POST …/reopen` → P4 со всеми данными → новая проверка) + «Smazat» |
   | `isOwn`, другие статусы | панель «Stav: {статус}» + кнопка к P5 / U4 |
   | `sold` | `Banner neutral` «Tento pár je prodaný.» вместо панели; AI-карта остаётся |
   | `aiCard.reviewedByHuman` | в AI-карте «Zkontrolováno týmem SoleCheck» |
@@ -622,7 +623,7 @@ motion без параллакса), «Zavřít» видна всегда. По�
 #### P0 Prodat (таб)
 - `title1` «Prodat boty»; `callout` «Nafoťte 6 fotek. AI odhadne pravost a stav a váš inzerát dostane AI
   kartu.»; три шага-иконки (`camera` «6 fotek» · `scan-search` «AI kontrola» · `badge-check` «Inzerát s AI
-  kartou»); `Button accent` «Nový inzerát» (гейты A0 → A6 → A7).
+  kartou»); `Button accent` «Nový inzerát» (гейты A0 → A6).
 - Секция «Rozpracované» (`GET /me/listings?status=draft`): миниатюра или силуэт, модель, «Chybí 2 fotky»,
   удаление свайпом/долгим тапом (Alert → `DELETE`).
 - Секция «Na kontrole» (если `pendingAiChecks > 0`): строки со статусом → P5.
@@ -665,8 +666,7 @@ motion без параллакса), «Zavřít» видна всегда. По�
 - `Banner info`: «Po odeslání fotky zkontroluje AI. Během kontroly je nelze měnit.»
 - `Button accent` «Odeslat ke kontrole» → `POST /listings/{id}/submit` (202) → P5 (replace).
 - **Ошибки:** `photos_incomplete` → «Chybí některé fotky» и переход в P3; `ai_daily_cap` → `Banner warning`
-  «Dnešní limit AI kontrol je vyčerpán. Koncept zůstane uložený, zkuste to zítra.»; `email_not_verified` /
-  `phone_required` → A6 / A7.
+  «Dnešní limit AI kontrol je vyčerpán. Koncept zůstane uložený, zkuste to zítra.»; `email_not_verified` → A6.
 
 #### P5 Výsledek kontroly (`sell/result/[listingId]`)
 Данные: `GET /listings/{id}` (`latestAiCheck`) + WS `ai_check.updated`, иначе опрос каждые 5 s, пока экран
@@ -743,7 +743,8 @@ administrátor SoleCheck. Odesílatel se o nahlášení nedozví.»; `Button dan
   «100 Kč za prodejce». Только пункты выдачи (D10).
 - **Výdejní místo:** «Vybrat výdejní místo» (`map-pin`) → K3. Выбрано → название и адрес, «Změnit».
   При нескольких продавцах — `footnote` «Všichni prodejci pošlou zásilku na toto místo.»
-- **Kontakt pro dopravce:** «Jméno a příjmení», «Telefon» (+420), «E-mail» — из `GET /me`; чекбокс
+- **Kontakt pro dopravce** (все поля обязательны): «Jméno a příjmení», «Telefon» (+420, E.164; ошибка «Zadejte
+  telefon ve tvaru +420 777 123 456»), «E-mail» — из `GET /me`; чекбокс
   «Uložit telefon do profilu» (→ `PATCH /me`).
 - «Pokračovat k platbě»; причина disabled под кнопкой: «Vyberte výdejní místo».
 
@@ -776,8 +777,8 @@ administrátor SoleCheck. Odesílatel se o nahlášení nedozví.»; `Button dan
 
 #### K5 Výsledek platby
 - Опрос `GET /payments/{id}` до 30 s.
-- **succeeded:** `circle-check` на `success.subtle`, `title1` «Zaplaceno. Děkujeme!»; «{N} objednávky od {N}
-  prodejců» (плюралы); «Prodejce pár odešle na výdejní místo. Stav sledujte v Moje nákupy.»;
+- **succeeded:** `circle-check` на `success.subtle`, `title1` «Zaplaceno. Děkujeme!»; номера всех заказов этой
+  оплаты («SC-10234 · prodejce Tomáš», «SC-10235 · prodejce Eva»: одна оплата = заказ на каждого продавца); «Prodejce pár odešle na výdejní místo. Stav sledujte v Moje nákupy.»;
   `Button primary` «Zobrazit objednávku» (одна) / «Moje nákupy» (несколько); `TextButton` «Pokračovat v
   nákupu». Купленные пары удаляются из корзины. Haptic success.
 - **processing / requires_payment:** спиннер «Ověřujeme platbu…».
@@ -792,48 +793,51 @@ administrátor SoleCheck. Odesílatel se o nahlášení nedozví.»; `Button dan
 - **Гость:** `title1` «Účet» + Google / e-mail / «Vytvořit účet».
 - **Вошёл:** `Avatar` 56 + имя `title2` + e-mail `footnote`; если `emailVerified = false` — `Banner warning`
   «E-mail není ověřený» + «Ověřit» (A6). Группы `ListRow`:
-  - **Nákupy:** «Moje nákupy»
-  - **Prodej:** «Moje inzeráty», «Moje prodeje» (бейдж warning «{salesToShip} k odeslání»), «Peněženka»
+  - **Nákupy:** «Moje nákupy» (бейдж «{ordersInTransit} na cestě»)
+  - **Prodej:** «Moje inzeráty» (`activeListings`), «Moje prodeje» (бейдж warning «{salesToShip} k odeslání»), «Peněženka»
     (значение `availableCzk`, если > 0)
   - **Zprávy:** «Konverzace» → таб Zprávy (ТЗ: конверсации в аккаунте)
   - **Administrace** (admin): бейдж суммы `adminQueues`
   - **Účet:** «Osobní údaje», «Nastavení»
 
 #### U2 Moje nákupy
-`GET /orders?role=buyer`. `OrderRow`: миниатюры, «Objednávka {№} · 12. 3. 2026» (№ — § 11.1), «Prodejce
+`GET /orders?role=buyer`. `OrderRow`: миниатюры, «Objednávka SC-10234 · 12. 3. 2026» (`displayNumber`), «Prodejce
 {jméno}», `StatusBadge` (§ 11.3), сумма. Сегмент «Aktivní · Dokončené» (`new`,`shipped` / `delivered`,
 `cancelled`). Пусто: «Zatím jste nic nekoupili» / «Procházet katalog».
 
-#### U3 Detail objednávky (покупатель / продавец по `myRole`)
+#### U3 Detail objednávky / U6 Detail prodeje (один компонент, режим по `myRole`)
 - `StatusTimeline`: «Zaplaceno {paidAt}» → «Odesláno {shippedAt}» (+ «Číslo zásilky {trackingNumber}» с
   копированием, если есть) → «Doručeno {deliveredAt}». Отмена: `x` «Zrušeno {cancelledAt}» + причина
-  (§ 11.3) + «Peníze vrátíme na kartu» при `refunded`.
+  (§ 11.3) и `cancelNote`; «Peníze vráceny {refundedAt}». При `deliveredBy = auto` — «Doručeno (potvrzeno
+  automaticky)» + «Peníze vrátíme na kartu» при `refunded`.
 - Блоки: пары (`items[]`), доставка (перевозчик, `shippingAddress`), сумма (zboží, doprava, celkem).
 - **Покупатель:** «Napsat prodejci»; при `shipped` — `Button primary` «Potvrdit převzetí» → Alert «Potvrdit
   převzetí? Potvrďte, až budete mít boty v ruce. Prodejci se tím uvolní peníze.» → `POST
   …/confirm-delivery`; под кнопкой `footnote` «Pokud převzetí nepotvrdíte, potvrdíme ho automaticky
-  {autoDeliveryAt}.» Отменить заказ нельзя (D13): `footnote` «S problémem se obraťte na prodejce v chatu.»
+  {autoDeliveryAt}.» Покупатель отменить заказ не может (D13): `footnote` «S problémem se obraťte na prodejce v chatu.»
 - **Продавец:** блок «Kam poslat»: перевозчик, пункт, получатель (`recipient`: имя, телефон, e-mail) с
   копированием. При `new`/`paid` — `Button primary` «Označit jako odeslané» → лист «Číslo zásilky
   (nepovinné)» (буквы, цифры, пробел, дефис) → «Potvrdit odeslání» (`POST …/ship`). При `shipped` —
   «Peníze se uvolní po převzetí, nejpozději {autoDeliveryAt}.» При `delivered` — «Peníze jsou v peněžence.»
-  «Napsat kupujícímu». Отменить продавец не может.
+  «Napsat kupujícímu» — открывает существующую конверсацию по этой паре; если покупатель ещё не писал,
+  кнопки нет (конверсацию создаёт только покупатель). Отменить заказ продавец не может (D13):
+  `footnote` «Nemůžete pár odeslat? Napište kupujícímu, objednávku může zrušit jen podpora SoleCheck.»
 - `invalid_state` на действиях (заказ изменился) → тост «Objednávka se mezitím změnila» + перезагрузка.
 
 #### U4 Moje inzeráty
 - Сегменты-чипы (`GET /me/listings?status=`): «Aktivní · Na kontrole · Koncepty · Zamítnuté · Stažené ·
   Prodané» с числами.
 - Строка: фото, модель, «EU 43 · 5 890 Kč», `StatusBadge`; active — «AI 9/10»; checking — по `aiCheckStatus`.
-- Тап: active/sold → C5 владельца; checking/rejected → P5; draft → P2/P3; withdrawn → C5 владельца с
-  панелью «Upravit» (`POST …/reopen` → P2) и «Smazat».
-- Меню (свайп/долгий тап): «Upravit cenu a popis» (active), «Stáhnout z prodeje» (active), «Upravit»
-  (withdrawn/rejected → reopen), «Smazat» (draft/rejected/withdrawn; Alert «Smazat inzerát? Tuto akci
-  nelze vrátit.»; `invalid_state` → «Inzerát s objednávkou nelze smazat»).
+- Тап: active/sold/withdrawn → C5 владельца; checking/rejected → P5; draft → P2/P3.
+- Меню (свайп/долгий тап): active — «Upravit cenu a popis», «Upravit fotky» (reopen → P3), «Stáhnout z
+  prodeje»; withdrawn — «Upravit a vrátit do prodeje» (reopen → P4); rejected — «Upravit a zkusit znovu»
+  (reopen → P3); draft/rejected/withdrawn — «Smazat» (Alert «Smazat inzerát? Tuto akci nelze vrátit.»;
+  `invalid_state` → «Inzerát s objednávkou nelze smazat»).
 - Пусто по сегменту: «Žádné aktivní inzeráty» + «Nový inzerát».
 
 #### U5 Moje prodeje
 `GET /orders?role=seller` (только оплаченные). Сегменты «K odeslání · Odeslané · Dokončené». Строка: пары,
-покупатель, сумма, срок «zaplaceno před 2 dny». Тап → U3 (`myRole = seller`).
+покупатель, сумма, срок «zaplaceno před 2 dny». Тап → U6.
 
 #### U7 Peněženka
 - `GET /wallet`. Карточка баланса (`bg.inverse`, `priceLarge` `text.inverse`): «K výplatě **12 480 Kč**»
@@ -841,12 +845,12 @@ administrátor SoleCheck. Odesílatel se o nahlášení nedozví.»; `Button dan
   za prodej připíšeme, jakmile kupující potvrdí převzetí, nejpozději 14 dní po odeslání.»; «Ve výplatě
   2 000 Kč» (`payoutReservedCzk`, если > 0).
 - «Bankovní účet»: `ListRow` «IBAN •••• 1234 · {accountHolder}» → U8a; нет реквизитов → «Přidat bankovní účet».
-- `Button accent` «Vybrat peníze» — состояния: `availableCzk < payoutMinCzk` → disabled + «Vybrat můžete od
-  200 Kč»; открытая заявка → disabled + «Výplata {částka} se zpracovává»; нет IBAN → сначала U8a.
+- `Button accent` «Vybrat peníze» — состояния: `availableCzk < payoutMinCzk` → disabled + «Minimální výplata
+  je 200 Kč»; открытая заявка → disabled + «Výplata {částka} se zpracovává»; нет IBAN → сначала U8a.
 - **Výplaty** (`GET /wallet/payouts`): «2 000 Kč · •••• 1234», статус (§ 11.3), `rejectReason` при отказе,
   `bankReference` при выплате.
-- **Pohyby** (`GET /wallet/transactions`): иконка направления + знак суммы; подписи по `kind` (§ 11.3),
-  дата. Строка с `orderId` ведёт в U3.
+- **Pohyby** (`GET /wallet/transactions`): иконка направления + знак суммы; текст — `title` («Prodej · Nike
+  Dunk Low»), под ним состояние по `kind` (§ 11.3) и дата. Строка с `orderId` ведёт в U3.
 - Пусто: `EmptyState` `wallet` «Zatím žádné pohyby» / «Peníze za prodané páry uvidíte tady.»
 
 #### U8 Výplata (лист, large)
@@ -858,10 +862,11 @@ Peníze posíláme ručně, obvykle do několika pracovních dnů.» → `Button
 řízení» · `payout_details_missing` → U8a.
 
 #### U8a Bankovní účet (лист, large)
-«IBAN» (`CZ65 0800 0000 1920 0014 5399`, автогруппировка по 4, `autoCapitalize="characters"`, проверка
-mod-97 на клиенте) + «Majitel účtu» (по умолчанию имя). `footnote` «IBAN najdete v internetovém
-bankovnictví. Ukládáme ho šifrovaně.» → «Uložit» (`PUT /wallet/payout-details`). `invalid_iban` → «Neplatný
-IBAN. Zkontrolujte ho.»
+«Číslo účtu nebo IBAN» — принимает `123456789/0800`, `19-123456789/0800` или IBAN (`CZ65 0800 0000 1920
+0014 5399`, автогруппировка по 4, `autoCapitalize="characters"`); чешский номер приложение переводит в IBAN
+и показывает под полем «IBAN: CZ65 0800 …», проверка mod-97 на клиенте. «Majitel účtu» (по умолчанию имя).
+`footnote` «Ukládáme ho šifrovaně, zobrazujeme jen poslední 4 číslice.» → «Uložit»
+(`PUT /wallet/payout-details`). `invalid_iban` → «Neplatné číslo účtu. Zkontrolujte ho.»
 
 #### U9 Osobní údaje / U9a Změna hesla
 - U9 (`PATCH /me`): «Jméno a příjmení», «Telefon» (E.164), «E-mail» (read-only, `footnote` «E-mail nelze
@@ -876,11 +881,14 @@ IBAN. Zkontrolujte ho.»
   `footnote` «Na iPhonu se novinky zobrazí, když máte aplikaci otevřenou.»
 - **Právní informace:** «Obchodní podmínky», «Zásady ochrany osobních údajů» (заглушки, D2).
 - «Odhlásit se» (Alert → `POST /auth/logout`).
-- «Smazat účet» (danger): Alert «Smazat účet? Smažeme vaše jméno, e-mail a telefon a odhlásíme vás. Inzeráty
-  a konverzace zmizí. Údaje o objednávkách si musíme ponechat kvůli účetnictví. Tuto akci nelze vrátit.» →
-  второй Alert «Opravdu smazat?» → `DELETE /me`. Ошибки (409): `open_orders` «Nejdřív dokončete otevřené
-  objednávky.» · `wallet_not_empty` «Nejdřív si vyberte peníze z peněženky.» · `last_admin` «Jste poslední
-  administrátor. Nejdřív předejte roli někomu jinému.»
+- «Smazat účet» (danger) → лист «Smazat účet»: «Smažeme vaše jméno, e-mail a telefon a odhlásíme vás.
+  Inzeráty stáhneme z prodeje. Konverzace a objednávky zůstanou kvůli druhé straně a účetnictví, místo
+  jména se zobrazí „Smazaný uživatel“. Tuto akci nelze vrátit.» Подтверждение: при `hasPassword` — поле
+  «Heslo»; для Google-аккаунта — «Potvrdit přes Google» (повторный вход, затем удаление). → `Button danger`
+  «Smazat účet» → `DELETE /me`. Ошибки: `open_orders` «Účet teď nelze smazat: máte nedokončené objednávky.
+  Dokončete je a zkuste to znovu.» · `wallet_not_empty` «Účet teď nelze smazat: v peněžence máte peníze.
+  Nejdřív si je vyberte.» · `invalid_credentials` «Nesprávné heslo.» · `reauth_required` → повторный вход
+  через Google и повтор.
 - Внизу `footnote` «SoleCheck {verze}».
 
 ### 6.7 Админ (AD0–AD11)
@@ -892,7 +900,7 @@ IBAN. Zkontrolujte ho.»
 
 #### AD0 Administrace
 Плитки 2×3 (`badges.adminQueues`): «Ruční kontrola **4**», «Nahlášené zprávy **2**», «Výplaty **1**»,
-«Objednávky», «Uživatelé», «Katalog modelů». Нулевая очередь — «Vše vyřízeno» с `check`.
+«Objednávky», «Uživatelé», «Katalog modelů **52**» (`adminQueues.products`). Нулевая очередь — «Vše vyřízeno» с `check`.
 
 #### AD1 Ruční kontrola
 `GET /admin/ai-reviews` (старые первыми): фото «Bok», модель, «EU 43 · 5 890 Kč», `Badge` причины
@@ -916,7 +924,7 @@ IBAN. Zkontrolujte ho.»
 #### AD3 Nahlášené zprávy / AD4 Detail hlášení
 - AD3: `GET /admin/reports?status=open` (переключатель «Otevřené · Vyřízené»): текст (2 строки) или «Fotka»,
   `Badge` причины, отправитель, «nahlášeno 12. 3. 14:20».
-- AD4: сообщение крупно; `context` — до 5 соседних сообщений серым; причина и заметка жалобщика; участники;
+- AD4: сообщение крупно; `context` — до 5 сообщений до и 5 после серым; причина и заметка жалобщика; участники;
   «Zobrazit inzerát». Действия: «Vyřešeno» (primary, `dismiss`), «Skrýt zprávu» (danger, `hide_message`) с
   чекбоксом «Také stáhnout inzerát z prodeje» (`blockListing` → `rejected`). Alert перед скрытием.
 
@@ -925,8 +933,8 @@ IBAN. Zkontrolujte ho.»
   «Admin», «Smazaný» (`deletedAt`).
 - AD6: профиль из `AdminUser` (имя, e-mail, телефон, «registrace 12. 3. 2026», «inzerátů {listingsCount} ·
   objednávek {ordersCount}»); `SegmentedControl` «Zákazník · Administrátor» → Alert «Udělit roli
-  administrátora? {jméno} získá přístup k administraci.» → `PUT …/role`; `last_admin` → «Musí zůstat aspoň
-  jeden administrátor.»
+  administrátora? {jméno} získá přístup k administraci.» → `PUT …/role`; свою роль менять нельзя: контрол
+  disabled + «Vlastní roli nemůžete změnit» (`own_role`).
 
 #### AD7 Katalog modelů / AD8 Model
 - AD7: `GET /products?includeArchived=true`, поиск, фильтр по бренду, переключатель «Zobrazit archivované»;
@@ -935,8 +943,7 @@ IBAN. Zkontrolujte ho.»
 - AD8: «Značka» (`Select` из существующих + «Nová značka»), «Model», «Barevné provedení», «Hlavní barva»
   (13 цветов), «Kategorie», «Pohlaví», «SKU» (3–30, буквы, цифры, пробел, дефис; `sku_taken` «Model s tímto
   SKU už existuje»), «Datum vydání» (необязательно), «Fotka modelu» (`PhotoSlot` одиночный, `PUT …/image`;
-  пусто — силуэт). «Uložit» в шапке. Внизу: переключатель «Archivovat (nelze vybrat při prodeji)» и
-  `TextButton` danger «Smazat model» → Alert; `has_listings` → «Model má inzeráty, můžete ho jen archivovat.»
+  пусто — силуэт). «Uložit» в шапке. Внизу переключатель «Archivovat (nelze vybrat při prodeji)». Удаления нет (D22).
 
 #### AD9 Výplaty / AD9a Detail výplaty
 - AD9: `GET /admin/payouts` (сегменты «Ke schválení · Schválené · Vyplacené · Zamítnuté»): продавец, сумма,
@@ -949,7 +956,8 @@ IBAN. Zkontrolujte ho.»
 #### AD10 Objednávky / AD11 Detail objednávky
 - AD10: `GET /admin/orders` с фильтрами статуса и оплаты; строка: №, покупатель → продавец, сумма, статус.
 - AD11: как U3 (все блоки, обе стороны). Действия: «Označit jako odeslané» / «Označit jako doručené» (лист с
-  заметкой, `POST …/status`); `Button danger` «Zrušit a vrátit peníze» → лист «Důvod zrušení» (3–300,
+  заметкой, `POST …/status`); `Button danger` «Zrušit a vrátit peníze» (виден до
+  `delivered`) → лист «Důvod zrušení» (3–300,
   обязательно) + чекбокс «Vrátit pár do prodeje» (по умолчанию вкл., `relistListing`) → Alert «Kupujícímu
   vrátíme {totalCzk}.» → `POST …/cancel`. Ошибки: `funds_released` «Peníze už byly uvolněny prodejci,
   objednávku nelze zrušit v aplikaci.» · `payment_provider_error` «Stripe teď neodpovídá, zkuste to znovu.»
@@ -967,9 +975,9 @@ IBAN. Zkontrolujte ho.»
 | listing `sold` | C5 по ссылке, U4, M2 | — |
 | order `new`/`pending` | не показывается в списках (неоплаченная корзина) | — |
 | order `new`/`paid` | U2, U5, AD10 | продавец: отправить; админ: отменить |
-| order `shipped` | U2, U5, AD10 | покупатель: подтвердить; админ: доставить/отменить |
+| order `shipped` | U2, U5, AD10 | покупатель: подтвердить; админ: доставить или отменить |
 | order `delivered` | U2, U5 | — |
-| order `cancelled` | U2, AD10 (продавцу — если был оплачен) | — |
+| order `cancelled` | U2, U5, AD10 (если был оплачен) | — |
 
 ### 6.9 Коды ошибок API → тексты
 
@@ -977,11 +985,10 @@ IBAN. Zkontrolujte ho.»
 
 | `code` | Текст | Поведение |
 |---|---|---|
-| `unauthenticated` | — | A0 (вошедшему ранее: тост «Přihlášení vypršelo. Přihlaste se znovu.»), ввод в формах сохраняется |
+| `unauthenticated` | «Přihlášení vypršelo. Přihlaste se znovu.» | гость → A0; была сессия → токен удаляется, сразу A1 с тостом; ввод в формах сохраняется |
 | `forbidden` | «Na tuto akci nemáte oprávnění.» | тост; в `admin/*` — редирект в U1 |
 | `not_found` | «Tato položka už neexistuje.» | `ErrorState` на экране детали |
 | `email_not_verified` | — | A6 |
-| `phone_required` | — | A7 |
 | `validation_failed` | по `details.issues` под полями | фокус на первое поле с ошибкой |
 | `invalid_state` | «Stav se mezitím změnil.» | перезагрузить экран |
 | `version_conflict` | «Inzerát se mezitím změnil. Načetli jsme aktuální verzi.» | перезагрузить, ввод сохранить |
@@ -1443,7 +1450,7 @@ iOS работает только в Expo Go (decisions.md): только мод
 | Относительно | `dnes 14:07`, `včera`, `před 5 min` (только для «čeká» в админке) | |
 | Телефон | `+420 777 123 456` | |
 | Номер счёта | `123456789/0800`, IBAN группами по 4 | |
-| Номер заказа | `#3F9A1C` — первые 6 символов UUID заказа заглавными (у заказа нет человекочитаемого номера, § 12) | |
+| Номер заказа | `SC-10234` (`displayNumber`) | |
 
 **Плюралы** (`Intl.PluralRules('cs')`: one / few / many / other):
 
@@ -1491,7 +1498,7 @@ iOS работает только в Expo Go (decisions.md): только мод
 | order | `delivered` | Doručeno | `circle-check`, success |
 | order | `cancelled` + `refunded` | Zrušeno, peníze vráceny | `undo-2`, neutral |
 | order | `cancelled` + `pending` | Platba nedokončena (покупателю в истории не показываем) | `x`, neutral |
-| cancelReason | `admin` / `listing_unavailable` / `payment_expired` / `payment_failed` | Zrušeno administrátorem / Pár mezitím koupil někdo jiný / Rezervace vypršela / Platba se nezdařila | — |
+| cancelReason | `admin` / `listing_unavailable` / `payment_expired` / `payment_failed` / `buyer_cancelled` | Zrušeno administrátorem / Pár mezitím koupil někdo jiný / Rezervace vypršela / Platba se nezdařila / Platba zrušena | — |
 | payout | `requested` / `approved` / `paid` / `rejected` | Čeká na schválení / Schváleno, odesíláme / Vyplaceno / Zamítnuto | `clock` warning / `clock` info / `circle-check` success / `x` danger |
 | wallet tx | `sale_paid` / `sale_released` / `sale_refunded` | Prodej zaplacen (čeká na převzetí) / Peníze uvolněny / Objednávka zrušena | `arrow-down-left` + знак |
 | wallet tx | `payout_requested` / `payout_rejected` / `payout_paid` / `adjustment` | Žádost o výplatu / Výplata zamítnuta, peníze vráceny / Vyplaceno na účet / Úprava zůstatku | `arrow-up-right` / `undo-2` / `arrow-up-right` / `pencil` |
@@ -1507,37 +1514,38 @@ iOS работает только в Expo Go (decisions.md): только мод
 
 ## 12. Расхождения с архитектурой
 
-Сверено с `docs/architecture.md` и `docs/api.yaml` (черновик от 2026-12-18). Чужие файлы не правились;
-пункты ниже переданы оркестратору для архитектора. Дизайн уже реализует вариант из колонки «Как в дизайне».
+Финальная сверка с `docs/architecture.md` (§ 0 «Закрытые решения») и `docs/api.yaml`, ветка
+`stage/1-architecture`, коммит 6c118b1. Чужие файлы не правились.
 
-### 12.1 Противоречия с decisions.md (приоритет у decisions.md)
+### 12.1 Закрыто архитектором
 
-| # | Где в архитектуре | Расхождение | Как в дизайне |
+| # | Было | Статус |
+|---|---|---|
+| X1 | Таб «Domů», нет таба корзины | Закрыто: табы Katalog · Prodat · Zprávy · Košík · Účet |
+| X2 | Админка как отдельная вкладка | Закрыто: стек из таба Účet |
+| X3 | `typing` / `presence` | Закрыто: не делаются |
+| X4 | Тексты «Převzato» / «Odesláno» | Закрыто: «Potvrdit převzetí», «Označit jako odeslané», «Označit jako vyplacené» |
+| X5 | Продавец получал числа AI при `needs_review` | Закрыто: поля пустые до решения админа |
+| G1 | Нет GET по id в админке | Закрыто: `/admin/ai-reviews/{id}`, `/admin/reports/{id}`, `/admin/users/{id}`, `/admin/orders/{id}`, `/admin/payouts/{id}` |
+| G2 | Нет номера заказа | Закрыто: `displayNumber` «SC-10234» |
+| G3 | Проводки без названия | Закрыто: `WalletTransaction.title` |
+| G4 | Нет сортировки моделей | Закрыто: `GET /products?sort=popular` |
+| G6 | Мало счётчиков в `Badges` | Закрыто: `unreadConversations`, `ordersInTransit`, `activeListings`, `adminQueues.products` |
+| N1 | Закрытие PaymentSheet | Принято: остаёмся на K4 с таймером, cancel по кнопке или при уходе |
+| N2 | Один пункт выдачи на все заказы | Принято (arch § 7.2) |
+| N4 | `DELETE /me` без повторной аутентификации | Закрыто: пароль или Google-вход не старше 10 минут, иначе `reauth_required` (U10) |
+
+### 12.2 Ещё расходится или не хватает
+
+| # | Экран | Что | Как в дизайне |
 |---|---|---|---|
-| X1 | § 3 `(tabs)/`: «index (Domů), catalog, sell, messages, account»; § 4.2 «Domů» в `catalog` | R2-12: таба «Domů» нет; табы Katalog · Prodat · Zprávy · Košík · Účet | Корзина — отдельный таб, «Domů» нет |
-| X2 | § 4.2 `admin`: «вкладка видна только при role = admin» | Шестой таб нарушает R2-12 и лимит 5 табов Material | Админка — стек из таба Účet |
-| X3 | § 0 Q8, § 11.3: события `typing` и `presence` (P2) | R2-12: «online» и «píše…» не делаем | UI их не использует; задачу P2 из плана стоит удалить |
-| X4 | § 6.2, § 16: кнопка «Převzato», «Odesláno» | decisions.md R2-6: «Potvrdit převzetí» | Тексты UI — из design.md («Potvrdit převzetí», «Označit jako odeslané») |
-| X5 | `GET /listings/{id}` → `latestAiCheck` и `GET /listings/{id}/ai-checks` отдают продавцу `authenticityPct`, `verdict`, `reviewReason`, `angleChecks` при `needs_review` | R2-10: в спорном случае продавец видит только «Čeká na ruční kontrolu»; смысл — не помогать подгонять фото подделок, а API всё равно раскрывает числа | UI числа не показывает; рекомендация: сервер не отдаёт продавцу оценки до решения админа |
-
-### 12.2 Не хватает в API для экранов
-
-| # | Экран | Чего нет | Предложение |
-|---|---|---|---|
-| G1 | AD2, AD4, AD6, AD9a, AD11 | GET по id: `/admin/ai-reviews/{id}`, `/admin/reports/{id}`, `/admin/users/{id}`, `/admin/payouts/{id}`, админский `GET /orders/{id}` (есть ли доступ админа к `GET /orders/{id}` — не указано) | Добавить GET по id (обновление экрана, диплинк из уведомления админу) |
-| G2 | U2, U3, K5, AD10 | Нет человекочитаемого номера заказа | Поле `number` (напр. `SC-10234`); до тех пор UI показывает `#` + 6 символов UUID |
-| G3 | U7 Pohyby | `WalletTransaction` без названия пары (`memo` необязателен) | `title` пары или гарантированный `memo` для `sale_*` |
-| G4 | P1 | `GET /products` без сортировки «популярные» и без `q` возвращает неопределённый порядок | `sort=popular` по `activeListingsCount` |
-| G5 | C2 Model | `model` в `GET /listings` — одна строка | Достаточно для MVP (UI выбирает одну модель); при желании — `productId[]` |
-| G6 | U1 | `Badges` не содержит число активных объявлений и `availableCzk` | Не критично: U1 берёт их из `GET /wallet` и `GET /me/listings`; можно расширить `Badges` |
+| G5 | C2 Model | `model` в `GET /listings` — одна строка | UI выбирает одну модель; для MVP достаточно |
+| G7 | U6 «Napsat kupujícímu» | У `Order` нет `conversationId`, а `GET /conversations` не фильтруется по объявлению или собеседнику. Найти существующую конверсацию можно только перебором страниц | UI ищет в загруженном списке конверсаций по `listing.id` и покупателю; не нашёл — кнопки нет. Предложение: `Order.conversationId` (nullable) или фильтр `GET /conversations?listingId=` |
 
 ### 12.3 Решения дизайна, о которых должен знать архитектор
 
 | # | Тема | Что решил дизайн |
 |---|---|---|
-| N1 | Закрытие PaymentSheet | Arch § 7.2: закрыл лист → сразу `POST /payments/{id}/cancel`. Дизайн: остаёмся в K4 с таймером резерва и кнопками «Zaplatit znovu» / «Zrušit platbu»; cancel — по кнопке, при уходе с экрана и при выходе таймера. API это поддерживает без изменений |
-| N2 | Доставка по продавцам | `CheckoutInput.shipping[]` принимает выбор на каждого продавца; UI отправляет один и тот же перевозчик и пункт для всех продавцов покупки |
 | N3 | Гостевая корзина | Корзина локальная и доступна гостю (`POST /checkout/quote` без токена); вход требуется на «Pokračovat k doručení» |
-| N4 | Удаление аккаунта | `DELETE /me` без повторной аутентификации; UI — двойное подтверждение Alert |
-| N5 | Отмена заказа | Только админ (R2-8). Продавцу и покупателю кнопки отмены нет |
+| N5 | Отмена заказа | Только админ (D13). У продавца — подсказка написать покупателю |
 | N6 | `ai_failed` | Для продавца выглядит как обычная ручная проверка («Čeká na ruční kontrolu») |
