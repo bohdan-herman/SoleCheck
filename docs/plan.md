@@ -28,7 +28,7 @@
 
 ## M0. Скелет монорепозитория и инфраструктура
 
-**M0.1 · Монорепозиторий pnpm** (1 д)
+[x] **M0.1 · Монорепозиторий pnpm** (1 д)
 - *Зависит от:* —
 - *Файлы:* `package.json`, `pnpm-workspace.yaml` (`apps/*`, `packages/*`, `design`), `.nvmrc`
   (Node 24), `tsconfig.base.json` (strict, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`),

@@ -1,0 +1,16 @@
+packages:
+  - apps/*
+  - packages/*
+  # Designer's zone: design/tokens.ts wrapped as @solecheck/design (docs/architecture.md § 3).
+  - design
+
+# Supply-chain guard: never resolve a version published less than 24 hours ago.
+minimumReleaseAge: 1440
+
+# pnpm runs no dependency install scripts unless they are listed here.
+allowBuilds:
+  '@prisma/engines': true # downloads the schema engine used by Prisma Migrate
+  prisma: true # preinstall: Node version check
+  esbuild: true # verifies the platform binary (wrangler)
+  workerd: true # verifies the platform binary (wrangler dev, vitest plugin)
+  '@parcel/watcher': false # prebuilt binaries ship as optional dependencies

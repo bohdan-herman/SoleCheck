@@ -1,0 +1,18 @@
+pnpm-lock.yaml
+node_modules/
+.wrangler/
+.expo/
+dist/
+coverage/
+apps/api/src/generated/
+apps/api/worker-configuration.d.ts
+apps/mobile/expo-env.d.ts
+prisma/migrations/
+# Customer and designer material, kept exactly as delivered.
+docs/
+mockups/
+design/tokens.ts
+design/tokens.test.ts
+.claude/
+*.md
+*.pdf

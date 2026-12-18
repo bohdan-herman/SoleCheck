@@ -1,0 +1,36 @@
+# SoleCheck
+
+Czech sneaker resale marketplace with AI photo checks (MVP). Mobile app (Expo, iOS in Expo Go,
+Android via EAS) and one Cloudflare Worker (Hono) on Neon Postgres.
+
+Documents: `docs/decisions.md` (customer decisions, highest priority), `docs/architecture.md`,
+`docs/api.yaml` (REST contract), `docs/plan.md` (tasks and acceptance criteria), `docs/design.md`
+and `design/tokens.ts` (designer's zone).
+
+## Layout
+
+```
+apps/api            Cloudflare Worker (@solecheck/api)
+apps/mobile         Expo app (@solecheck/mobile)
+packages/contracts  zod schemas of every request, response and event (@solecheck/contracts)
+packages/domain     pure TypeScript domain logic (@solecheck/domain)
+design              design tokens from the designer (@solecheck/design, export ./tokens)
+prisma              schema, migrations, seeds
+scripts             repository checks
+```
+
+## Commands
+
+Node 24 (`.nvmrc`) and pnpm 12 (`packageManager` in `package.json`); Docker for Postgres.
+
+```
+pnpm install                 # dependencies (install scripts only from pnpm-workspace.yaml allowBuilds)
+
+pnpm lint                    # ESLint (typescript-eslint strict, type-aware)
+pnpm typecheck               # tsc in every package
+pnpm format:check            # Prettier (pnpm format writes)
+pnpm test                    # unit tests (Vitest) + every package's own tests
+```
+
+Secrets never go into the repository: `wrangler secret put`, `.dev.vars` and `.env` (both
+gitignored; the `*.example` files list the names).

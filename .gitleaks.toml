@@ -1,0 +1,6 @@
+# gitleaks configuration: the default rules. Narrow exceptions for test
+# fixtures go on the rule they trip (condition AND: one exact value in named
+# test files only), never as a whole-file allowlist.
+
+[extend]
+useDefault = true
