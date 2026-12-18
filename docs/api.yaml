@@ -25,6 +25,8 @@ info:
       пользователю; клиент решает по `code`.
     - Rate limiting — `429 rate_limited` с заголовком `Retry-After` (секунды).
     - WebSocket-протокол чата описан в `docs/architecture.md` § 11.3.
+    - Решения заказчика второго раунда (`docs/decisions.md`, D2-n) учтены; трассировка экранов
+      `docs/design.md` → эндпоинты → задачи — `docs/plan.md`, приложение A.
 servers:
   - url: https://solecheck.{subdomain}.workers.dev/api/v1
     description: prod
@@ -103,11 +105,14 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [email, password, name]
+              required: [email, password, name, acceptTerms]
               properties:
                 email: { type: string, format: email, maxLength: 255 }
                 password: { type: string, minLength: 10, maxLength: 128 }
                 name: { type: string, minLength: 2, maxLength: 100 }
+                acceptTerms:
+                  const: true
+                  description: Согласие с Obchodní podmínky и Zásady ochrany osobních údajů (тексты — заглушки до получения от заказчика)
       responses:
         '201':
           description: Создан, сессия выдана (email ещё не подтверждён)
@@ -152,7 +157,9 @@ paths:
               schema: { $ref: '#/components/schemas/AuthSession' }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401':
-          description: '`invalid_credentials` (одинаково для неизвестного email и неверного пароля)'
+          description: |
+            `invalid_credentials` (одинаково для неизвестного email и неверного пароля);
+            `google_account` — у аккаунта нет пароля, только вход через Google
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -401,12 +408,29 @@ paths:
     delete:
       tags: [me]
       operationId: deleteMe
-      summary: Удаление (анонимизация) аккаунта (Q10)
+      summary: Удаление (анонимизация) аккаунта (architecture.md § 10.5)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                password:
+                  type: string
+                  maxLength: 128
+                  description: Обязателен для аккаунтов с паролем. Аккаунт только с Google — сессия не старше 10 мин
       responses:
         '204': { description: Удалён }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: '`reauth_required` (Google-аккаунт: войти заново) | `invalid_credentials` (неверный пароль)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '409':
-          description: '`open_orders` | `wallet_not_empty` | `last_admin`'
+          description: '`open_orders` | `wallet_not_empty`'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -494,6 +518,10 @@ paths:
           in: query
           description: Только для админа
           schema: { type: boolean, default: false }
+        - name: sort
+          in: query
+          description: '`popular` — по числу активных объявлений (P1 до ввода запроса); `name` — по бренду и модели'
+          schema: { type: string, enum: [popular, name], default: name }
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
       responses:
@@ -554,15 +582,15 @@ paths:
           schema: { type: string, minLength: 2, maxLength: 80 }
         - name: productId
           in: query
-          schema: { type: string, format: uuid }
+          description: Фильтр «Model» (выбранные модели каталога)
+          schema: { type: array, maxItems: 20, items: { type: string, format: uuid } }
+          style: form
+          explode: true
         - name: brand
           in: query
           schema: { type: array, maxItems: 20, items: { type: string, maxLength: 50 } }
           style: form
           explode: true
-        - name: model
-          in: query
-          schema: { type: string, maxLength: 100 }
         - name: sizeEu
           in: query
           schema: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/SizeEu' } }
@@ -640,7 +668,7 @@ paths:
     post:
       tags: [selling]
       operationId: createListing
-      summary: Создать черновик объявления
+      summary: Создать черновик объявления (сразу после выбора модели, P1; остальные поля можно заполнить позже)
       requestBody:
         required: true
         content:
@@ -655,7 +683,7 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403':
-          description: '`email_not_verified` | `phone_required`'
+          description: '`email_not_verified`'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -683,7 +711,7 @@ paths:
     patch:
       tags: [selling]
       operationId: updateListing
-      summary: Правка. В draft/rejected/withdrawn — все поля; в active — только priceCzk и description
+      summary: Правка. В draft — все поля; в active — только priceCzk и description (без новой проверки)
       parameters:
         - $ref: '#/components/parameters/IfMatch'
       requestBody:
@@ -784,14 +812,14 @@ paths:
               schema: { $ref: '#/components/schemas/AiCheck' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403':
-          description: '`email_not_verified` | `phone_required`'
+          description: '`email_not_verified`'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/InvalidState' }
         '422':
-          description: '`photos_incomplete` (не все 6 углов)'
+          description: '`photos_incomplete` (не все 6 углов) | `listing_incomplete` (нет размера, состояния или цены)'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -826,7 +854,7 @@ paths:
     post:
       tags: [selling]
       operationId: withdrawListing
-      summary: active → withdrawn (Q6). Нельзя во время резерва
+      summary: active → withdrawn («Stáhnout z prodeje», D2-9). Нельзя во время резерва
       responses:
         '200':
           description: OK
@@ -847,7 +875,7 @@ paths:
     post:
       tags: [selling]
       operationId: reopenListing
-      summary: rejected | withdrawn → draft (для правок и повторной проверки)
+      summary: rejected | withdrawn | active → draft (правка фото и повторная проверка; активное скрывается из каталога)
       responses:
         '200':
           description: OK
@@ -856,7 +884,11 @@ paths:
               schema: { $ref: '#/components/schemas/ListingDetail' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/InvalidState' }
+        '409':
+          description: '`invalid_state` | `reserved`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /listings/{listingId}/ai-checks:
     parameters:
@@ -1408,6 +1440,40 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/InvalidState' }
 
+  /orders/{orderId}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [orders]
+      operationId: sellerCancelOrder
+      summary: Продавец отменяет оплаченный заказ до отправки (new + paid → cancelled + refunded), полный возврат через Stripe
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason: { type: string, maxLength: 300 }
+      responses:
+        '200':
+          description: OK (пара снова active)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidState' }
+        '422': { $ref: '#/components/responses/IdempotencyMismatch' }
+        '502':
+          description: '`payment_provider_error` (возврат не прошёл; заказ не изменён)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   # ───────────────────────────── wallet ─────────────────────────────
   /wallet:
     get:
@@ -1464,13 +1530,7 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [iban, accountHolder]
-              properties:
-                iban: { type: string, minLength: 15, maxLength: 34, description: 'Пробелы допускаются; проверка mod-97' }
-                accountHolder: { type: string, minLength: 2, maxLength: 100 }
+            schema: { $ref: '#/components/schemas/BankAccountInput' }
       responses:
         '200':
           description: Сохранено
@@ -1520,7 +1580,14 @@ paths:
               additionalProperties: false
               required: [amountCzk]
               properties:
-                amountCzk: { type: integer, minimum: 1 }
+                amountCzk: { type: integer, minimum: 200, description: 'Минимум PAYOUT_MIN_CZK = 200 Kč (D2-7)' }
+                bankAccount:
+                  description: Реквизиты для этой заявки (U8). Если не переданы — используются сохранённые
+                  $ref: '#/components/schemas/BankAccountInput'
+                saveBankAccount:
+                  type: boolean
+                  default: false
+                  description: «Zapamatovat účet» — сохранить bankAccount как реквизиты по умолчанию
       responses:
         '201':
           description: Создана
@@ -1534,7 +1601,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '422':
-          description: '`insufficient_funds` | `below_minimum` | `payout_details_missing` | `idempotency_mismatch`'
+          description: '`insufficient_funds` | `below_minimum` | `payout_details_missing` | `invalid_iban` | `idempotency_mismatch`'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1666,8 +1733,10 @@ paths:
               additionalProperties: false
               required: [action]
               properties:
-                action: { type: string, enum: [dismiss, hide_message] }
-                blockListing: { type: boolean, default: false, description: 'Также перевести объявление в rejected' }
+                action:
+                  type: string
+                  enum: [resolve, hide_message]
+                  description: '`resolve` — «Vyřešeno»; `hide_message` — «Skrýt zprávu» (у обоих участников). Блокировок нет (D2-13)'
       responses:
         '200':
           description: OK
@@ -1738,7 +1807,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: '`last_admin`'
+          description: '`own_role` (свою роль менять нельзя)'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1794,20 +1863,6 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: '`sku_taken`'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-    delete:
-      tags: [admin]
-      operationId: adminDeleteProduct
-      summary: Удаляет модель без объявлений; иначе 409 (используйте isArchived)
-      responses:
-        '204': { description: Удалена }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409':
-          description: '`has_listings`'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1915,7 +1970,7 @@ paths:
     post:
       tags: [admin]
       operationId: adminCancelOrder
-      summary: Отмена с полным возвратом через Stripe (только пока деньги не в available, Q5)
+      summary: Отмена с полным возвратом через Stripe (только пока деньги не в available, D2-8)
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -2018,8 +2073,11 @@ paths:
               additionalProperties: false
               required: [action]
               properties:
-                action: { type: string, enum: [approve, reject, mark_paid] }
-                bankReference: { type: string, maxLength: 100, description: Обязателен для mark_paid }
+                action:
+                  type: string
+                  enum: [approve, reject, mark_paid]
+                  description: '`mark_paid` допустим из requested и approved («Označit jako odeslané»); `approve` — необязательный промежуточный шаг'
+                bankReference: { type: string, maxLength: 100, description: Необязательный референс перевода для mark_paid }
                 reason: { type: string, maxLength: 300, description: Обязателен для reject }
       responses:
         '200':
@@ -2152,10 +2210,11 @@ components:
                 - forbidden
                 - not_found
                 - email_not_verified
-                - phone_required
                 - email_taken
                 - weak_password
                 - invalid_credentials
+                - google_account
+                - reauth_required
                 - invalid_code
                 - code_expired
                 - too_many_attempts
@@ -2166,6 +2225,7 @@ components:
                 - version_conflict
                 - reserved
                 - photos_incomplete
+                - listing_incomplete
                 - product_archived
                 - own_listing
                 - own_message
@@ -2179,9 +2239,8 @@ components:
                 - invalid_iban
                 - open_orders
                 - wallet_not_empty
-                - last_admin
+                - own_role
                 - sku_taken
-                - has_listings
                 - payload_too_large
                 - unsupported_media_type
                 - idempotency_mismatch
@@ -2212,9 +2271,11 @@ components:
 
     PublicConfig:
       type: object
-      required: [shippingFeeCzk, reservationMinutes, payoutMinCzk, aiReviewThresholdPct, shippingMethods, stripePublishableKeyHint]
+      required: [shippingFeeCzk, reservationMinutes, payoutMinCzk, autoDeliveryDays, aiReviewThresholdPct, shippingMethods, termsVersion, stripePublishableKeyHint]
       properties:
         shippingFeeCzk: { type: integer, examples: [100] }
+        autoDeliveryDays: { type: integer, examples: [14], description: Автоподтверждение доставки после shipped }
+        termsVersion: { type: string, examples: [draft-1] }
         reservationMinutes: { type: integer, examples: [20] }
         payoutMinCzk: { type: integer, examples: [200] }
         aiReviewThresholdPct: { type: number, examples: [90] }
@@ -2245,7 +2306,7 @@ components:
       type: string
       enum: [requires_payment, processing, succeeded, canceled, refunded, partially_refunded]
     ReportReason: { type: string, enum: [spam, abuse, scam, other] }
-    ReportStatus: { type: string, enum: [open, dismissed, actioned] }
+    ReportStatus: { type: string, enum: [open, resolved, message_hidden] }
     PayoutStatus: { type: string, enum: [requested, approved, paid, rejected] }
     SizeEu: { type: number, minimum: 16, maximum: 52, multipleOf: 0.5 }
 
@@ -2274,25 +2335,30 @@ components:
 
     PublicUser:
       type: object
-      required: [id, name]
+      required: [id, name, memberSinceYear]
       properties:
         id: { type: string, format: uuid }
-        name: { type: string }
+        name: { type: string, description: '«Smazaný uživatel» для удалённых аккаунтов' }
+        memberSinceYear: { type: integer, description: '«Na SoleCheck od 2026»' }
 
     Badges:
       type: object
-      required: [unreadMessages, salesToShip, pendingAiChecks]
+      required: [unreadConversations, salesToShip, ordersInTransit, activeListings, pendingAiChecks]
       properties:
-        unreadMessages: { type: integer }
-        salesToShip: { type: integer }
+        unreadConversations: { type: integer, description: Бейдж таба Zprávy }
+        salesToShip: { type: integer, description: '«2 k odeslání» в U1' }
+        ordersInTransit: { type: integer, description: '«1 na cestě» в U1' }
+        activeListings: { type: integer, description: Число в строке «Moje inzeráty» }
         pendingAiChecks: { type: integer }
         adminQueues:
           type: [object, 'null']
-          description: Только для админа
+          description: Только для админа (AD0)
           properties:
             aiReviews: { type: integer }
             reports: { type: integer }
             payouts: { type: integer }
+            products: { type: integer, description: Число моделей в каталоге }
+            ledgerMismatches: { type: integer, description: Расхождения ночной сверки кошелька }
 
     AdminUser:
       allOf:
@@ -2352,7 +2418,7 @@ components:
 
     Facets:
       type: object
-      required: [brands, colors, price, sizesEu, totalActive]
+      required: [brands, colors, price, sizesEu, releaseYears, totalActive]
       properties:
         brands:
           type: array
@@ -2377,6 +2443,12 @@ components:
             min: { type: integer }
             max: { type: integer }
         sizesEu: { type: array, items: { $ref: '#/components/schemas/SizeEu' } }
+        releaseYears:
+          type: object
+          required: [min, max]
+          properties:
+            min: { type: [integer, 'null'] }
+            max: { type: [integer, 'null'] }
         totalActive: { type: integer }
 
     AiCardPublic:
@@ -2408,8 +2480,11 @@ components:
 
     AiCheck:
       type: object
-      description: Видит продавец (свои) и админ. Без raw_output
-      required: [id, listingId, status, createdAt]
+      description: |
+        Видит продавец (свои) и админ. Без raw_output. Пока status in (queued, running, needs_review),
+        владельцу числовые поля, verdict, defects, angleChecks и reviewReason отдаются пустыми (null / []):
+        продавец видит только «Čeká na ruční kontrolu» (D2-10). Админ видит всё.
+      required: [id, listingId, status, attempts, createdAt]
       properties:
         id: { type: string, format: uuid }
         listingId: { type: string, format: uuid }
@@ -2437,6 +2512,7 @@ components:
           enum: [low_authenticity, suspicious, fake, sku_mismatch, unusable_photo, ai_failed, null]
         reviewNote: { type: [string, 'null'], description: Текст админа при reject (видит продавец) }
         reviewedByHuman: { type: boolean }
+        attempts: { type: integer, description: '> 1 при status=queued → «Kontrola se zdržela, zkusíme to znovu»' }
         modelVersion: { type: string }
         durationMs: { type: [integer, 'null'] }
         createdAt: { type: string, format: date-time }
@@ -2468,10 +2544,19 @@ components:
             brand: { type: string }
             model: { type: string }
             colorway: { type: string }
-        sizeEu: { $ref: '#/components/schemas/SizeEu' }
-        condition: { $ref: '#/components/schemas/ListingCondition' }
-        priceCzk: { type: integer }
-        status: { type: string, enum: [active, sold] }
+        sizeEu:
+          oneOf:
+            - $ref: '#/components/schemas/SizeEu'
+            - type: 'null'
+          description: null только у черновика в /me/listings; в каталоге всегда заполнено
+        condition:
+          oneOf:
+            - $ref: '#/components/schemas/ListingCondition'
+            - type: 'null'
+        priceCzk: { type: [integer, 'null'] }
+        status:
+          $ref: '#/components/schemas/ListingStatus'
+          description: В каталоге только active (и sold при includeSold); в /me/listings — любой
         isReserved: { type: boolean }
         thumbUrl: { type: [string, 'null'], format: uri }
         aiConditionScore: { type: [integer, 'null'] }
@@ -2483,7 +2568,6 @@ components:
         - $ref: '#/components/schemas/ListingCard'
         - type: object
           properties:
-            status: { $ref: '#/components/schemas/ListingStatus' }
             aiCheckStatus:
               oneOf:
                 - $ref: '#/components/schemas/AiCheckStatus'
@@ -2497,9 +2581,16 @@ components:
         id: { type: string, format: uuid }
         product: { $ref: '#/components/schemas/Product' }
         seller: { $ref: '#/components/schemas/PublicUser' }
-        sizeEu: { $ref: '#/components/schemas/SizeEu' }
-        condition: { $ref: '#/components/schemas/ListingCondition' }
-        priceCzk: { type: integer }
+        sizeEu:
+          oneOf:
+            - $ref: '#/components/schemas/SizeEu'
+            - type: 'null'
+          description: null только у черновика
+        condition:
+          oneOf:
+            - $ref: '#/components/schemas/ListingCondition'
+            - type: 'null'
+        priceCzk: { type: [integer, 'null'] }
         saleType: { $ref: '#/components/schemas/SaleType' }
         status: { $ref: '#/components/schemas/ListingStatus' }
         description: { type: [string, 'null'] }
@@ -2534,13 +2625,13 @@ components:
     ListingInput:
       type: object
       additionalProperties: false
-      required: [productId, sizeEu, condition, priceCzk]
+      required: [productId]
       properties:
         productId: { type: string, format: uuid }
         sizeEu: { $ref: '#/components/schemas/SizeEu' }
         condition: { $ref: '#/components/schemas/ListingCondition' }
         priceCzk: { type: integer, minimum: 100, maximum: 500000 }
-        description: { type: [string, 'null'], maxLength: 2000 }
+        description: { type: [string, 'null'], maxLength: 1000 }
         saleType: { type: string, enum: [fixed], default: fixed }
 
     ListingPatch:
@@ -2552,7 +2643,7 @@ components:
         sizeEu: { $ref: '#/components/schemas/SizeEu' }
         condition: { $ref: '#/components/schemas/ListingCondition' }
         priceCzk: { type: integer, minimum: 100, maximum: 500000 }
-        description: { type: [string, 'null'], maxLength: 2000 }
+        description: { type: [string, 'null'], maxLength: 1000 }
 
     # ── chat ──
     Conversation:
@@ -2617,7 +2708,8 @@ components:
         message: { $ref: '#/components/schemas/Message' }
         context:
           type: array
-          description: До 5 соседних сообщений той же конверсации (только для решения по жалобе)
+          description: До 5 сообщений до и 5 после из той же конверсации, по времени (только для решения по жалобе)
+          maxItems: 10
           items: { $ref: '#/components/schemas/Message' }
         reporter: { $ref: '#/components/schemas/PublicUser' }
         sender: { $ref: '#/components/schemas/PublicUser' }
@@ -2625,7 +2717,7 @@ components:
 
     AdminAiReviewItem:
       type: object
-      required: [aiCheck, listing, seller]
+      required: [aiCheck, listing, seller, sellerStats]
       properties:
         aiCheck:
           allOf:
@@ -2635,16 +2727,22 @@ components:
                 rawOutput: { type: [object, 'null'], description: Сырой ответ модели }
         listing: { $ref: '#/components/schemas/ListingDetail' }
         seller: { $ref: '#/components/schemas/PublicUser' }
+        sellerStats:
+          type: object
+          required: [listings, rejected]
+          properties:
+            listings: { type: integer }
+            rejected: { type: integer }
 
     # ── checkout / orders ──
     ShippingSelection:
       type: object
       additionalProperties: false
-      required: [sellerId, method, pointLabel]
+      description: Один перевозчик и пункт выдачи на всё оформление; копируется во все заказы (D2-4, D2-5)
+      required: [method, pointLabel]
       properties:
-        sellerId: { type: string, format: uuid }
         method: { $ref: '#/components/schemas/ShippingMethod' }
-        pointId: { type: [string, 'null'], maxLength: 64, description: 'ID пункта из виджета; null при ручном вводе (Q12)' }
+        pointId: { type: [string, 'null'], maxLength: 64, description: 'ID пункта из виджета; null при ручном вводе адреса пункта' }
         pointLabel: { type: string, minLength: 5, maxLength: 300, description: 'Человекочитаемый адрес пункта → orders.shipping_address' }
 
     CheckoutInput:
@@ -2658,11 +2756,7 @@ components:
           maxItems: 20
           uniqueItems: true
           items: { type: string, format: uuid }
-        shipping:
-          type: array
-          minItems: 1
-          description: По одному на каждого продавца из корзины
-          items: { $ref: '#/components/schemas/ShippingSelection' }
+        shipping: { $ref: '#/components/schemas/ShippingSelection' }
         recipient:
           type: object
           additionalProperties: false
@@ -2729,9 +2823,11 @@ components:
 
     Order:
       type: object
-      required: [id, buyer, seller, items, itemsCzk, shippingCzk, feeCzk, totalCzk, shippingMethod, shippingAddress, shippingPointId, recipient, trackingNumber, paymentStatus, status, myRole, createdAt]
+      required: [id, number, displayNumber, buyer, seller, items, itemsCzk, shippingCzk, feeCzk, totalCzk, shippingMethod, shippingAddress, shippingPointId, recipient, trackingNumber, paymentStatus, status, myRole, createdAt]
       properties:
         id: { type: string, format: uuid }
+        number: { type: integer, examples: [10234] }
+        displayNumber: { type: string, pattern: '^SC-[0-9]{5,}$', examples: [SC-10234] }
         buyer: { $ref: '#/components/schemas/PublicUser' }
         seller: { $ref: '#/components/schemas/PublicUser' }
         items:
@@ -2766,7 +2862,13 @@ components:
         status: { $ref: '#/components/schemas/OrderStatus' }
         cancelReason:
           type: [string, 'null']
-          enum: [payment_expired, payment_failed, admin, listing_unavailable, null]
+          enum: [payment_expired, payment_failed, seller, admin, listing_unavailable, null]
+        cancelNote: { type: [string, 'null'], description: Причина отмены продавцом или админом }
+        deliveredBy:
+          type: [string, 'null']
+          enum: [buyer, auto, admin, null]
+        refundedAt: { type: [string, 'null'], format: date-time, description: '«Zrušeno · peníze vráceny {datum}»' }
+        canCancel: { type: boolean, description: 'Продавцу: можно ли «Zrušit objednávku» (new + paid)' }
         myRole: { type: string, enum: [buyer, seller, admin] }
         paidAt: { type: [string, 'null'], format: date-time }
         shippedAt: { type: [string, 'null'], format: date-time }
@@ -2793,12 +2895,29 @@ components:
       properties:
         id: { type: string, format: uuid, description: ID проводки }
         kind: { type: string, enum: [sale_paid, sale_released, sale_refunded, payout_requested, payout_rejected, payout_paid, adjustment] }
+        title: { type: string, description: 'Напр. «Prodej · Nike Dunk Low» или «Výplata na účet …1234»' }
+        payoutStatus:
+          oneOf:
+            - $ref: '#/components/schemas/PayoutStatus'
+            - type: 'null'
         account: { type: string, enum: [pending, available, payout_reserved] }
         amountCzk: { type: integer, description: Со знаком }
         orderId: { type: [string, 'null'], format: uuid }
         payoutId: { type: [string, 'null'], format: uuid }
         memo: { type: [string, 'null'] }
         createdAt: { type: string, format: date-time }
+
+    BankAccountInput:
+      type: object
+      additionalProperties: false
+      required: [iban, accountHolder]
+      properties:
+        iban:
+          type: string
+          minLength: 15
+          maxLength: 42
+          description: IBAN (пробелы допускаются). Чешский номер счёта приложение переводит в IBAN до отправки; сервер проверяет mod-97
+        accountHolder: { type: string, minLength: 2, maxLength: 100 }
 
     PayoutDetails:
       type: object

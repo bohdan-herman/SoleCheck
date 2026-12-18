@@ -1,7 +1,9 @@
 # SoleCheck: план реализации MVP
 
 Для программиста. Архитектура — `docs/architecture.md`, контракт — `docs/api.yaml`, дизайн —
-`docs/design.md` и `design/tokens.ts` (зона дизайнера). Решения заказчика — `docs/decisions.md`.
+`docs/design.md` и `design/tokens.ts` (зона дизайнера). Решения заказчика — `docs/decisions.md`
+(включая «Решения второго раунда», далее D2-n). Коды экранов (A0, C1, P5, K2, U7, AD9…) — из
+`docs/design.md` § 6; соответствие экран → эндпоинт → задача — приложение A в конце.
 
 ## Как читать
 
@@ -13,8 +15,10 @@
   pnpm test` зелёные; новые эндпоинты есть в `docs/api.yaml` и проходят contract-тест; zod-схемы в
   `packages/contracts`; UI-тексты на чешском; нет секретов и PII в логах; все состояния экрана
   (загрузка, пусто, ошибка, офлайн) сделаны по `docs/design.md`.
-- **Открытые вопросы** (architecture.md § 0) реализуются по варианту по умолчанию, пока заказчик
-  не ответил иначе. Задачи, зависящие от вопроса, помечены `[Qn]`.
+- Открытых вопросов к заказчику нет: все решения сведены в architecture.md § 0 «Закрытые
+  решения». Ссылки `D2-n` в задачах указывают на пункт decisions.md, на котором основан критерий.
+- Если `docs/design.md` расходится с decisions.md или architecture.md, реализуется вариант
+  decisions.md / architecture.md, а расхождение сообщается дизайнеру (список — в отчёте этапа 1).
 - Внешние действия (создание ресурсов Cloudflare/Neon/Stripe/Google/Resend, `wrangler secret`,
   деплой, EAS-сборка, push в git) выполняет **автор** или агент только с его явного согласия.
   Такие шаги помечены 👤.
@@ -91,7 +95,7 @@
 **M0.6 · Seed: ≈50 моделей и dev-пользователи** (0,5 д)
 - *Зависит от:* M0.4
 - *Файлы:* `prisma/seed/products.seed.ts` (≈50 популярных моделей: Nike, Jordan, Adidas, New
-  Balance, Asics, Puma, Converse, Vans, Salomon…, реальные SKU и годы выхода, `image_url = null` [Q11]),
+  Balance, Asics, Puma, Converse, Vans, Salomon…, реальные SKU и годы выхода, `image_url = null` — нейтральный силуэт, D2-15),
   `prisma/seed/dev.seed.ts` (только local/preview: 3 вымышленных пользователя `*@example.test`,
   1 админ, 20 активных объявлений с фото-заглушками и готовыми `ai_checks`), `pnpm db:seed`.
 - *Критерии:* seed идемпотентен (upsert по `sku`); повторный запуск не дублирует; dev-seed
@@ -101,14 +105,15 @@
 **M0.7 · Скелет Expo-приложения** (1 д)
 - *Зависит от:* M0.2
 - *Файлы:* `apps/mobile/{package.json,app.config.ts,eas.json,babel.config.js,metro.config.js,jest.config.js}`,
-  `app/_layout.tsx`, `app/(tabs)/{_layout,index,catalog,sell,messages,account}.tsx`,
-  `src/ui/` (Text, Button, Screen на токенах `@solecheck/design/tokens`), `src/api/client.ts`
-  (fetch + zod-парсинг + `Error`), `scripts/check-expo-go.ts` (корень). Expo SDK 58, scheme
-  `solecheck`, owner `hermanbohdan50`, bundle/package `io.github.bohdanherman.solecheck`.
-- *Критерии:* приложение открывается в Expo Go на iOS и Android, 5 вкладок (Domů, Katalog,
-  Prodat, Zprávy, Účet) с чешскими подписями; экран «Domů» показывает ответ `/health`;
-  `pnpm check:expo-go` проходит; `expo-doctor` без ошибок.
-- *Тесты:* jest-expo: рендер вкладок; unit клиента API (ошибка → типизированный `ApiError`).
+  `app/_layout.tsx`, `app/(tabs)/{_layout,index,sell,messages,cart,account}.tsx` (карта маршрутов —
+  design.md § 3.1), `src/ui/` (Text, Button, Screen на токенах `@solecheck/design/tokens`),
+  `src/api/client.ts` (fetch + zod-парсинг + `Error`), `scripts/check-expo-go.ts` (корень). Expo
+  SDK 58, scheme `solecheck`, owner `hermanbohdan50`, bundle/package `io.github.bohdanherman.solecheck`.
+- *Критерии:* приложение открывается в Expo Go на iOS и Android, 5 табов **Katalog · Prodat ·
+  Zprávy · Košík · Účet** (D2-12, иконки и бейджи по design.md § 3.2), таба «Domů» нет; таб Katalog
+  временно показывает ответ `/health`; тема светлая/тёмная из токенов; `pnpm check:expo-go`
+  проходит; `expo-doctor` без ошибок.
+- *Тесты:* jest-expo: рендер табов; unit клиента API (ошибка → типизированный `ApiError`).
 
 **M0.8 · CI** (0,5 д)
 - *Зависит от:* M0.3, M0.4, M0.7
@@ -151,8 +156,10 @@
   `src/routes/auth.ts` (`/auth/register`, `/auth/login`, `/auth/logout`), миграция для
   `auth_*` при необходимости, `packages/contracts/src/auth.ts`, `packages/domain/src/password.ts`
   (длина, список частых паролей).
-- *Критерии:* регистрация возвращает `AuthSession`; повторный email → 409 `email_taken`;
-  неверный пароль и неизвестный email → одинаковый 401 `invalid_credentials`; пароль хэширован scrypt
+- *Критерии:* регистрация требует `acceptTerms: true`, сохраняет `terms_accepted_at` и
+  `terms_version` и возвращает `AuthSession`; повторный email → 409 `email_taken`;
+  неверный пароль и неизвестный email → одинаковый 401 `invalid_credentials`; вход паролем в
+  аккаунт только с Google → 401 `google_account`; пароль хэширован scrypt
   (в БД нет открытого текста); сессия 30 дней, скользящая; `logout` отзывает сессию (следующий
   запрос 401); `RL_AUTH` 10/мин на IP → 429; CPU входа на preview ≤ 200 мс p95 (замер в
   `docs/perf/m1.md`).
@@ -164,10 +171,16 @@
   шаблоны писем на чешском, `routes/auth.ts` (`/auth/email/verify/*`, `/auth/password/*`).
 - *Критерии:* код 6 цифр, TTL 15 мин, 5 попыток, в БД хранится хэш; `forgot` для неизвестного email
   отвечает так же, как для известного (202); после `reset` все сессии отозваны; ≤ 3 письма за 15 мин
-  на email; без подтверждения `POST /listings` → 403 `email_not_verified`; в local код не пишется в
-  лог открытым текстом (только факт отправки), dev-код доступен через `dev.seed`-утилиту.
-- *Тесты:* workerd: весь цикл с мок-Mailer, истечение, перебор, отзыв сессий.
-- 👤 Аккаунт Resend и `RESEND_API_KEY` [Q9].
+  на email; без подтверждения `POST /listings` → 403 `email_not_verified`; `POST /auth/password/change`
+  (U9) отзывает остальные сессии; в local `EMAIL_MODE=log-redacted` — код не пишется в лог открытым
+  текстом (только факт отправки).
+- **Почта без домена (D2-1):** в preview/dev Resend шлёт только на адрес владельца аккаунта Resend
+  (`onboarding@resend.dev`); отказ Resend для чужого адреса логируется без адреса и не ломает
+  регистрацию. Скрипт `pnpm dev:verify-email <email>` (отказывается работать при
+  `APP_ENV=production` и с prod-`DATABASE_URL`) подтверждает email тестовых пользователей.
+- *Тесты:* workerd: весь цикл с мок-Mailer, истечение, перебор, отзыв сессий, отказ Resend 403;
+  integration: `dev:verify-email` отказывает в production.
+- 👤 Аккаунт Resend и `RESEND_API_KEY`.
 
 **M1.3 · Google OAuth (серверный мост + PKCE)** (1 д)
 - *Зависит от:* M1.1, S4
@@ -181,14 +194,17 @@
   чужой redirect, связывание аккаунтов.
 - 👤 OAuth-клиент Google (Web), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
 
-**M1.4 · Мобильное: экраны входа и регистрации** (1 д)
+**M1.4 · Мобильное: экраны входа и регистрации (A0–A5)** (1 д)
 - *Зависит от:* M1.1, M1.2, M0.7
-- *Файлы:* `app/auth/{login,register,verify,forgot,reset}.tsx`, `src/auth/{token-store.ts,session.tsx}`,
-  `src/features/account/`.
+- *Файлы:* `app/auth/{index,register,verify,forgot,reset}.tsx`, `app/login-required.tsx` (A0),
+  `src/auth/{token-store.ts,session.tsx,pending-intent.ts}`, `src/features/account/`.
 - *Критерии:* токен только в SecureStore (`WHEN_UNLOCKED_THIS_DEVICE_ONLY`); 401 от любого
-  запроса → выход и экран входа; формы валидируются той же zod-схемой; ввод кода с автозаполнением
-  (`textContentType="oneTimeCode"`); каталог доступен без входа [Q14], действия «Prodat»,
-  «Napsat», «Koupit» ведут на вход.
+  запроса → выход и A1 с тостом «Přihlášení vypršelo» (refresh-токена нет); формы валидируются
+  той же zod-схемой (пароль ≥ 10 символов); A2 — текст согласия со ссылками на заглушки условий
+  (D2-3); A3 — `CodeInput` с `oneTimeCode`, повторная отправка через 60 с, 429 показывается
+  текстом; A1 — `google_account` → «Tento účet používá přihlášení přes Google»; каталог доступен без
+  входа (D2-11); «Přidat do košíku», «Napsat prodejci», «Nový inzerát» открывают A0 и после входа
+  выполняются (pending intent).
 - *Тесты:* jest-expo: формы, ошибки сервера отображаются по `code`, хранилище токена (мок SecureStore).
 
 **M1.5 · Мобильное: вход через Google** (0,5 д)
@@ -199,11 +215,12 @@
   на экран входа без ошибки.
 - *Тесты:* unit: PKCE (вектор из RFC 7636); ручная проверка на обоих устройствах.
 
-**M1.6 · Профиль (`/me`)** (0,5 д)
+**M1.6 · Профиль (`/me`), U9 Osobní údaje** (0,5 д)
 - *Зависит от:* M1.1
-- *Файлы:* `routes/me.ts`, `server/auth/me.ts`, `app/(tabs)/account.tsx`, `app/account/profile.tsx`.
+- *Файлы:* `routes/me.ts`, `server/auth/me.ts`, `app/account/profile.tsx`.
 - *Критерии:* `GET/PATCH /me` по контракту; телефон в E.164 (UI принимает «777 123 456» и
-  добавляет +420); роль нельзя изменить через `PATCH /me` (лишнее поле → 400).
+  добавляет +420); email только для чтения; «Změnit heslo» только при `hasPassword`; роль нельзя
+  изменить через `PATCH /me` (лишнее поле → 400).
 - *Тесты:* workerd + jest-expo.
 
 **M1.7 · Скрипт назначения первого админа** (0,5 д)
@@ -230,17 +247,19 @@
 - *Зависит от:* M0.6
 - *Файлы:* `server/catalog/products.ts`, `server/catalog/facets.ts`, `routes/catalog.ts`.
 - *Критерии:* поиск `q` по триграммам (≥ 2 символа) находит «dunk panda» и SKU «DD1391»;
-  архивные видны только админу; фасеты кэшируются в KV на 60 с.
+  `sort=popular` упорядочивает по числу активных объявлений (P1 до ввода запроса); архивные видны
+  только админу; фасеты (бренды, цвета, цены, размеры EU из выдачи, годы выпуска) кэшируются в KV на 60 с.
 - *Тесты:* integration: поиск, пагинация, архив; workerd: кэш KV.
 
 **M2.3 · `GET /listings`: фильтры, сортировки, cursor** (1 д)
 - *Зависит от:* M2.1, M2.2
 - *Файлы:* `server/catalog/search-listings.ts`, `server/catalog/cursor.ts`.
-- *Критерии:* все фильтры из `api.yaml` работают и комбинируются; US/UK размер пересчитывается по
-  бренду; сортировки `newest/price_asc/price_desc/ai_desc` с keyset-курсором без дублей и пропусков
-  при вставке новых строк; `total` только на первой странице; только `active` (+`sold` при
-  `includeSold`); зарезервированные помечены `isReserved`; запросы используют индексы (EXPLAIN в
-  тесте на 10 000 строк без Seq Scan по `listings`); p95 ≤ 300 мс на preview.
+- *Критерии:* все фильтры из `api.yaml` работают и комбинируются (включая `productId[]` для
+  фильтра «Model» и годы выпуска); US/UK размер пересчитывается по бренду; сортировки
+  `newest/price_asc/price_desc/ai_desc` с keyset-курсором без дублей и пропусков при вставке новых
+  строк; `total` только на первой странице; только `active` (+`sold` при `includeSold`; приложение
+  его не использует — design Q24); зарезервированные помечены `isReserved`; запросы используют
+  индексы (EXPLAIN в тесте на 10 000 строк без Seq Scan по `listings`); p95 ≤ 300 мс на preview.
 - *Тесты:* integration: матрица фильтров, пагинация с конкурентной вставкой, EXPLAIN-проверка.
 
 **M2.4 · `GET /listings/{id}` и выдача медиа** (1 д)
@@ -252,32 +271,38 @@
   `immutable`-кэшем и ETag, приватные — только владельцу/админу; ключ вне шаблона → 404.
 - *Тесты:* integration + workerd: видимость, IDOR (чужой черновик → 404), кэш-заголовки, 304.
 
-**M2.5 · Мобильное: каталог и поиск** (1 д)
+**M2.5 · Мобильное: C1 Katalog (таб) и поиск** (1 д)
 - *Зависит от:* M2.3, M0.7
-- *Файлы:* `src/features/catalog/{CatalogScreen,ListingCard,FilterChips,SortMenu}.tsx`,
-  `app/(tabs)/catalog.tsx`, `app/(tabs)/index.tsx`.
-- *Критерии:* сетка 2 колонки (FlashList), бесконечная прокрутка, pull-to-refresh, поиск с
-  debounce 300 мс, чипы активных фильтров со сбросом, счётчик «N párů», AI-бейдж на карточке,
-  «Rezervováno» / «Prodáno»; 60 fps на Android release (проверка в M8).
-- *Тесты:* jest-expo: состояния (загрузка, пусто «Nic jsme nenašli», ошибка), пагинация.
+- *Файлы:* `src/features/catalog/{CatalogScreen,ListingCard,FilterChips}.tsx`, `app/(tabs)/index.tsx`,
+  `app/sort.tsx` (C3).
+- *Критерии:* C1 — первый таб (таба «Domů» нет, D2-12); сетка 2 колонки (FlashList), бесконечная
+  прокрутка, pull-to-refresh, поиск с debounce 300 мс, чипы активных фильтров со сбросом, «N párů»
+  с чешскими плюралами, бейдж AI «9/10», «Rezervováno»; C3 — 4 сортировки; без сердечек и аукционов;
+  60 fps на Android release (проверка в M8).
+- *Тесты:* jest-expo: состояния (загрузка, пусто без фильтров «Zatím tu nic není», пусто с
+  фильтрами «Nic jsme nenašli», ошибка, офлайн с кэшем), пагинация.
 
-**M2.6 · Мобильное: фильтр и сохранённые фильтры** (1 д)
+**M2.6 · Мобильное: C2 Filtr и C4 Uložené filtry** (1 д)
 - *Зависит от:* M2.5, M2.1
-- *Файлы:* `src/features/catalog/FilterSheet.tsx`, `src/state/saved-filters.ts`.
-- *Критерии:* все фильтры ТЗ, кроме «typ prodeje» (скрыт, decisions.md); размер в EU/US/UK с
-  переключателем; цена — двойной слайдер; «Uložit» сохраняет до 10 фильтров локально [Q7];
-  «Zobrazit N párů» показывает `total` при изменении фильтра.
-- *Тесты:* jest-expo: сериализация фильтра в query, восстановление сохранённого.
+- *Файлы:* `app/filter.tsx`, `app/saved-filters.tsx`, `src/features/catalog/FilterSheet.tsx`,
+  `src/state/saved-filters.ts`.
+- *Критерии:* секции в порядке design.md C2 (značka, model, velikost, cena, stav, AI známka, barva,
+  kategorie, pohlaví, rok vydání); «typ prodeje» скрыт (decisions.md); фильтр хранит EU, US/UK
+  показываются, только если выбран ровно один бренд (design Q27); «Zobrazit N párů» — живой `total`;
+  «Uložit» — до 10 фильтров на устройстве, 11-й → Alert (D2-11); C4 — применить, удалить.
+- *Тесты:* jest-expo: сериализация фильтра в query, восстановление сохранённого, лимит 10.
 
-**M2.7 · Мобильное: деталь объявления и AI-карта** (1 д)
+**M2.7 · Мобильное: C5 Detail и C6 Galerie** (1 д)
 - *Зависит от:* M2.4
-- *Файлы:* `src/features/listing-detail/{ListingDetailScreen,Gallery,AiCard,SizeRow}.tsx`,
-  `app/listing/[id].tsx`.
-- *Критерии:* галерея 6 фото с индикатором, ряд размеров (переход к другому объявлению), цена,
-  «Doprava 100 Kč», AI-карта (pct, оценка, дефекты, «Zkontrolováno týmem» при ручной проверке,
-  пояснение «AI odhad»), продавец (имя), кнопки «Napsat prodejci» и «Do košíku» (неактивны для
-  своего/зарезервированного/проданного).
-- *Тесты:* jest-expo: варианты AI-карты, свои/чужие объявления.
+- *Файлы:* `src/features/listing-detail/{ListingDetailScreen,Gallery,AiCard,OtherOffers}.tsx`,
+  `app/listing/[id].tsx`, `app/listing/[id]/photos.tsx`.
+- *Критерии:* галерея 6 фото и полноэкранный просмотр с зумом; «Velikost EU 43 · US … · UK …»;
+  цена + «doprava 100 Kč»; AI-карта: «Ověřeno AI» / «Ověřeno ručně», «AI odhad» с процентом
+  (округление вниз), оценка, дефекты, лист «Jak funguje AI kontrola» с дисклеймером-заглушкой
+  (D2-3); продавец: имя и «Na SoleCheck od {memberSinceYear}» (без рейтинга, D2-12); «Další nabídky
+  tohoto modelu» из `otherSizes`; CTA «Napsat prodejci» и «Přidat do košíku»; варианты: своё
+  объявление («Upravit», «Stáhnout z prodeje»), `sold` (плашка), недоступно (ErrorState).
+- *Тесты:* jest-expo: варианты AI-карты и CTA.
 
 ---
 
@@ -286,34 +311,42 @@
 **M3.1 · Черновики: `POST/PATCH/DELETE /listings`, `/me/listings`** (1 д)
 - *Зависит от:* M1.2, M2.4
 - *Файлы:* `server/listings/{create.ts,update.ts,delete.ts,mine.ts}`, `packages/domain/src/state-machines.ts`.
-- *Критерии:* поля и ограничения по контракту; правки по статусу (§ 5.4); `If-Match` → 409
-  `version_conflict`; удаление только `draft/rejected/withdrawn` без заказов; продавец без телефона →
-  403 `phone_required`; чужое объявление → 404.
+- *Критерии:* черновик создаётся только с `productId` (размер, состояние, цена — `null` до P2);
+  поля и ограничения по контракту (цена 100–500 000 Kč, описание ≤ 1000); правки по статусу
+  (architecture.md § 5.4: у `active` — только цена и описание без новой проверки); `If-Match` → 409
+  `version_conflict`; удаление только `draft/rejected/withdrawn` без заказов; телефон для продажи
+  не нужен; чужое объявление → 404.
 - *Тесты:* unit: автомат статусов (все пары переходов × акторы); integration: IDOR, конфликт версий.
 
 **M3.2 · Загрузка фото листинга** (1 д)
 - *Зависит от:* M3.1
 - *Файлы:* `server/media/{upload.ts,jpeg.ts}` (magic bytes, размеры из SOF, вырезание APP1/EXIF),
   `routes/listings-photos.ts`.
-- *Критерии:* только в `draft`; > 2 MiB → 413; не JPEG → 415; EXIF отсутствует в сохранённом
+- *Критерии:* только в `draft`; все 6 углов обязательны, включая коробку (D2-10); > 2 MiB → 413; не JPEG → 415; EXIF отсутствует в сохранённом
   объекте; замена угла удаляет старые объекты R2; `RL_UPLOAD` 30/мин.
 - *Тесты:* unit: парсер JPEG на фикстурах (с EXIF/GPS, без, PNG под видом JPEG); workerd: R2
   (Miniflare), лимиты.
 
-**M3.3 · Мобильное: мастер «Nový inzerát»** (1 д)
+**M3.3 · Мобильное: P0 Prodat и мастер P1–P4** (1 д)
 - *Зависит от:* M3.1, M3.2
-- *Файлы:* `src/features/sell/{PickProduct,Details,Photos,Review}.tsx`, `src/media/{capture.ts,compress.ts,upload.ts}`,
-  `app/(tabs)/sell.tsx`.
-- *Критерии:* 4 шага; выбор модели поиском по каталогу; 6 слотов по углам с подсказкой,
-  что снимать; сжатие до 1600 px и превью 480 px на устройстве; загрузка каждого фото сразу с
-  прогрессом и повтором; черновик продолжается после перезапуска приложения.
+- *Файлы:* `app/(tabs)/sell.tsx` (P0), `app/sell/{_layout,model,details,photos,summary}.tsx`,
+  `src/features/sell/`, `src/media/{capture.ts,compress.ts,upload.ts}`.
+- *Критерии:* P0 — старт и список черновиков «Rozpracované» (`/me/listings?status=draft`); P1 — поиск
+  модели, до ввода — `sort=popular`, пусто — «Model v katalogu zatím není» без действия; черновик
+  создаётся при выборе модели; P2 — размер EU с подсказкой US/UK, состояние, цена (100–500 000),
+  описание (≤ 1000), «Kupující zaplatí … + doprava 100 Kč»; P3 — 6 обязательных слотов (с подсказкой
+  для «Krabice»), сжатие до 1600 px и превью 480 px, предупреждение при короткой стороне оригинала
+  < 1080 px, загрузка каждого фото сразу с повтором; P4 — сводка и «Odeslat ke kontrole»;
+  черновик продолжается после перезапуска приложения.
 - *Тесты:* jest-expo: шаги, валидация, повтор загрузки (мок fetch).
 
 **M3.4 · Submit и Queue `ai-checks`** (0,5 д)
 - *Зависит от:* M3.2
 - *Файлы:* `server/listings/submit.ts`, `routes/listings.ts` (`submit`, `unsubmit`, `withdraw`,
   `reopen`), `wrangler.jsonc` (queues, DLQ).
-- *Критерии:* без 6 фото → 422 `photos_incomplete`; повторный submit → 409; ставит `ai_checks`
+- *Критерии:* без 6 фото → 422 `photos_incomplete`; без размера, состояния или цены → 422
+  `listing_incomplete`; повторный submit → 409; `withdraw` (active → withdrawn, D2-9) и `reopen`
+  (active/withdrawn/rejected → draft) запрещены во время резерва (409 `reserved`); ставит `ai_checks`
   (`queued`) и сообщение в очередь в одной логической операции (сообщение отправляется после COMMIT;
   при сбое отправки Cron через 5 мин переотправляет `queued` старше 5 мин); `RL_AI_SUBMIT` и
   `AI_DAILY_CAP` → 429; `unsubmit` только из `queued`.
@@ -326,34 +359,41 @@
 - *Критерии:* промпт и схема как в architecture.md § 9.3; `AI_MODE=mock` для local/тестов;
   таймаут 60 с; невалидный JSON → одна попытка ремонта, затем retry 30/120/300 с; после 3 попыток и
   в DLQ → `needs_review/ai_failed`; повторная доставка не создаёт вторую проверку; правила § 9.4
-  (порог из `AI_REVIEW_THRESHOLD_PCT`, SKU, unusable); `ok` → `active` + денормализация +
+  (порог из `AI_REVIEW_THRESHOLD_PCT`, SKU, unusable; `fake` тоже на ручную проверку — AI сам не
+  отклоняет); `ok` → `active` (автопубликация, D2-10) + денормализация +
   KV-видимость; `model_version` ≤ 20 символов; `duration_ms` записан; в логах нет содержимого фото и
   ответа модели.
 - *Тесты:* unit: `ai-rules` (таблица случаев на границах 89.99/90.00); workerd: консьюмер с мок-AI
   (успех, мусор, таймаут, DLQ, дубликат сообщения).
 
-**M3.6 · Мобильное: экран результата AI** (0,5 д)
+**M3.6 · Мобильное: P5 Výsledek kontroly** (0,5 д)
 - *Зависит от:* M3.5, M3.3
-- *Файлы:* `src/features/ai-check/{AiCheckScreen,AngleGrid,ResultRing}.tsx`.
-- *Критерии:* ожидание с прогрессом (опрос `GET /listings/{id}/ai-checks` каждые 5 с, позже — WS);
-  результат как в макете 4 (оценка, pct, отметки по углам, дефекты); «Čeká na kontrolu týmem»
-  при `needs_review`; «Upravit fotky» → `unsubmit`/`reopen`.
-- *Тесты:* jest-expo: все статусы проверки.
+- *Файлы:* `app/sell/result/[listingId].tsx`, `src/features/ai-check/`.
+- *Критерии:* обновление по WS `ai_check.updated`, запасной опрос `GET /listings/{id}/ai-checks`
+  каждые 5 с; состояния: «Kontrolujeme vaše fotky» (`attempts > 1` → «Kontrola se zdržela,
+  zkusíme to znovu automaticky»), «Inzerát je zveřejněn» + AI-карта, «Čeká na ruční kontrolu» **без
+  чисел** (D2-10), «Inzerát neprošel kontrolou» + «Důvod: {reviewNote}» + «Upravit fotky a zkusit
+  znovu» (`reopen` → P3) / «Smazat koncept»; ошибка `ai_daily_cap` показана текстом.
+- *Тесты:* jest-expo: все статусы проверки, отсутствие чисел при `needs_review`.
 
-**M3.7 · Админ: очередь ручной проверки** (1 д)
+**M3.7 · Админ: AD1 Ruční kontrola и AD2 Detail kontroly** (1 д)
 - *Зависит от:* M3.5
-- *Файлы:* `server/admin/ai-reviews.ts`, `routes/admin.ts`, `app/admin/{_layout,reviews,review/[id]}.tsx`,
+- *Файлы:* `server/admin/ai-reviews.ts`, `routes/admin.ts`, `app/admin/{_layout,index,reviews/index,reviews/[listingId]}.tsx`,
   `server/admin/audit.ts`.
-- *Критерии:* только `admin` (иначе 403); очередь старые первыми; approve (с правкой значений) →
-  `active`, reject (с обязательной причиной) → `rejected`; `reviewed_by/at`; `audit_log`;
-  повтор решения с тем же `Idempotency-Key` возвращает тот же ответ; решение по уже
-  рассмотренной → 409.
-- *Тесты:* integration: роли, идемпотентность, переходы; jest-expo: экран решения.
+- *Критерии:* только `admin` (иначе 403); очередь старые первыми с временем ожидания; AD2 — 6 фото с
+  зумом, все числа AI, `model_version`, SKU каталога, статистика продавца (`sellerStats`); approve
+  (с правкой оценки и дефектов) → `active`; reject с обязательной причиной (быстрые чипы + текст) →
+  `rejected`; `reviewed_by/at`; `audit_log`; повтор решения с тем же `Idempotency-Key` возвращает тот
+  же ответ; решение по уже рассмотренной → 409 («Tuto kontrolu už vyřídil jiný administrátor»).
+- *Тесты:* integration: роли, идемпотентность, переходы, гонка двух админов; jest-expo: экран решения.
 
-**M3.8 · «Moje inzeráty»** (0,5 д)
-- *Зависит от:* M3.1
+**M3.8 · U4 Moje inzeráty** (0,5 д)
+- *Зависит от:* M3.1, M3.4
 - *Файлы:* `app/account/listings.tsx`, `src/features/sell/MyListings.tsx`.
-- *Критерии:* вкладки по статусам, действия по статусу (upravit, stáhnout, smazat, znovu odeslat).
+- *Критерии:* сегменты Aktivní · Na kontrole · Koncepty · Zamítnuté · **Stažené** (`withdrawn`,
+  D2-9) · Prodané; действия по статусу: «Upravit» (цена/описание у active; «Upravit fotky» →
+  `reopen` с предупреждением, что объявление скроется до новой проверки), «Stáhnout z prodeje»,
+  «Vrátit do prodeje» из `withdrawn` (`reopen` → повторная отправка), «Smazat».
 - *Тесты:* jest-expo.
 
 ---
@@ -390,58 +430,62 @@
 - *Файлы:* `src/queues/notifications.ts`, `server/notify/expo-push.ts`, `routes/me.ts`
   (`/me/push-tokens`), `src/push/register.ts` (мобильное, только Android-сборка; в Expo Go на iOS
   пропускается без ошибки).
-- *Критерии:* push уходит, только если у получателя 0 сокетов; текст без содержимого сообщения
-  («Nová zpráva od Tom»); квитанции проверяются Cron, `DeviceNotRegistered` → `disabled_at`;
+- *Критерии:* push уходит, только если у получателя 0 сокетов; тексты и цели перехода — по
+  design.md § 3.4, но **без содержимого сообщения** («Nová zpráva od Tom» / «Tom poslal(a) fotku»)
+  и без срока отправки в «Prodáno: {model}»; квитанции проверяются Cron, `DeviceNotRegistered` → `disabled_at`;
   батчи ≤ 100.
 - *Тесты:* workerd: мок Expo API, батчинг, отключение токена.
 - 👤 Firebase-проект, FCM V1 ключ в EAS, `GOOGLE_SERVICES_JSON`, `EXPO_ACCESS_TOKEN`.
 
-**M4.5 · Мобильное: список конверсаций и чат** (1 д)
+**M4.5 · Мобильное: M1 Zprávy (таб) и M2 Chat** (1 д)
 - *Зависит от:* M4.1, M4.3
 - *Файлы:* `src/realtime/{socket.ts,events.ts}`, `src/features/chat/{ConversationList,ChatScreen,Bubble,Composer}.tsx`,
-  `app/(tabs)/messages.tsx`, `app/chat/[id].tsx`.
-- *Критерии:* как макет 5: шапка с объявлением и «Koupit», пузыри, время, ✓✓ прочитано;
-  оптимистичная отправка с повтором при ошибке (тот же `clientMessageId`); переподключение с
-  backoff и догрузкой `after`; бейдж непрочитанных на вкладке; фото с камеры/галереи.
+  `app/(tabs)/messages.tsx`, `app/chat/[conversationId].tsx`.
+- *Критерии:* M1 — строки с меткой «Kupuji» / «Prodávám», непрочитанные выделены, бейдж таба =
+  `unreadConversations`; M2 — карточка пары с «Koupit» (только покупателю), пузыри, разделители
+  дат, статусы «Odesílá se» / ✓ «Odesláno» / ✓✓ «Přečteno» / «Neodesláno · Zkusit znovu»;
+  скрытые сообщения — «Zpráva byla skryta moderátorem»; **без** «online» и «píše…» (D2-12);
+  оптимистичная отправка с повтором (тот же `clientMessageId`); переподключение с backoff и
+  догрузкой `after`, баннер «Připojování…»; фото с камеры/галереи; долгий тап → «Kopírovat» /
+  «Nahlásit zprávu».
 - *Тесты:* jest-expo: оптимистичная отправка, дедупликация по `clientMessageId`, переподключение (мок WS).
 
-**M4.6 · Жалобы на сообщения + админ** (1 д)
+**M4.6 · Жалобы: M3 Nahlásit zprávu, AD3/AD4** (1 д)
 - *Зависит от:* M4.1, M3.7
-- *Файлы:* `server/chat/reports.ts`, `server/admin/reports.ts`, `app/admin/reports.tsx`.
-- *Критерии:* жалобу подаёт только получатель (на своё → 422); повтор → 200; админ видит
-  сообщение + ≤ 5 соседних из той же конверсации и больше ничего; `hide_message` скрывает у обоих
-  (WS `message.hidden`), `blockListing` переводит объявление в `rejected`; `audit_log`.
-- *Тесты:* integration: админ не может читать конверсации без жалоб (RLS и сервис).
-
-**M4.7 · Typing и presence** (0,5 д, **P2** [Q8])
-- *Зависит от:* M4.3
-- *Критерии:* «píše…» показывается ≤ 1 с, гаснет через 5 с; DO отбрасывает typing в чужие
-  конверсации.
-- *Тесты:* workerd.
+- *Файлы:* `server/chat/reports.ts`, `server/admin/reports.ts`, `app/chat/report.tsx`,
+  `app/admin/reports/{index,[messageId]}.tsx`.
+- *Критерии:* жалобу подаёт только получатель (на своё → 422); повтор → 200; отправитель о жалобе
+  не узнаёт; админ видит сообщение + до 5 до и 5 после из той же конверсации и больше ничего;
+  действия «Vyřešeno» (`resolve`) и «Skrýt zprávu» (`hide_message`: у обоих, WS `message.hidden`);
+  блокировок нет (D2-13); `audit_log`.
+- *Тесты:* integration: админ не может читать конверсации без жалоб (RLS и сервис), контекст ≤ 10.
 
 ---
 
 ## M5. Корзина, оформление, оплата, заказы
 
-**M5.1 · Корзина (локально) и `POST /checkout/quote`** (0,5 д)
+**M5.1 · K1 Košík (таб) и `POST /checkout/quote`** (0,5 д)
 - *Зависит от:* M2.4
 - *Файлы:* `src/state/cart.ts` (zustand + AsyncStorage), `server/checkout/quote.ts`,
-  `app/checkout/cart.tsx`.
-- *Критерии:* корзина переживает перезапуск; группировка по продавцам; 100 Kč на заказ [Q1];
-  недоступные пары показаны с причиной и исключены из суммы.
-- *Тесты:* unit: расчёт (`domain/checkout.ts`); integration: quote; jest-expo: корзина.
+  `app/(tabs)/cart.tsx`, `packages/domain/src/checkout.ts`.
+- *Критерии:* корзина — таб (D2-12) с бейджем числа пар, переживает перезапуск; группы «Prodává
+  {jméno}»; «Doprava N × 100 Kč» — 100 Kč с каждого заказа-продавца (D2-4); недоступные пары
+  («Už není k dispozici») и изменённая цена («Cena změněna») показаны по ответу quote и не входят в
+  итог; гость видит приглашение войти.
+- *Тесты:* unit: расчёт; integration: quote; jest-expo: корзина.
 
 **M5.2 · `POST /checkout`: резерв, заказы, PaymentIntent** (1 д)
 - *Зависит от:* M5.1, S3
 - *Файлы:* `server/checkout/create.ts`, `server/stripe/client.ts` (fetch-клиент, `createSubtleCryptoProvider`),
-  `server/security/idempotency.ts`, `routes/checkout.ts`.
-- *Критерии:* сумма только серверная; `FOR UPDATE` + условный UPDATE резерва; занятые → 409
-  `listing_unavailable` с `listingIds`; свой листинг → 409; `Idempotency-Key` обязателен
-  (повтор — тот же ответ, другое тело → 422); PI: `currency=czk`, `amount = total×100`,
-  `payment_method_types=['card']`, idempotency key = `payment.id`; ошибка Stripe → резерв снят,
-  502; ключ `sk_live` вне prod → Worker не стартует.
+  `server/security/idempotency.ts`, `routes/checkout.ts`, миграция `order_number_seq`.
+- *Критерии:* один выбор доставки (`shipping`) копируется во все заказы (D2-4, D2-5); только пункты
+  выдачи; сумма только серверная; `FOR UPDATE` + условный UPDATE резерва; занятые → 409
+  `listing_unavailable` с `listingIds`; свой листинг → 409; `Idempotency-Key` обязателен (повтор —
+  тот же ответ, другое тело → 422); у каждого заказа `number` из последовательности (`SC-10001`…);
+  PI: `currency=czk`, `amount = total×100`, `payment_method_types=['card']`, idempotency key =
+  `payment.id`; ошибка Stripe → резерв снят, 502; ключ `sk_live` → Worker не стартует.
 - *Тесты:* integration: **20 параллельных checkout одной пары → ровно 1 успешный**; идемпотентность;
-  workerd: мок Stripe (успех, 5xx).
+  уникальность номеров; workerd: мок Stripe (успех, 5xx).
 - 👤 Stripe test-аккаунт, `STRIPE_SECRET_KEY`.
 
 **M5.3 · Вебхук Stripe** (1 д)
@@ -449,14 +493,14 @@
 - *Файлы:* `routes/webhooks.ts`, `server/stripe/{webhook.ts,handlers.ts}`.
 - *Критерии:* неверная подпись → 400; `stripe_events` дедуплицирует (повтор → 200 без эффекта);
   `succeeded` → payment/orders `paid`, листинги `sold` (`sold_order_id`), проводки `sale_paid`
-  (пока заглушка-вызов `wallet`, полноценно в M6.1), push продавцам; оплата после потери резерва →
-  авто-refund и `cancelled/listing_unavailable`; `canceled` → заказы `cancelled`, резерв снят;
-  ошибка обработки → 500 и откат.
+  (вызов `wallet`, ядро — M6.1), push и письмо продавцам «Prodáno: {model}»; оплата после потери
+  резерва → авто-refund и `cancelled/listing_unavailable`; `canceled` → заказы `cancelled`, резерв
+  снят; ошибка обработки → 500 и откат.
 - *Тесты:* workerd: подписанные фикстуры событий (Stripe test helpers), дубликаты, порядок
   `processing` → `succeeded`, гонка.
 - 👤 Endpoint вебхука в Stripe Dashboard для preview, `STRIPE_WEBHOOK_SECRET`.
 
-**M5.4 · `GET /payments/{id}`, отмена, Cron истечения** (0,5 д)
+**M5.4 · `GET /payments/{id}`, отмена оплаты, Cron истечения** (0,5 д)
 - *Зависит от:* M5.3
 - *Файлы:* `server/checkout/payments.ts`, `server/jobs/{index.ts,expire-reservations.ts}`,
   `wrangler.jsonc` (cron `*/5 * * * *`).
@@ -465,41 +509,53 @@
   зависит от Cron (тест с выключенным Cron).
 - *Тесты:* workerd: `scheduled()` с фиктивным временем.
 
-**M5.5 · Мобильное: доставка, контакт, оплата** (1 д)
+**M5.5 · Мобильное: K2 Doručení, K3 Výdejní místo, K4 Souhrn a platba, K5 Výsledek** (1 д)
 - *Зависит от:* M5.2, M5.4
-- *Файлы:* `app/checkout/{shipping,contact,pay,result}.tsx`, `src/features/checkout/{PickupPointPicker.tsx,packeta-widget.html}`,
-  `StripeProvider` в `app/_layout.tsx`.
-- *Критерии:* для каждого продавца способ доставки и пункт: виджет Packeta в WebView
-  (`react-native-webview`), PPL/Balíkovna — виджет или ручной ввод [Q12]; телефон обязателен;
-  PaymentSheet только карта, `urlScheme` для 3DS в Expo Go и в сборке; после оплаты опрос
-  `GET /payments/{id}` до `succeeded` (≤ 30 с, затем «Ověřujeme platbu…»); закрытие PaymentSheet →
-  `cancel`; корзина очищается от купленных.
-- *Тесты:* jest-expo: шаги, ошибки 409 (показ недоступных пар); ручная оплата тест-картами на
+- *Файлы:* `app/checkout/{_layout,delivery,pickup-point,payment,result}.tsx`,
+  `src/features/checkout/{PickupPointWebView.tsx,widget-message.ts}`, `StripeProvider` в `app/_layout.tsx`.
+- *Критерии:* K2 — один перевозчик (Zásilkovna / PPL / Balíkovna, 100 Kč) и один пункт на всё
+  оформление, контакт (имя, телефон +420, email, «Uložit do profilu» → `PATCH /me`); K3 — официальный
+  виджет в WebView, сообщение `postMessage` проверяется zod-схемой и `originWhitelist`; при ошибке
+  виджета PPL/Balíkovna — ручной ввод адреса пункта (D2-5); K4 — PaymentSheet только карта, локаль
+  `cs`, `urlScheme` для 3DS в Expo Go и в сборке; 409 → Alert «Jeden z párů mezitím koupil někdo
+  jiný» → K1; закрытие PaymentSheet → `POST /payments/{id}/cancel`; K5 — опрос `GET /payments/{id}`
+  до `succeeded` (≤ 30 с, затем «Platbu ještě ověřujeme»), номера всех заказов (`SC-…`), корзина
+  очищается от купленных.
+- *Тесты:* jest-expo: шаги, ошибки 409, разбор сообщения виджета; ручная оплата тест-картами на
   iPhone (Expo Go) и Android.
-- 👤 Ключ виджета Packeta (`EXPO_PUBLIC_PACKETA_API_KEY`).
+- 👤 Ключ виджета Packeta (`EXPO_PUBLIC_PACKETA_API_KEY`); ключи виджетов PPL и Balíkovna, если нужны.
 
-**M5.6 · Исполнение заказа: ship, confirm-delivery, авто-доставка** (1 д)
-- *Зависит от:* M5.3
-- *Файлы:* `server/checkout/orders.ts`, `routes/orders.ts`, `server/jobs/auto-deliver.ts`.
-- *Критерии:* `ship` только продавец этого заказа из `new/paid` [Q13 tracking]; `confirm-delivery`
-  только покупатель из `shipped` [Q2]; Cron переводит `shipped` старше `AUTO_DELIVERY_DAYS` в
-  `delivered`; каждый переход шлёт WS `order.updated` и push; продавец не видит неоплаченные заказы.
-- *Тесты:* unit: автомат заказа; integration: роли, IDOR, Cron.
+**M5.6 · Исполнение заказа: ship, отмена продавцом, подтверждение, авто-доставка** (1 д)
+- *Зависит от:* M5.3, M6.1
+- *Файлы:* `server/checkout/{orders.ts,cancel.ts}`, `routes/orders.ts`, `server/jobs/auto-deliver.ts`.
+- *Критерии:* `ship` только продавец этого заказа из `new/paid`, номер отслеживания необязателен
+  (D2-6); `POST /orders/{id}/cancel` — продавец из `new/paid`: refund через Stripe, `sale_refunded`,
+  пара снова `active`, push и письмо покупателю; `confirm-delivery` только покупатель из `shipped`;
+  Cron переводит `shipped` старше `AUTO_DELIVERY_DAYS` (14) в `delivered` (`delivered_by = auto`);
+  `delivered` сразу разблокирует деньги (M6.2); каждый переход шлёт WS `order.updated` и push;
+  продавец не видит неоплаченные заказы.
+- *Тесты:* unit: автомат заказа; integration: роли, IDOR, Cron, отмена продавцом после `shipped` →
+  409, мок Stripe на refund.
 
-**M5.7 · Мобильное: мои покупки и продажи** (1 д)
+**M5.7 · Мобильное: U2/U3 Moje objednávky, U5/U6 Prodeje** (1 д)
 - *Зависит от:* M5.6
-- *Файлы:* `app/account/{purchases,sales}.tsx`, `app/order/[id].tsx`, `src/features/orders/`.
-- *Критерии:* список и деталь с таймлайном статусов; продавец видит получателя и пункт, кнопку
-  «Odesláno» (+ номер отслеживания); покупатель — «Převzato» с подтверждением и дату авто-доставки;
-  бейдж «k odeslání».
+- *Файлы:* `app/account/orders/{index,[id]}.tsx`, `app/account/sales/{index,[id]}.tsx`, `src/features/orders/`.
+- *Критерии:* U2 — сегменты «Aktivní · Dokončené», `SC-…`, статус; U3 — таймлайн «Zaplaceno →
+  Odesláno (+ Číslo zásilky) → Doručeno», «Zrušeno · peníze vráceny {refundedAt}», «Potvrdit
+  převzetí» при `shipped` с Alert, дата автоподтверждения (`autoDeliveryAt`); U5 — сегменты
+  «K odeslání · Odeslané · Dokončené»; U6 — куда отправить (перевозчик, пункт, имя, телефон с
+  копированием), «Označit jako odeslané» с полем «Číslo zásilky (nepovinné)», «Zrušit objednávku»
+  (при `canCancel`), «Napsat kupujícímu»; срока отправки нет.
 - *Тесты:* jest-expo.
 
 **M5.8 · Админ: заказы, принудительный статус, отмена с возвратом** (0,5 д)
 - *Зависит от:* M5.6, M6.1
-- *Файлы:* `server/admin/orders.ts`, `app/admin/orders.tsx`.
-- *Критерии:* отмена с refund (idempotency `refund:{order_id}`) только пока деньги не в
-  `available` (иначе 409 `funds_released`) [Q5]; частичный refund, если в платеже несколько
-  заказов; `relistListing` возвращает пару в `active`; `audit_log`.
+- *Файлы:* `server/admin/orders.ts`, `app/admin/orders/{index,[id]}.tsx` (экрана нет в design.md —
+  до его появления простой список и деталь на общих компонентах).
+- *Критерии:* отмена с refund (idempotency `refund:{order_id}`) только пока деньги не разблокированы
+  продавцу, т. е. до `delivered` (иначе 409 `funds_released`, D2-8); частичный refund, если в платеже
+  несколько заказов; `relistListing` возвращает пару в `active`; принудительные `shipped`/`delivered`;
+  `audit_log`.
 - *Тесты:* integration + мок Stripe.
 
 ---
@@ -518,9 +574,10 @@
 
 **M6.2 · Проводки по заказам** (0,5 д)
 - *Зависит от:* M6.1, M5.3, M5.6
-- *Файлы:* `server/wallet/sales.ts`, `server/jobs/release-holds.ts`.
-- *Критерии:* `sale_paid` при оплате, `sale_released` при `delivered` (или Cron после
-  `WALLET_HOLD_DAYS`) [Q3], `sale_refunded` при отмене; `fee_czk` из `PLATFORM_FEE_BPS` (0);
+- *Файлы:* `server/wallet/sales.ts`.
+- *Критерии:* `sale_paid` при оплате; `sale_released` в той же транзакции, что и переход в
+  `delivered` (`WALLET_HOLD_DAYS` = 0, D2-6; при значении > 0 разблокирует Cron — код оставить, но
+  по умолчанию он не срабатывает); `sale_refunded` при отмене продавцом или админом; `fee_czk` из `PLATFORM_FEE_BPS` (0);
   повтор вебхука и Cron не дублируют.
 - *Тесты:* integration: полный цикл заказ → оплата → доставка → available; отмена; дубли.
 
@@ -528,33 +585,43 @@
 - *Зависит от:* M6.1
 - *Файлы:* `server/wallet/{read.ts,payout-details.ts,crypto.ts}`, `packages/domain/src/iban.ts`,
   `routes/wallet.ts`.
-- *Критерии:* `GET /wallet`, `/wallet/transactions` по контракту; IBAN проверяется mod-97,
+- *Критерии:* `GET /wallet`, `/wallet/transactions` по контракту (с `title` вида «Prodej · Nike Dunk
+  Low»); `packages/domain/iban.ts` переводит чешский номер `[předčíslí-]číslo/kód banky` в IBAN
+  (с проверкой контрольных сумм ČNB) — используется в приложении; IBAN проверяется mod-97,
   шифруется AES-256-GCM (`PAYOUT_DETAILS_KEY`), в API отдаются только последние 4 символа;
   в логах IBAN нет.
 - *Тесты:* unit: IBAN (валидные CZ/SK/DE, неверная контрольная сумма), шифрование туда-обратно;
-  integration: IDOR.
+  тестовые векторы перевода CZ-номер → IBAN; integration: IDOR.
 
 **M6.4 · Заявки на вывод** (0,5 д)
 - *Зависит от:* M6.3
 - *Файлы:* `server/wallet/payouts.ts`.
-- *Критерии:* сумма ≥ `PAYOUT_MIN_CZK` и ≤ available; одна открытая заявка; `Idempotency-Key`;
+- *Критерии:* сумма ≥ `PAYOUT_MIN_CZK` (**200 Kč**, D2-7) и ≤ available; реквизиты из тела
+  (`bankAccount`, при `saveBankAccount` сохраняются) или сохранённые, иначе 422
+  `payout_details_missing`; снимок реквизитов в заявке; одна открытая заявка; `Idempotency-Key`;
   проводка `payout_requested`.
 - *Тесты:* integration: **10 параллельных заявок на весь баланс → одна успешная**, остальные 409/422;
   недостаточно средств.
 
-**M6.5 · Админ: обработка выплат** (0,5 д)
+**M6.5 · Админ: AD9 Výplaty** (0,5 д)
 - *Зависит от:* M6.4, M3.7
-- *Файлы:* `server/admin/payouts.ts`, `app/admin/payouts.tsx`.
-- *Критерии:* approve / reject (возврат в available) / mark_paid (обязательный `bankReference`,
-  проводка `payout_paid`); раскрытие IBAN пишет `audit_log`; продавцу push и email.
+- *Файлы:* `server/admin/payouts.ts`, `app/admin/payouts/index.tsx`.
+- *Критерии:* список заявок; полный номер счёта показывается по нажатию (`GET …/bank-details`, каждый
+  вызов → `audit_log`) с копированием; «Označit jako odeslané» (`mark_paid` прямо из `requested`,
+  референс необязателен, проводка `payout_paid`); «Zamítnout» с обязательной причиной (возврат в
+  available); `approve` необязателен; продавцу WS, push и письмо.
 - *Тесты:* integration: переходы, повторы, аудит.
 
-**M6.6 · Мобильное: Peněženka** (1 д)
+**M6.6 · Мобильное: U7 Peněženka и U8 Výplata** (1 д)
 - *Зависит от:* M6.3, M6.4
-- *Файлы:* `app/account/wallet.tsx`, `src/features/wallet/`.
-- *Критерии:* три баланса с пояснениями («Čeká na doručení», «K výběru», «Ve výplatě»), история,
-  форма IBAN, «Vybrat peníze» с выбором суммы, статус заявок.
-- *Тесты:* jest-expo.
+- *Файлы:* `app/account/wallet/{index,payout}.tsx`, `src/features/wallet/`.
+- *Критерии:* U7 — «K výplatě» (`availableCzk`), «Čeká na doručení» (`pendingCzk`) с пояснением,
+  «Ve výplatě» (`payoutReservedCzk`), когда есть открытая заявка; «Vybrat peníze» неактивна при
+  `available < 200` с пояснением «Minimální výplata je 200 Kč» и при открытой заявке; история с
+  `title` и статусом выплаты. U8 — сумма (по умолчанию весь доступный баланс, минимум 200), номер
+  счёта в чешском формате или IBAN (перевод в IBAN на устройстве), владелец, «Zapamatovat účet»
+  (`saveBankAccount`), Alert с суммой и последними 4 цифрами.
+- *Тесты:* jest-expo: валидация суммы и номера счёта.
 
 **M6.7 · Ночная сверка ledger** (0,5 д)
 - *Зависит от:* M6.2
@@ -567,41 +634,50 @@
 
 ## M7. Аккаунт и админка (остальное)
 
-**M7.1 · Админ: пользователи и роли** (0,5 д)
+**M7.1 · Админ: AD5 Uživatelé и AD6 Uživatel a role** (0,5 д)
 - *Зависит от:* M3.7
-- *Файлы:* `server/admin/users.ts`, `app/admin/users.tsx`.
-- *Критерии:* поиск по email/имени; смена роли; последний админ не может снять роль (409
-  `last_admin`); `audit_log`; смена роли действует на следующем запросе (роль читается из БД, не из
-  токена).
+- *Файлы:* `server/admin/users.ts`, `app/admin/users/{index,[id]}.tsx`.
+- *Критерии:* поиск по email/имени обязателен (без полного списка); профиль с числом объявлений и
+  заказов; смена роли с Alert; свою роль изменить нельзя (409 `own_role`, контрол disabled);
+  `audit_log`; смена роли действует на следующем запросе (роль читается из БД, не из токена).
 - *Тесты:* integration.
 
-**M7.2 · Админ: каталог моделей** (1 д)
+**M7.2 · Админ: AD7 Katalog modelů и AD8 Model** (1 д)
 - *Зависит от:* M2.2
 - *Файлы:* `server/admin/products.ts`, `app/admin/products/{index,[id]}.tsx`.
-- *Критерии:* создать/изменить/архивировать; удалить только без объявлений; уникальный SKU → 409;
-  загрузка фото модели [Q11]; сброс кэша фасетов.
+- *Критерии:* создать / изменить / архивировать (`isArchived`); **удаления нет** (design Q25);
+  уникальный SKU → 409 `sku_taken` («Model s tímto SKU už existuje»); загрузка фото модели
+  (необязательно, seed без фото, D2-15); сброс кэша фасетов.
 - *Тесты:* integration; jest-expo: форма.
 
-**M7.3 · Удаление аккаунта** (0,5 д) [Q10]
+**M7.3 · Удаление аккаунта (U10 «Smazat účet»)** (0,5 д)
 - *Зависит от:* M5.6, M6.3
-- *Файлы:* `server/auth/delete-account.ts`, `app/account/delete.tsx`.
-- *Критерии:* при открытых заказах или ненулевом кошельке → 409; иначе анонимизация (email →
-  `deleted+{id}@invalid`, имя «Smazaný uživatel», телефон null), удаление сессий, push-токенов,
-  реквизитов; активные объявления → `withdrawn`; заказы и проводки сохраняются.
-- *Тесты:* integration.
+- *Файлы:* `server/auth/delete-account.ts`, `app/account/settings.tsx`.
+- *Критерии (D2-14, architecture.md § 10.5):* повторное подтверждение — пароль или свежий (≤ 10 мин)
+  Google-вход (`403 reauth_required` → Google-флоу); заказы не в конечном статусе → 409
+  `open_orders`; ненулевой кошелёк или открытая заявка → 409 `wallet_not_empty`; иначе анонимизация
+  (email → `deleted+{id}@invalid`, имя «Smazaný uživatel», телефон null), удаление сессий,
+  push-токенов, реквизитов; активные объявления → `withdrawn`, черновики удаляются; заказы,
+  проводки и сообщения сохраняются; WS закрываются.
+- *Тесты:* integration: все отказы и успешная анонимизация.
 
-**M7.4 · Бейджи и вкладка «Domů»** (0,5 д)
-- *Зависит от:* M4.5, M5.7
-- *Файлы:* `routes/me.ts` (`/me/badges`), `app/(tabs)/index.tsx`.
-- *Критерии:* бейджи на вкладках обновляются при открытии приложения и по WS `badges`; «Domů» —
-  новые объявления и быстрый вход в фильтр (по `docs/design.md`).
+**M7.4 · U1 Účet, U10 Nastavení и бейджи** (0,5 д)
+- *Зависит от:* M4.5, M5.7, M6.6
+- *Файлы:* `routes/me.ts` (`/me/badges`), `app/(tabs)/account.tsx`, `app/account/settings.tsx`.
+- *Критерии:* U1 — группы Nákupy / Prodej / Zprávy / Administrace / Účet с бейджами из `/me/badges`
+  («1 na cestě», «2 k odeslání», число активных объявлений) и балансом кошелька; бейджи табов
+  обновляются при открытии приложения и по WS `badges`; U10 — тема (systém / světlý / tmavý), система
+  размеров по умолчанию (EU/US/UK, на устройстве), уведомления (Android — переключатель, iOS —
+  пояснение), «Obchodní podmínky» и «Zásady ochrany osobních údajů» — заглушки (D2-3), «Odhlásit se»,
+  «Smazat účet», версия приложения.
 - *Тесты:* jest-expo.
 
-**M7.5 · Админ-вкладка и навигация** (0,5 д)
+**M7.5 · Админ: AD0 Administrace и навигация** (0,5 д)
 - *Зависит от:* M3.7, M4.6, M6.5, M7.1, M7.2
-- *Файлы:* `app/admin/_layout.tsx`, `app/(tabs)/account.tsx`.
-- *Критерии:* вход в админку из «Účet» только при `role=admin`; счётчики очередей; любой
-  `/admin/*` без роли → 403 (сервер), UI не показывает пункт.
+- *Файлы:* `app/admin/{_layout,index}.tsx`, `app/(tabs)/account.tsx`.
+- *Критерии:* вход в админку из «Účet» только при `role=admin`; плитки-счётчики из
+  `badges.adminQueues` (проверки, жалобы, выплаты, модели); не-админ по ссылке → U1 + тост; любой
+  `/admin/*` без роли → 403 (сервер).
 - *Тесты:* jest-expo + workerd (403 для customer на всех admin-маршрутах — генерируется из `api.yaml`).
 
 ---
@@ -648,7 +724,9 @@
 **M8.7 · Релиз prod** (0,5 д) 👤
 - *Зависит от:* M8.3, M8.4, M8.6
 - *Критерии:* миграции применены к Neon `prod` из CI после merge; секреты prod заданы; seed
-  каталога (без dev-seed); smoke-тест prod; APK `apk`-профиля в GitHub Release.
+  каталога (без dev-seed); **свой домен подключён к Resend и `EMAIL_FROM` переключён** (D2-1), письмо
+  с кодом доходит на произвольный адрес; тексты условий, политики и дисклеймера AI получены от
+  заказчика и заменили заглушки (D2-3); smoke-тест prod; APK `apk`-профиля в GitHub Release.
 
 ---
 
@@ -660,12 +738,74 @@
 | M1 Авторизация | 7 | 5,5 |
 | M2 Каталог | 7 | 6,5 |
 | M3 Продажа и AI | 8 | 6,5 |
-| M4 Чат | 7 | 6 (из них 0,5 P2) |
+| M4 Чат | 6 | 5,5 |
 | M5 Оформление и заказы | 8 | 6,5 |
 | M6 Кошельки | 7 | 5 |
 | M7 Аккаунт и админка | 5 | 3 |
 | M8 Укрепление и релиз | 7 | 5 |
-| **Итого** | **66** | **≈ 52** |
+| **Итого** | **65** | **≈ 51,5** |
+
+Задача M4.7 (typing и presence) удалена: «online» и «píše…» не делаем (D2-12).
+M6.1 (ядро кошелька) зависит только от M0.5; её нужно сделать до M5.3/M5.6, хотя она стоит в блоке M6.
 
 Критический путь: M0.4 → M0.5 → M1.1 → M2.3 → M3.1 → M3.4 → M3.5 → M5.2 → M5.3 → M6.2 → M8.
 Спайки S2 (AI) и S3 (Stripe в Expo Go) — самые рискованные; их результат может поменять M3.5 и M5.5.
+
+---
+
+## Приложение A. Трассировка: экран design.md → эндпоинт → задача
+
+Каждый экран и действие из `docs/design.md` § 6 покрыты эндпоинтом `docs/api.yaml` (operationId) и
+задачей плана. «Локально» — без сервера (AsyncStorage / SecureStore).
+
+| Экран / действие (design.md) | Эндпоинты (operationId) | Задачи |
+|---|---|---|
+| A0 гейт, «Pokračovat přes Google» | `googleStart`, `googleComplete`, `exchangeCode` | M1.3, M1.4, M1.5 |
+| A1 Přihlášení (вкл. `google_account`) | `login` | M1.1, M1.4 |
+| A2 Registrace (согласие с условиями) | `register` | M1.1, M1.4 |
+| A3 Ověření e-mailu, «Poslat kód znovu» | `confirmEmailVerification`, `requestEmailVerification` | M1.2, M1.4 |
+| A4/A5 сброс пароля | `forgotPassword`, `resetPassword` | M1.2, M1.4 |
+| C1 Katalog: поиск, чипы, «N párů», пагинация | `searchListings`, `getFacets` | M2.3, M2.5 |
+| C2 Filtr (бренды, модели, размеры, цена, stav, AI, barva, kategorie, pohlaví, rok vydání, живой счётчик) | `getFacets`, `listProducts` (модели), `searchListings` (`total`) | M2.2, M2.3, M2.6 |
+| C3 Řazení | `searchListings` (`sort`) | M2.5 |
+| C4 Uložené filtry | локально | M2.6 |
+| C5 Detail (AI-карта, «Další nabídky», продавец, своё/sold/недоступно) | `getListing`, `getMedia` | M2.4, M2.7 |
+| C5 «Přidat do košíku» | локально (+ `quoteCheckout` в K1) | M5.1 |
+| C5 «Napsat prodejci» | `openConversation` | M4.1, M4.5 |
+| C5 своё: «Upravit», «Stáhnout z prodeje» | `updateListing`, `reopenListing`, `withdrawListing` | M3.1, M3.4, M3.8 |
+| C6 Galerie | `getMedia` | M2.7 |
+| P0 Prodat, черновики | `listMyListings?status=draft`, `deleteListing` | M3.1, M3.3 |
+| P1 Model (популярные, поиск, пусто) | `listProducts` (`sort=popular`, `q`), `createListing` | M2.2, M3.1, M3.3 |
+| P2 Detaily | `updateListing` | M3.1, M3.3 |
+| P3 Fotky (6 слотов, заменить, удалить) | `uploadListingPhoto`, `deleteListingPhoto` | M3.2, M3.3 |
+| P4 Souhrn, «Odeslat ke kontrole» | `submitListing` | M3.4, M3.3 |
+| P5 Výsledek kontroly (все состояния) | `listListingAiChecks`, WS `ai_check.updated`, `reopenListing`, `deleteListing` | M3.5, M3.6, M4.3 |
+| M1 Zprávy | `listConversations`, `getBadges`, WS `message.created` | M4.1, M4.5, M7.4 |
+| M2 Chat: история, отправка, фото, ✓/✓✓, «Koupit» | `listMessages`, `sendMessage`, `uploadChatImage`, `markConversationRead`, `createRealtimeTicket`, `connectRealtime` | M4.1–M4.3, M4.5 |
+| M3 Nahlásit zprávu | `reportMessage` | M4.6 |
+| K1 Košík | `quoteCheckout` | M5.1 |
+| K2 Doručení, «Uložit do profilu» | `getPublicConfig`, `updateMe` | M5.5, M1.6 |
+| K3 Výdejní místo | виджет перевозчика (WebView), без нашего API | M5.5 |
+| K4 Souhrn a platba | `createCheckout`, `cancelPayment`, Stripe PaymentSheet | M5.2, M5.4, M5.5 |
+| K5 Výsledek platby | `getPayment` | M5.4, M5.5 |
+| U1 Účet (бейджи, баланс) | `getMe`, `getBadges`, `getWallet` | M1.6, M7.4 |
+| U2/U3 Moje objednávky, «Potvrdit převzetí», «Napsat prodejci» | `listOrders?role=buyer`, `getOrder`, `confirmDelivery`, `openConversation` | M5.6, M5.7 |
+| U4 Moje inzeráty (вкл. «Stažené») | `listMyListings`, `withdrawListing`, `reopenListing`, `deleteListing` | M3.8 |
+| U5/U6 Prodeje: «Označit jako odeslané», «Zrušit objednávku», «Napsat kupujícímu» | `listOrders?role=seller`, `getOrder`, `shipOrder`, `sellerCancelOrder`, `openConversation`* | M5.6, M5.7 |
+| U7 Peněženka | `getWallet`, `listWalletTransactions`, `listMyPayouts` | M6.3, M6.6 |
+| U8 Výplata | `getPayoutDetails`, `requestPayout` (`bankAccount`, `saveBankAccount`) | M6.3, M6.4, M6.6 |
+| U9 Osobní údaje, «Změnit heslo» | `getMe`, `updateMe`, `changePassword` | M1.2, M1.6 |
+| U10 Nastavení: тема, размеры, право, выход, удаление | локально; `logout`; `deleteMe` | M7.3, M7.4 |
+| Push-регистрация (Android) | `registerPushToken` | M4.4 |
+| AD0 Administrace | `getBadges` (`adminQueues`) | M7.5 |
+| AD1/AD2 Ruční kontrola | `adminListAiReviews`, `adminDecideAiReview` | M3.7 |
+| AD3/AD4 Nahlášené zprávy | `adminListReports`, `adminResolveReport` | M4.6 |
+| AD5/AD6 Uživatelé a role | `adminListUsers`, `adminSetUserRole` | M7.1 |
+| AD7/AD8 Katalog modelů | `listProducts` (`includeArchived`), `adminCreateProduct`, `adminUpdateProduct`, `adminUploadProductImage` | M7.2 |
+| AD9 Výplaty | `adminListPayouts`, `adminRevealPayoutBankDetails`, `adminDecidePayout` | M6.5 |
+| Админ: заказы и отмена с возвратом (экрана в design.md нет) | `adminListOrders`, `adminSetOrderStatus`, `adminCancelOrder` | M5.8 |
+
+\* «Napsat kupujícímu» открывает существующую конверсацию покупателя по этому объявлению, если она
+есть (`listConversations`); создать конверсацию может только покупатель (ТЗ), поэтому без неё
+кнопка скрыта.
+

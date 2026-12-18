@@ -1,6 +1,7 @@
 # SoleCheck: архитектура MVP
 
-Статус: **черновик на утверждение заказчиком** (2026-12-18). Автор: агент-архитектор.
+Статус: **утверждено заказчиком** (2026-12-18, `docs/decisions.md` → «Решения второго раунда»).
+Автор: агент-архитектор. Сверено с `docs/design.md` (§ 0 и приложение [ARCH]).
 
 Источники: `SoleCheck - projektovy navrh.pdf` (ТЗ), `docs/decisions.md` (приоритет над ТЗ),
 `mockups/` (лишь пример внешнего вида), референс «Здравка»
@@ -13,29 +14,56 @@ Neon, R2, Better Auth, rate-limit-биндинги, CI).
 
 ---
 
-## 0. Открытые вопросы к заказчику
+## 0. Закрытые решения
 
-Ни ТЗ, ни decisions.md не дают на них ответа. Для каждого предложен вариант по умолчанию:
-программист реализует его, если заказчик не ответит иначе до начала соответствующего блока плана.
+Все вопросы первой версии этого документа (Q1–Q16) и вопросы дизайна (design.md § 0, Q1–Q27)
+закрыты: заказчик принял варианты по умолчанию. Источник — `docs/decisions.md`, раздел
+«Решения второго раунда» (далее D2-n — пункт n этого раздела). При противоречии приоритет:
+decisions.md → этот документ → design.md.
 
-| # | Вопрос | Вариант по умолчанию | Где влияет |
+| Тема | Решение | Источник | Где в документе |
 |---|---|---|---|
-| Q1 | **Кому идут 100 Kč за доставку и как считается доставка при покупке у нескольких продавцов?** | Корзина при оформлении делится на заказы по продавцам (один `order` на продавца). Каждый заказ: товары + 100 Kč. Доставка целиком зачисляется продавцу: он сам отправляет посылку и платит перевозчику | `orders`, checkout, кошелёк |
-| Q2 | **Кто переводит заказ в `delivered`?** В ТЗ статус меняют «продавец и админ», но если продавец сам отмечает доставку, он сам разблокирует себе деньги | Продавец ставит `shipped` (с необязательным номером отслеживания). `delivered` ставит **покупатель** кнопкой «Převzato», либо Cron автоматически через **14 дней** после `shipped`, либо админ | статусы заказа, кошелёк |
-| Q3 | **Когда деньги становятся доступными продавцу и есть ли холд после доставки?** | Деньги зачисляются в `pending` в момент оплаты и переходят в `available` при `delivered` плюс `WALLET_HOLD_DAYS` (по умолчанию **0**, настраивается) | кошелёк |
-| Q4 | **Как физически выплачиваются деньги продавцу?** Stripe Connect в decisions.md не упомянут | Продавец указывает IBAN и имя владельца счёта, создаёт заявку на вывод (минимум **200 Kč**). Админ вручную делает банковский перевод вне системы и отмечает заявку `paid` с референсом. Stripe Connect Payouts — кандидат на следующую версию (см. риск R1) | `payout_requests`, админка |
-| Q5 | **Возвраты (refund) после доставки, споры, рекламации** | Не в MVP. Админ может отменить оплаченный заказ с полным возвратом через Stripe только **до** зачисления денег в `available`. После этого — вручную вне системы | заказы, кошелёк |
-| Q6 | **Может ли продавец снять активное объявление с продажи?** В enum ТЗ нет такого статуса | Да: добавляем статус `withdrawn` (снято продавцом), из него можно вернуть в `draft` | `listings.status` |
-| Q7 | **«Uložení filtru» из ТЗ: где хранить сохранённые фильтры?** | Локально на устройстве (AsyncStorage), до 10 фильтров, без серверной таблицы и без уведомлений (уведомления относятся к hlídač ceny, который не в MVP) | мобильное приложение |
-| Q8 | **Элементы макетов, которых нет в ТЗ:** рейтинг продавца (★ 4.9), «odpovídá do 1 h», избранное (♡), «online» и «píše…» в чате | Рейтинг, «odpovídá do 1 h» и избранное **не делаем** (нужны свои таблицы и правила). «Online» и «píše…» делаем как эфемерные события Durable Object без хранения (задача с приоритетом P2 в плане, её можно выкинуть) | UI, чат |
-| Q9 | **Есть ли у заказчика свой домен для отправки писем?** Resend и Cloudflare Email Service требуют проверенный домен | Почтовый провайдер **Resend** за интерфейсом `Mailer`. Пока домена нет, Resend на `onboarding@resend.dev` шлёт письма только на адрес владельца аккаунта Resend, этого хватает для тестов. Для реальных пользователей домен обязателен (риск R4) | auth (подтверждение, сброс пароля) |
-| Q10 | **Удаление аккаунта.** В ТЗ нет, но Google Play требует его у приложений с регистрацией | Делаем: аккаунт анонимизируется (`deleted_at`, email и имя затираются, сессии и push-токены удаляются). Заказы и проводки остаются для учёта. Удаление запрещено, пока есть незавершённые заказы или ненулевой баланс кошелька | `users`, M7 |
-| Q11 | **Фото моделей для seed-каталога (≈50 моделей).** Официальные фото брендов защищены авторским правом | `products.image_url` в seed пустой, приложение рисует нейтральный силуэт (как `mockups/shoe.js`). Админ может загрузить своё фото модели | seed, админка |
-| Q12 | **Пункт выдачи для PPL и Balíkovna.** Виджет Packeta есть публичный; у PPL и Balíkovna свои виджеты с отдельными ключами | Zásilkovna: виджет Packeta в WebView (`react-native-webview` есть в Expo Go). PPL и Balíkovna: тоже их официальные виджеты в WebView, если заказчик получит ключи; запасной вариант — ручной ввод адреса пункта. В заказ сохраняются ID и текст адреса пункта | checkout |
-| Q13 | **Номер отслеживания посылки.** В ТЗ нет, но без него «stav doručení» малоинформативен | Добавляем необязательное поле `orders.tracking_number`, продавец вводит при `shipped` | `orders` |
-| Q14 | **Нужна ли покупателю регистрация для просмотра каталога?** | Нет. Каталог, детали и AI-карта доступны без входа (ТЗ: products «kdokoli, i nepřihlášený»). Вход нужен для чата, корзины-оформления, продажи | auth, UI |
-| Q15 | **Целевые показатели нагрузки** (decisions.md п. 12 просит предложить) | См. § 13. Нужно утверждение | NFR, нагрузочный тест |
-| Q16 | **Модель кошелька** (decisions.md п. 6 просит утвердить) | См. § 8. Нужно утверждение | M6 |
+| Деление корзины и доставка | Один заказ на продавца; доставка 100 Kč **с каждого заказа**, целиком продавцу. Один выбор перевозчика и пункта выдачи на всё оформление (design Q11) | D2-4 | § 5.7, § 7.2 |
+| Способ доставки | Только пункты выдачи: виджет Zásilkovna; PPL и Balíkovna — официальные виджеты в WebView, при невозможности — ручной ввод адреса пункта | D2-5 | § 7.2 |
+| Статусы доставки | Продавец ставит `shipped` (номер отслеживания необязателен); `delivered` ставит покупатель («Potvrdit převzetí») или **Cron автоматически через 14 дней** после `shipped`; админ тоже может | D2-6 | § 6.2 |
+| Холд | Нет: деньги в `available` сразу при `delivered` (`WALLET_HOLD_DAYS` = 0) | D2-6 | § 8 |
+| Модель кошелька | Утверждена: двойная запись, `pending → available → payout_reserved`, комиссия 0 через `PLATFORM_FEE_BPS`. Регуляторный риск принят, перед боевым запуском — юрист или Stripe Connect | D2-2 | § 8, R1 |
+| Вывод средств | На IBAN (приложение принимает и чешский формат `123456789/0800` и переводит его в IBAN), **минимум 200 Kč**, перевод вручную делает админ | D2-7 | § 8.4 |
+| Возвраты | Споров и рекламаций нет. **Админ** отменяет заказ с полным возвратом, пока деньги не разблокированы продавцу. **Продавец** может отменить оплаченный заказ до отправки (design Q15, не противоречит D2-8) | D2-8 | § 6.2 |
+| Снятие с продажи | Статус `withdrawn`; из него — в `draft` | D2-9 | § 5.4, § 6.1 |
+| Публикация | Автоматически после успешной AI-проверки. В спорном случае продавец видит только «Čeká na ruční kontrolu» **без чисел**. Причину отказа продавцу показываем. Фото коробки обязательно | D2-10 | § 9.4, § 9.5 |
+| Тексты AI | «Ověřeno AI» / «AI odhad» с процентом и дисклеймером; юридические тексты (дисклеймер, условия, политика) даст заказчик, до тех пор заглушки | D2-3 | § 9.1, § 10.2 |
+| Сохранённые фильтры | На устройстве, до 10 | D2-11 | § 4.2 |
+| Каталог без входа | Да | D2-11 | § 10 |
+| Убрано из макетов | Избранное, рейтинг продавца, «online», «píše…», таб «Domů». Галочки прочтения остаются. Табы: **Katalog · Prodat · Zprávy · Košík · Účet** | D2-12 | § 4.2, § 11 |
+| Жалобы | Админ: «Vyřešeno» или «Skrýt zprávu». Блокировок пользователей нет | D2-13 | § 11.2 |
+| Удаление аккаунта | Анонимизация; запрещено при открытых заказах или ненулевом кошельке | D2-14 | § 10.5 |
+| Почта | Своего домена нет: в разработке Resend отправляет письма **только на адрес владельца аккаунта Resend**; домен — перед релизом | D2-1 | § 10.2, R4 |
+| Seed | Без фото моделей, нейтральный силуэт | D2-15 | § 5.3 |
+| Нагрузка | Цели § 13 утверждены | D2-16 | § 13 |
+
+Решения по пометкам **[ARCH]** из design.md (принимаются архитектурой):
+
+| design.md | Решение |
+|---|---|
+| Q14 номер отслеживания | `orders.tracking_number`, необязательный |
+| Q19 причина отказа | `ai_checks.review_note`, обязательна при отклонении, видна продавцу |
+| Q18 скрытие сообщения | `messages.hidden_at`; контекст для админа — до 5 сообщений до и 5 после |
+| Q22 снятие с продажи | статус `withdrawn` (а не `draft`, как в дизайне), см. D2-9 |
+| Q23 правка активного | цена и описание — без проверки; фото — через «Upravit fotky»: `active → draft` (`reopen`), затем повторная отправка |
+| Q25 удаление модели | нет удаления, только `is_archived` |
+| Q26 структура дефектов | объект `{code, labelCs, angle, severity}` — UI может связать дефекты с фото |
+| Q27 размеры | фильтр передаёт EU; API дополнительно умеет `size` + `sizeSystem` |
+| Сессия | без refresh-токена: скользящая 30-дневная сессия; 401 → вход |
+| Номер заказа | `SC-{number}`, `orders.number` из последовательности с 10001 |
+| Канал обновлений | WebSocket (`ai_check.updated`, `order.updated`, `badges`) + опрос как запасной |
+| Google в Expo Go | серверный мост + PKCE (§ 10.3), redirect `exp://…/--/auth` |
+| Коды email | 6 цифр, 15 мин, 5 попыток |
+| Вход паролем в Google-аккаунт | отдельный код ошибки `google_account` |
+| Срок отправки продавцом | **не вводится** в MVP (нет в требованиях) |
+| Сжатие фото | 1600 px по длинной стороне, JPEG 0.8 |
+
+Вопросов к заказчику не осталось.
 
 ---
 
@@ -55,7 +83,7 @@ Neon, R2, Better Auth, rate-limit-биндинги, CI).
 | Кошелёк | Двойная запись (`ledger_accounts`, `ledger_transactions`, `ledger_entries`), счета `pending` / `available` / `payout_reserved` на продавца, ручные выплаты админом | ADR-10 |
 | Фото | Загрузка через Worker в R2 (без presigned URL и S3-ключей), сжатие и удаление EXIF на устройстве, проверка magic bytes на сервере | ADR-11 |
 | Push | Expo Push → FCM только на Android. iOS (Expo Go): без remote push, вместо него WebSocket и счётчики при открытии приложения | ADR-12 |
-| Почта | Resend через интерфейс `Mailer` (Q9) | ADR-05 |
+| Почта | Resend через интерфейс `Mailer`; до подключения домена письма доходят только на адрес владельца аккаунта Resend (D2-1) | ADR-05 |
 
 ---
 
@@ -138,12 +166,15 @@ sequenceDiagram
 .
 ├── apps/
 │   ├── mobile/                        Expo-приложение (@solecheck/mobile)
-│   │   ├── app/                       только маршруты Expo Router (тонкие)
-│   │   │   ├── (tabs)/                index (Domů), catalog, sell, messages, account
-│   │   │   ├── listing/[id].tsx       деталь
-│   │   │   ├── chat/[id].tsx
-│   │   │   ├── checkout/…             корзина, доставка, оплата, результат
-│   │   │   ├── auth/…                 вход, регистрация, код, сброс пароля
+│   │   ├── app/                       только маршруты Expo Router (тонкие); карта — design.md § 3.1
+│   │   │   ├── (tabs)/                index (Katalog), sell, messages, cart (Košík), account
+│   │   │   ├── listing/[id].tsx       деталь (+ listing/[id]/photos.tsx — галерея)
+│   │   │   ├── filter.tsx, sort.tsx, saved-filters.tsx
+│   │   │   ├── chat/[conversationId].tsx, chat/report.tsx
+│   │   │   ├── sell/…                 model, details, photos, summary, result/[listingId]
+│   │   │   ├── checkout/…             delivery, pickup-point, payment, result
+│   │   │   ├── auth/…, login-required.tsx
+│   │   │   ├── account/…              orders, listings, sales, wallet, profile, settings
 │   │   │   └── admin/…                экраны админа (видны только роли admin)
 │   │   ├── src/
 │   │   │   ├── features/              catalog, listing-detail, sell, ai-check, chat, cart,
@@ -233,23 +264,29 @@ sequenceDiagram
 | `admin` | очередь ручной проверки, жалобы, роли, каталог моделей, выплаты, принудительные действия с заказами; всё пишет в `audit_log` | — |
 | `media` | ключи R2, потоковая загрузка с проверками, выдача с проверкой видимости | — |
 | `notify` | Expo Push (через Queue `notifications`), Mailer | — |
-| `jobs` | Cron: истёкшие резервы, авто-доставка, разблокировка холдов, квитанции push, чистка | — |
-| `durable/UserHub` | WS-сокеты пользователя, рассылка событий, typing/presence, nonce тикетов | не ходит в БД для сообщений |
+| `jobs` | Cron: истёкшие резервы, авто-подтверждение доставки через 14 дней, квитанции push, сверка кошелька, чистка | — |
+| `durable/UserHub` | WS-сокеты пользователя, рассылка событий, nonce тикетов | не ходит в БД; typing/presence не делаем (D2-12) |
 
 ### 4.2 Мобильное приложение (`apps/mobile`)
 
 | Фича | Экраны (чешский UI) | Примечание |
 |---|---|---|
-| `catalog` | Domů, Katalog (поиск, чипы фильтров, сортировка), Filtr (bottom sheet) | FlashList, бесконечная прокрутка по cursor |
-| `listing-detail` | Detail: галерея, размеры других объявлений той же модели, цена, AI-карта, продавец, «Napsat prodejci», «Do košíku» | — |
-| `sell` | Nový inzerát: выбор модели, размер, состояние, цена, описание → 6 фото по углам → отправка → результат AI | шаги 1–4 как в макете 4 |
-| `ai-check` | Статус проверки, AI-карта, «Upravit fotky» | опрос `GET /listings/{id}/ai-check` + WS-событие |
-| `chat` | Zprávy (список), чат, фото, «Nahlásit» | WS + REST, оптимистичная отправка |
-| `cart` / `checkout` | Košík (сгруппирован по продавцам), Doprava a adresa, Platba (PaymentSheet), Výsledek | корзина в AsyncStorage, проверка на сервере |
-| `orders` | Moje nákupy, Moje prodeje, деталь заказа, «Odesláno», «Převzato» | — |
-| `wallet` | Peněženka: баланс по трём счетам, история, IBAN, «Vybrat peníze» | только для продавцов (кто что-либо продал) |
-| `account` | Profil, Moje inzeráty, nastavení, odhlášení, smazání účtu | — |
-| `admin` | Ruční kontrola, Nahlášené zprávy, Uživatelé a role, Katalog modelů, Výplaty, Objednávky | вкладка видна только при `role = admin`; сервер проверяет роль на каждом запросе |
+Табы (D2-12): **Katalog · Prodat · Zprávy · Košík · Účet**; таба «Domů» нет. Коды экранов — из
+`docs/design.md` § 3 и § 6; трассировка экран → эндпоинт → задача — `docs/plan.md`, приложение A.
+
+| Фича | Экраны (коды design.md) | Примечание |
+|---|---|---|
+| `auth` | A0 гейт, A1 Přihlášení, A2 Registrace, A3 Ověření e-mailu, A4/A5 сброс пароля | Google через системный браузер (§ 10.3) |
+| `catalog` | C1 Katalog (таб), C2 Filtr, C3 Řazení, C4 Uložené filtry | FlashList, cursor; фильтры на устройстве (до 10) |
+| `listing-detail` | C5 Detail, C6 Galerie | «Další nabídky tohoto modelu», AI-карта, «Napsat prodejci», «Přidat do košíku» |
+| `sell` | P0 Prodat (таб, черновики), P1 Model, P2 Detaily, P3 Fotky, P4 Souhrn | черновик создаётся после P1 |
+| `ai-check` | P5 Výsledek kontroly | WS `ai_check.updated` + опрос каждые 5 с |
+| `chat` | M1 Zprávy (таб), M2 Chat, M3 Nahlásit zprávu | WS + REST, оптимистичная отправка, ✓/✓✓ |
+| `cart` / `checkout` | K1 Košík (таб), K2 Doručení, K3 Výdejní místo (WebView), K4 Souhrn a platba, K5 Výsledek | корзина в AsyncStorage, проверка на сервере |
+| `orders` | U2/U3 мои заказы, U5/U6 продажи | «Označit jako odeslané», «Potvrdit převzetí», «Zrušit objednávku» (продавец до отправки) |
+| `wallet` | U7 Peněženka, U8 Výplata | IBAN или чешский номер счёта → IBAN на клиенте |
+| `account` | U1 Účet (таб), U4 Moje inzeráty, U9 Osobní údaje, U10 Nastavení (тема, система размеров, удаление аккаунта) | — |
+| `admin` | AD0–AD9 | вход из U1 только при `role = admin`; сервер проверяет роль на каждом запросе |
 
 Состояние: React Query для серверных данных, `zustand` + AsyncStorage для корзины и фильтров,
 токен сессии только в SecureStore. Модули Expo, используемые приложением, обязаны входить в Expo Go
@@ -279,20 +316,22 @@ sequenceDiagram
 | id | uuid | PK |
 | email | varchar(255) | NOT NULL, уникальный индекс по `lower(email)` (частичный, `WHERE deleted_at IS NULL`) |
 | name | varchar(100) | NOT NULL, 2–100 символов |
-| phone | varchar(20) | NULL, формат E.164 (проверка в zod), обязателен при оформлении заказа и при продаже |
+| phone | varchar(20) | NULL, формат E.164 (проверка в zod). Для продажи не требуется; телефон получателя вводится при оформлении заказа (может сохраниться в профиль) |
 | role | enum `user_role(customer, admin)` | NOT NULL DEFAULT `customer` |
 | created_at | timestamptz | NOT NULL DEFAULT now() |
 | + email_verified | boolean | NOT NULL DEFAULT false (Better Auth) |
 | + image_url | text | NULL (аватар из Google, не показывается другим в MVP) |
 | + updated_at | timestamptz | NOT NULL |
-| + deleted_at | timestamptz | NULL (Q10) |
+| + deleted_at | timestamptz | NULL (удаление аккаунта, § 10.5) |
+| + terms_accepted_at | timestamptz | NOT NULL — согласие с условиями при регистрации (design Q21) |
+| + terms_version | varchar(20) | NOT NULL — версия текстов (пока `draft-1`, тексты даст заказчик, D2-3) |
 
 `password_hash` из ТЗ: хэш пароля хранится в `auth_accounts.password` (так устроен Better Auth:
 у пользователя может быть пароль, Google или оба). Пароль в открытом виде нигде не хранится и не
 логируется. Это осознанное отклонение от формы ТЗ при сохранении его смысла.
 
 Ч: пользователь — свою запись; админ — все. Другим пользователям доступен только **публичный
-профиль** (`id`, `name`) через DTO, не через таблицу. З: пользователь — `name`, `phone`; админ —
+профиль** (`id`, `name`, год регистрации для «Na SoleCheck od 2026») через DTO, не через таблицу. З: пользователь — `name`, `phone`; админ —
 `role`; система — `email_verified`, `deleted_at`.
 
 ### 5.2 Таблицы Better Auth (+)
@@ -320,7 +359,7 @@ sequenceDiagram
 | gender | enum `product_gender(men, women, unisex, kids)` | NOT NULL |
 | sku | varchar(30) | NOT NULL, UNIQUE |
 | release_date | date | NULL |
-| image_url | text | NULL (ключ R2 `products/{id}/{uuid}.jpg`, Q11) |
+| image_url | text | NULL (ключ R2 `products/{id}/{uuid}.jpg`; в seed пусто — нейтральный силуэт, D2-15) |
 | + is_archived | boolean | NOT NULL DEFAULT false (вместо удаления, если есть объявления) |
 | + search_text | text | GENERATED ALWAYS AS (lower(brand ‖ ' ' ‖ model ‖ ' ' ‖ colorway ‖ ' ' ‖ sku)) STORED |
 | + created_at, updated_at | timestamptz | NOT NULL |
@@ -335,12 +374,12 @@ sequenceDiagram
 | id | uuid | PK |
 | product_id | uuid | FK → products, NOT NULL |
 | seller_id | uuid | FK → users, NOT NULL |
-| size_eu | numeric(3,1) | NOT NULL, CHECK 16.0–52.0 и кратно 0.5 |
-| condition | enum `listing_condition(new, used)` | NOT NULL |
-| price_czk | integer | NOT NULL, CHECK 100–500 000 |
+| size_eu | numeric(3,1) | NULL только в `draft`; CHECK 16.0–52.0 и кратно 0.5 |
+| condition | enum `listing_condition(new, used)` | NULL только в `draft` |
+| price_czk | integer | NULL только в `draft`; CHECK 100–500 000 |
 | sale_type | enum `sale_type(fixed, auction)` | NOT NULL DEFAULT `fixed`, **CHECK (sale_type = 'fixed')** в MVP |
-| status | enum `listing_status(draft, checking, active, sold, rejected, withdrawn)` | NOT NULL DEFAULT `draft` (`withdrawn` — Q6) |
-| description | text | NULL, ≤ 2000 символов |
+| status | enum `listing_status(draft, checking, active, sold, rejected, withdrawn)` | NOT NULL DEFAULT `draft` (`withdrawn` — D2-9) |
+| description | text | NULL, ≤ 1000 символов (как в design.md P2) |
 | created_at | timestamptz | NOT NULL |
 | + updated_at | timestamptz | NOT NULL |
 | + published_at | timestamptz | NULL, момент перехода в `active` (сортировка «Nejnovější») |
@@ -360,13 +399,16 @@ sequenceDiagram
 - `(seller_id, status, created_at DESC)` — «Moje inzeráty»;
 - `(status, size_eu)` — фильтр по размеру.
 
-Ограничения целостности: CHECK `status <> 'active' OR current_ai_check_id IS NOT NULL`;
+Черновик создаётся сразу после выбора модели (design P1), поэтому размер, состояние и цена в `draft` могут быть пустыми.
+Ограничения целостности: CHECK `status = 'draft' OR (size_eu IS NOT NULL AND condition IS NOT NULL AND price_czk IS NOT NULL)`;
+CHECK `status <> 'active' OR current_ai_check_id IS NOT NULL`;
 CHECK `status <> 'sold' OR sold_order_id IS NOT NULL`; CHECK `(reserved_payment_id IS NULL) = (reserved_until IS NULL)`.
 
 Ч: все — `active` и `sold`; продавец — свои в любом статусе; админ — все.
 З: продавец — поля `product_id, size_eu, condition, price_czk, description` своих объявлений в
-`draft`/`rejected`/`withdrawn`, а у `active` — только `price_czk` и `description`; переход
-`draft → checking`, `active → withdrawn`, `withdrawn/rejected → draft`. Статусы
+`draft`/`rejected`/`withdrawn`, а у `active` — только `price_czk` и `description` (без новой проверки,
+design Q23); переходы `draft → checking`, `active → withdrawn`, `active/withdrawn/rejected → draft`
+(«Upravit fotky» у активного объявления скрывает его до новой проверки). Статусы
 `active/rejected` ставят система (AI) и админ, `sold` — система (оплата). Триггер
 `listings_status_guard` в БД запрещает недопустимые переходы (§ 6.1) для любого актора.
 
@@ -418,7 +460,9 @@ CHECK `status <> 'sold' OR sold_order_id IS NOT NULL`; CHECK `(reserved_payment_
 — очередь админа. UNIQUE частичный `(listing_id) WHERE status IN ('queued','running')` — не более
 одной активной проверки на объявление.
 Ч: все — проверку из `listings.current_ai_check_id` публичного объявления, **без** `raw_output`
-и `review_note`; продавец — все проверки своих объявлений (без `raw_output`); админ — всё.
+и `review_note`; продавец — все проверки своих объявлений без `raw_output`, причём пока проверка
+в `queued`/`running`/`needs_review`, сервис отдаёт ему **только статус**, без чисел, вердикта и
+причины (D2-10, design Q5); после решения — числа и `review_note` (причину отказа); админ — всё.
 З: система (AI-консьюмер) и админ (ручная проверка). Строки не удаляются: «platí poslední».
 
 ### 5.7 `orders` (ТЗ)
@@ -433,7 +477,8 @@ CHECK `status <> 'sold' OR sold_order_id IS NOT NULL`; CHECK `(reserved_payment_
 | payment_status | enum `payment_status(pending, paid, refunded)` | NOT NULL DEFAULT `pending` |
 | status | enum `order_status(new, shipped, delivered, cancelled)` | NOT NULL DEFAULT `new` |
 | created_at | timestamptz | NOT NULL |
-| + seller_id | uuid | FK → users, NOT NULL (один заказ = один продавец, Q1) |
+| + number | bigint | NOT NULL UNIQUE, из последовательности `order_number_seq` (старт 10001); в UI `SC-10234` |
+| + seller_id | uuid | FK → users, NOT NULL (один заказ = один продавец, D2-4) |
 | + payment_id | uuid | FK → payments, NOT NULL |
 | + items_czk | integer | NOT NULL |
 | + shipping_czk | integer | NOT NULL (100 из конфига на момент заказа) |
@@ -442,18 +487,21 @@ CHECK `status <> 'sold' OR sold_order_id IS NOT NULL`; CHECK `(reserved_payment_
 | + recipient_name | varchar(100) | NOT NULL |
 | + recipient_phone | varchar(20) | NOT NULL |
 | + recipient_email | varchar(255) | NOT NULL |
-| + tracking_number | varchar(64) | NULL (Q13) |
-| + shipped_at, delivered_at, cancelled_at, paid_at | timestamptz | NULL |
-| + cancel_reason | varchar(40) | NULL: `payment_expired`, `payment_failed`, `admin`, `listing_unavailable` |
+| + tracking_number | varchar(64) | NULL, необязательный (D2-6) |
+| + shipped_at, delivered_at, cancelled_at, paid_at, refunded_at | timestamptz | NULL |
+| + delivered_by | enum `delivery_confirmation(buyer, auto, admin)` | NULL — кто подтвердил доставку |
+| + cancel_reason | varchar(40) | NULL: `payment_expired`, `payment_failed`, `seller`, `admin`, `listing_unavailable` |
+| + cancel_note | varchar(300) | NULL, текст причины (продавец/админ) |
 | + updated_at | timestamptz | NOT NULL |
 
 Индексы: `(buyer_id, created_at DESC)`, `(seller_id, created_at DESC)`, `(payment_id)`,
 частичный `(shipped_at) WHERE status = 'shipped'` — для авто-доставки.
 Ч: покупатель — свои; продавец — заказы своих объявлений, **только после `paid`** (неоплаченные
 корзины ему не видны); админ — все. З: создаёт покупатель (через checkout), `payment_status`
-меняет система по вебхуку Stripe, `status`: продавец `new → shipped`, покупатель
-`shipped → delivered` (Q2), система (Cron, отмена при истечении оплаты), админ — любой допустимый
-переход. Получатель (имя, телефон, адрес) виден продавцу: это нужно для отправки.
+меняет система по вебхуку Stripe, `status`: продавец `new → shipped` и отмена оплаченного заказа
+до отправки, покупатель `shipped → delivered`, система (Cron: авто-подтверждение через 14 дней,
+отмена при истечении оплаты), админ — любой допустимый переход, отмена с возвратом пока деньги
+не разблокированы (D2-6, D2-8). Получатель (имя, телефон, адрес) виден продавцу: это нужно для отправки.
 
 ### 5.8 `order_items` (ТЗ)
 
@@ -547,7 +595,7 @@ listings 1:1 order_items) обеспечивает `listings.sold_order_id UNIQU
 | reporter_id | uuid | FK → users |
 | reason | enum `report_reason(spam, abuse, scam, other)` | NOT NULL |
 | note | varchar(500) | NULL |
-| status | enum `report_status(open, dismissed, actioned)` | NOT NULL DEFAULT open |
+| status | enum `report_status(open, resolved, message_hidden)` | NOT NULL DEFAULT open («Vyřešeno» → `resolved`, «Skrýt zprávu» → `message_hidden`, D2-13) |
 | resolved_by | uuid | FK → users, NULL |
 | resolved_at | timestamptz | NULL |
 | created_at | timestamptz | NOT NULL |
@@ -630,11 +678,11 @@ DELETE в `ledger_entries` и `ledger_transactions` (журнал только �
 |---|---|---|
 | id | uuid | PK |
 | user_id | uuid | FK → users |
-| amount_czk | integer | NOT NULL, CHECK ≥ `PAYOUT_MIN_CZK` (проверка в сервисе) и > 0 |
+| amount_czk | integer | NOT NULL, CHECK > 0; ≥ `PAYOUT_MIN_CZK` = 200 Kč (D2-7, проверка в сервисе) |
 | status | enum `payout_status(requested, approved, paid, rejected)` | NOT NULL |
 | iban_snapshot_encrypted | text | NOT NULL (реквизиты на момент заявки) |
 | idempotency_key | varchar(100) | NOT NULL, UNIQUE `(user_id, idempotency_key)` |
-| bank_reference | varchar(100) | NULL (заполняет админ при `paid`) |
+| bank_reference | varchar(100) | NULL (необязательный референс перевода, админ вводит при `paid`) |
 | reject_reason | varchar(300) | NULL |
 | decided_by | uuid | FK → users, NULL |
 | created_at, decided_at, paid_at | timestamptz | |
@@ -711,36 +759,42 @@ erDiagram
 
 ```mermaid
 stateDiagram-v2
-  [*] --> draft: продавец создаёт
-  draft --> checking: продавец «Odeslat ke kontrole»<br/>(6 фото, все поля) → Queue ai-checks
+  [*] --> draft: продавец выбрал модель (P1)
+  draft --> checking: продавец «Odeslat ke kontrole»<br/>(6 фото, размер, состояние, цена) → Queue ai-checks
   checking --> active: система: verdict=ok и pct ≥ порога<br/>или админ: «Schválit»
-  checking --> rejected: админ: «Zamítnout»
+  checking --> rejected: админ: «Zamítnout» (+ důvod)
   checking --> draft: продавец отзывает с проверки,<br/>пока ai_checks.status = queued
-  rejected --> draft: продавец «Upravit»
+  rejected --> draft: продавец «Upravit fotky a zkusit znovu»
   active --> sold: система: оплата succeeded
   active --> withdrawn: продавец «Stáhnout z prodeje» (не во время резерва)
+  active --> draft: продавец «Upravit fotky» (не во время резерва;<br/>скрыто до новой проверки)
   withdrawn --> draft: продавец «Upravit»
-  active --> rejected: админ (блокировка после жалобы)
+  sold --> active: система: заказ отменён с возвратом (продавец или админ)
   sold --> [*]
 ```
 
 Пояснения:
 - В `checking` объявление остаётся и во время ручной проверки (`ai_checks.status = needs_review`).
-  Переход `checking → draft` используется только когда продавец сам отзывает объявление с проверки
-  до её начала (`queued`), чтобы поправить фото. Если AI упал после всех ретраев, проверка
-  становится `needs_review` с причиной `ai_failed` и уходит админу.
+  Продавец в это время видит только «Čeká na ruční kontrolu» (D2-10). Если AI упал после всех
+  ретраев, проверка становится `needs_review` с причиной `ai_failed` и уходит админу. AI сам
+  никогда не отклоняет: `fake` тоже идёт на ручную проверку, `rejected` ставит только админ.
 - `active` с действующим резервом (`reserved_until > now()`) в каталоге показывается как
-  «Rezervováno», купить его нельзя, снять с продажи тоже нельзя.
-- Фото и ключевые поля (модель, размер, состояние) меняются только в `draft`; изменение любого из
-  них после `rejected`/`withdrawn` требует новой проверки (`draft → checking`).
+  «Rezervováno», купить его нельзя, снять с продажи или править фото тоже нельзя.
+- Цена и описание у `active` меняются без проверки (design Q23). Фото, модель, размер и состояние
+  меняются только в `draft`, после чего нужна новая проверка (`draft → checking`).
+- `sold → active` — только при отмене заказа с возвратом (продавец до отправки, админ до
+  разблокировки денег), если `relistListing = true` (по умолчанию да); `sold_order_id` очищается.
+- Блокировки объявлений и пользователей по жалобам нет (D2-13).
 
 | Переход | Актор | Побочные эффекты |
 |---|---|---|
 | draft → checking | продавец | вставка `ai_checks(status=queued)`, сообщение в Queue `ai-checks` |
-| checking → active | система / админ | `current_ai_check_id`, `ai_*` денормализация, `published_at`, KV-видимость, push продавцу «Inzerát je zveřejněn» |
-| checking → rejected | админ | push продавцу с причиной |
-| active → sold | система (вебхук) | `sold_order_id`, сброс резерва, все конверсации по объявлению получают системное событие |
-| active → withdrawn | продавец | KV-видимость |
+| checking → active | система / админ | `current_ai_check_id`, `ai_*` денормализация, `published_at`, KV-видимость, WS + push продавцу «Inzerát {model} je zveřejněn» |
+| checking (needs_review) | система | WS + push «Inzerát {model} čeká na ruční kontrolu» |
+| checking → rejected | админ | WS + push «Inzerát {model} neprošel kontrolou», причина в `review_note` |
+| active → sold | система (вебхук) | `sold_order_id`, сброс резерва, WS `conversation.updated` участникам конверсаций |
+| active → withdrawn / draft | продавец | KV-видимость |
+| sold → active | система (отмена заказа) | `sold_order_id = NULL`, KV-видимость |
 
 ### 6.2 `orders.status` и `orders.payment_status`
 
@@ -754,14 +808,18 @@ stateDiagram-v2
   state "cancelled / refunded" as CR
   [*] --> NP: покупатель: POST /checkout
   NP --> NPd: система: payment_intent.succeeded
-  NP --> CP: система: резерв истёк / PI canceled
-  NPd --> SP: продавец «Odesláno» (+ tracking)
-  SP --> DP: покупатель «Převzato» / Cron +14 дней / админ
-  NPd --> CR: админ «Zrušit a vrátit» (Stripe refund)
-  SP --> CR: админ «Zrušit a vrátit» (пока деньги не в available)
+  NP --> CP: система: резерв истёк / PI canceled / покупатель отменил оплату
+  NPd --> SP: продавец «Označit jako odeslané» (+ необяз. číslo zásilky)
+  SP --> DP: покупатель «Potvrdit převzetí» / Cron через 14 дней / админ
+  NPd --> CR: продавец «Zrušit objednávku» (до отправки)
+  NPd --> CR: админ «Zrušit a vrátit»
+  SP --> CR: админ «Zrušit a vrátit» (деньги ещё в pending)
   NPd --> CR: система: оплата пришла после потери резерва (авто-refund)
   DP --> [*]
 ```
+
+`delivered` — конечное состояние для денег: при этом переходе деньги сразу уходят в `available`
+(`WALLET_HOLD_DAYS` = 0), и после него отменить заказ нельзя никому (`409 funds_released`, D2-8).
 
 `payments.status` следует за Stripe: `requires_payment → processing → succeeded | canceled`,
 затем `refunded` / `partially_refunded` (частичный — если отменён один заказ из нескольких
@@ -771,22 +829,27 @@ stateDiagram-v2
 |---|---|---|
 | pending → paid | вебхук `payment_intent.succeeded` | `sale_paid` на каждый заказ |
 | new → shipped | продавец заказа | — |
-| shipped → delivered | покупатель / Cron / админ | `sale_released` (сразу или Cron после холда) |
-| → cancelled + refunded | админ / система | `sale_refunded` + Stripe Refund (идемпотентный ключ `refund:{order_id}`) |
-| new/pending → cancelled | система | ничего (денег не было) |
+| shipped → delivered | покупатель / Cron (`AUTO_DELIVERY_DAYS` = 14) / админ; `delivered_by` | `sale_released` в той же транзакции |
+| new+paid → cancelled + refunded | продавец заказа (`cancel_reason = seller`) | `sale_refunded` + Stripe Refund (`refund:{order_id}`) |
+| new/shipped + paid → cancelled + refunded | админ (`cancel_reason = admin`) / система (`listing_unavailable`) | то же |
+| new/pending → cancelled | система / покупатель (отмена оплаты) | ничего (денег не было) |
 
 ### 6.3 `payout_requests.status`
 
 ```mermaid
 stateDiagram-v2
   [*] --> requested: продавец (available → payout_reserved)
-  requested --> approved: админ
-  requested --> rejected: админ (payout_reserved → available)
-  approved --> paid: админ после банковского перевода (payout_reserved → external_bank)
-  approved --> rejected: админ (возврат в available)
+  requested --> approved: админ (необязательный шаг)
+  requested --> paid: админ «Označit jako odeslané» после перевода (payout_reserved → external_bank)
+  approved --> paid: админ после перевода
+  requested --> rejected: админ + причина (payout_reserved → available)
+  approved --> rejected: админ + причина
   paid --> [*]
   rejected --> [*]
 ```
+
+Шаг `approved` оставлен для случая, когда перевод готовится заранее; экран AD9 может сразу
+отмечать выплату как отправленную.
 
 ### 6.4 `ai_checks.status`
 
@@ -817,7 +880,7 @@ sequenceDiagram
   A->>W: POST /checkout/quote {listingIds}
   W->>P: проверка доступности, группировка по продавцам
   W-->>A: заказы по продавцам, 100 Kč каждый, итог
-  A->>W: POST /checkout {listingIds, shipping per seller, recipient} + Idempotency-Key
+  A->>W: POST /checkout {listingIds, shipping (один пункт на всё), recipient} + Idempotency-Key
   W->>P: BEGIN; SELECT … FOR UPDATE listings;<br/>UPDATE listings SET reserved_* WHERE status='active' AND (reserved_until IS NULL OR < now()) AND seller_id<>buyer;<br/>rowcount == n?; INSERT payments, orders, order_items; COMMIT
   W->>S: PaymentIntent.create(amount=Kč×100, currency=czk, payment_method_types=[card],<br/>metadata.payment_id) Idempotency-Key=payment.id
   W->>P: UPDATE payments SET stripe_payment_intent_id
@@ -831,6 +894,12 @@ sequenceDiagram
 ```
 
 Правила:
+- **Доставка (D2-4, D2-5, design Q11):** покупатель один раз выбирает перевозчика и пункт выдачи
+  (K2/K3); выбор копируется во все заказы оформления. Каждый заказ = 100 Kč доставки, итог
+  «Doprava 2 × 100 Kč». Виджет пункта в WebView передаёт `{pointId, pointLabel}` в приложение через
+  `window.ReactNativeWebView.postMessage`; приложение проверяет форму сообщения zod-схемой и
+  принимает его только со страницы виджета (`originWhitelist`). Ручной ввод: `pointId = null`.
+- **Номер заказа** `SC-{orders.number}`; в K5 при нескольких заказах показываются все номера.
 - **Резерв** на `RESERVATION_MINUTES` (20). Если покупатель закрыл PaymentSheet —
   `POST /payments/{id}/cancel` отменяет PI в Stripe и снимает резерв сразу.
 - **Истечение резерва:** корректность не зависит от Cron: «зарезервировано» = `reserved_until > now()`.
@@ -855,10 +924,14 @@ sequenceDiagram
 - **Только test mode:** при `APP_ENV != production` Worker отказывается стартовать с ключом
   `sk_live_…`; в production тоже `sk_test_…`, пока заказчик не решит иначе.
 - Минимальная сумма Stripe для CZK — 15 Kč; наш минимум 100 Kč + 100 Kč доставки.
+- **Отмена оплаченного заказа** (продавец до отправки, админ до разблокировки денег): одна
+  транзакция БД — заказ `cancelled/refunded`, проводка `sale_refunded`, листинг обратно в `active`
+  (если `relistListing`); затем Stripe Refund на сумму заказа с ключом `refund:{order_id}`. Ошибка
+  Stripe → откат и `502 payment_provider_error`. Покупатель получает push и письмо.
 
 ---
 
-## 8. Кошельки продавцов (на утверждение, Q16)
+## 8. Кошельки продавцов (утверждено, D2-2)
 
 ### 8.1 Принципы
 
@@ -877,7 +950,7 @@ sequenceDiagram
 | Событие | Транзакция | Проводки (знак = изменение баланса) |
 |---|---|---|
 | Оплата заказа (вебхук) | `sale_paid:{order_id}` | `external_stripe −total`; `seller_pending +(total − fee)`; `platform_fees +fee` (fee = 0 → проводка не создаётся) |
-| Доставка (+ холд) | `sale_released:{order_id}` | `seller_pending −X`; `seller_available +X` |
+| Доставка (`delivered`, холда нет) | `sale_released:{order_id}` | `seller_pending −X`; `seller_available +X` |
 | Отмена с возвратом до разблокировки | `sale_refunded:{order_id}` | `seller_pending −X`; `platform_fees −fee`; `external_stripe +total` |
 | Заявка на вывод | `payout_requested:{payout_id}` | `seller_available −A`; `seller_payout_reserved +A` |
 | Отказ в выплате | `payout_rejected:{payout_id}` | `seller_payout_reserved −A`; `seller_available +A` |
@@ -896,13 +969,19 @@ sequenceDiagram
    `POST /wallet/payouts`.
 5. Проводки неизменяемы (триггеры), исправления — `adjustment` админом с записью в `audit_log`.
 
-### 8.4 Выплата (Q4)
+### 8.4 Выплата (D2-7)
 
-1. Продавец сохраняет IBAN и имя владельца (`PUT /wallet/payout-details`; IBAN проверяется по
-   контрольной сумме mod-97 в `packages/domain`, шифруется AES-GCM).
-2. `POST /wallet/payouts {amountCzk}`: сумма ≥ `PAYOUT_MIN_CZK` (200) и ≤ `available`.
-3. Админ видит очередь, расшифровывает IBAN (запись в `audit_log`), переводит деньги из
-   своего банка, ставит `paid` с `bank_reference`. Продавец получает push и письмо.
+1. Реквизиты: IBAN и имя владельца. Экран U8 принимает и чешский номер счёта
+   (`[předčíslí-]číslo/kód banky`): `packages/domain/iban.ts` проверяет его контрольные суммы и
+   однозначно переводит в IBAN `CZkk …`; на сервер уходит только IBAN (проверка mod-97 повторяется,
+   шифрование AES-GCM).
+2. `POST /wallet/payouts {amountCzk, bankAccount?, saveBankAccount?}`: сумма ≥ `PAYOUT_MIN_CZK`
+   (**200 Kč**, D2-7) и ≤ `available`. Если `bankAccount` не передан — берутся сохранённые реквизиты
+   (`PUT /wallet/payout-details`); если передан и `saveBankAccount = true` — сохраняются
+   («Zapamatovat účet»). В заявку всегда пишется снимок реквизитов.
+3. Админ (AD9) видит очередь, расшифровывает IBAN (запись в `audit_log`), переводит деньги из
+   своего банка, отмечает `paid` (референс перевода необязателен) или отклоняет с причиной.
+   Продавец получает WS, push (Android) и письмо.
 4. Ничего не уходит наружу автоматически: Worker не имеет доступа к банку.
 
 ---
@@ -924,8 +1003,10 @@ sequenceDiagram
 переход на запасную модель. Решение фиксируется в ADR-08.
 
 Ограничение, о котором нужно честно сказать в UI: общая vision-LLM не является экспертизой
-подлинности. AI-карта называется «AI odhad pravosti» и содержит пояснение; спорные случаи
-всегда идут к человеку (риск R2).
+подлинности. Тексты по D2-3: бейдж «Ověřeno AI» (после ручной проверки — «Ověřeno ručně»), процент
+подаётся как «AI odhad», рядом дисклеймер (временный текст из design.md Q3, юридическую формулировку
+даст заказчик). Слово «padělek» продавцу и покупателю не показывается. Спорные случаи всегда идут к
+человеку (риск R2).
 
 ### 9.2 Конвейер
 
@@ -1036,16 +1117,24 @@ Write label_cs, note_cs and summary_cs in Czech. Respond ONLY with JSON matching
   `products.sku` → `sku_mismatch` (вердикт в карте становится `suspicious`);
 - любой `angle_checks.status = unusable` → `unusable_photo`.
 
-Иначе `completed` и объявление сразу `active`.
+Иначе `completed` и объявление сразу `active` (автопубликация, D2-10).
+
+Что видит продавец (D2-10, design Q5): пока проверка `queued`/`running` — «Kontrolujeme vaše
+fotky» (если `attempts > 1` — «Kontrola se zdržela, zkusíme to znovu automaticky»); при
+`needs_review` — только «Čeká na ruční kontrolu», **без** процента, оценки, дефектов и причины
+(чтобы не помогать подгонять фото подделок). API в этих статусах отдаёт владельцу `null` в числовых
+полях. После решения админа продавец видит итоговые значения и, при отказе, `review_note`.
 
 ### 9.5 Ручная проверка
 
 Админ в приложении видит очередь `needs_review` (старые первыми), фото, ответ AI и причину.
-Решения: «Schválit» (можно поправить pct, оценку, дефекты, вердикт → `ok`), «Zamítnout» (с
-текстом причины для продавца). Запись: `ai_checks.status = reviewed`, `reviewed_by`,
+Экран AD2 показывает также статистику продавца (число объявлений и отклонённых).
+Решения: «Schválit» (можно поправить оценку и дефекты, вердикт → `ok`), «Zamítnout» (причина
+обязательна: быстрые варианты + свободный текст, видна продавцу, design Q19). Одновременное
+решение двух админов: второй получает `409 invalid_state` («Tuto kontrolu už vyřídil jiný
+administrátor»). Запись: `ai_checks.status = reviewed`, `reviewed_by`,
 `reviewed_at`, `review_note`; объявление → `active` или `rejected`; `audit_log`. AI-карта
-исправленной проверки показывает «Zkontrolováno týmem SoleCheck». Цель: решение в течение 24 ч
-(SLA для людей, не для системы).
+после ручной проверки показывает «Ověřeno ručně». Срок продавцу не обещаем (design Q6).
 
 ---
 
@@ -1069,7 +1158,8 @@ Write label_cs, note_cs and summary_cs in Czech. Respond ONLY with JSON matching
 ### 10.2 Email и пароль
 
 - Регистрация: email, пароль (10–128 символов, проверка по списку 10 000 частых паролей из
-  `packages/domain`), имя. Хэш **scrypt** (по умолчанию в Better Auth, нативный `node:crypto`
+  `packages/domain`), имя, `acceptTerms: true` (сохраняются `terms_accepted_at` и `terms_version`;
+  тексты условий и политики — заглушки до получения от заказчика, D2-3). Хэш **scrypt** (по умолчанию в Better Auth, нативный `node:crypto`
   через `nodejs_compat`; на Workers Paid CPU хватает — замер в M1).
 - После регистрации отправляется 6-значный код (TTL 15 мин, 5 попыток, хранится хэш).
   Неподтверждённый пользователь может входить и смотреть каталог, но **не может** продавать,
@@ -1077,7 +1167,20 @@ Write label_cs, note_cs and summary_cs in Czech. Respond ONLY with JSON matching
 - Сброс пароля: `forgot` (ответ всегда 202, без раскрытия существования email) → код на почту →
   `reset` с кодом и новым паролем → все сессии пользователя отзываются.
 - Ограничения частоты: `RL_AUTH` 10/мин на IP для входа и регистрации, 3 письма за 15 мин на email
-  (Better Auth rate limit с хранилищем в БД) — защита от перебора и почтового спама.
+  (Better Auth rate limit с хранилищем в БД) — защита от перебора и почтового спама. Повторная
+  отправка кода в UI — не раньше чем через 60 с (design A3).
+- Вход паролем в аккаунт, у которого есть только Google, отвечает `401 google_account`
+  («Tento účet používá přihlášení přes Google», design A1). Это раскрывает существование email,
+  но то же самое уже раскрывает регистрация (`email_taken`), поэтому риск принят.
+- Смена пароля в профиле (U9): текущий пароль + новый (`/auth/password/change`), остальные сессии
+  отзываются; email изменить нельзя.
+- **Почта в разработке (D2-1):** своего домена нет, поэтому Resend отправляет только на адрес
+  владельца аккаунта Resend (отправитель `onboarding@resend.dev`). Для остальных тестовых
+  пользователей: в `local` — `EMAIL_MODE=log-redacted` (письмо не уходит, в логе только факт
+  отправки) и код подтверждения ставится командой `pnpm dev:verify-email <email>`; в `preview` —
+  тот же скрипт с `DATABASE_URL` ветки `dev` (только у автора). Отказ Resend (403 для чужого адреса)
+  не ломает регистрацию: ошибка логируется без адреса. Перед релизом подключается домен
+  (`EMAIL_FROM` меняется, код не меняется).
 
 ### 10.3 Google OAuth (работает в Expo Go)
 
@@ -1121,7 +1224,8 @@ sequenceDiagram
 
 - Роли: `customer` (по умолчанию) и `admin`. Первого админа назначает скрипт
   `pnpm admin:grant <email>` с владельческим `DATABASE_URL` (только у автора). Далее роли меняет
-  админ в приложении; снять роль с себя последний админ не может.
+  админ в приложении. Свою роль изменить нельзя (`409 own_role`, design AD6), поэтому последний
+  админ не может остаться без замены. Роль читается из БД на каждом запросе, не из токена.
 - **Основная защита — сервисный слой.** `server/auth/policies.ts`: deny-by-default матрица
   `action × role × relation` (`owner`, `participant`, `buyer`, `seller`). Каждая функция сервиса
   получает `AuthContext` и **фильтрует по владельцу в самом запросе**
@@ -1138,6 +1242,20 @@ sequenceDiagram
   — политики проще (чтение всем / себе+админу). Обоснование: в маркетплейсе самые ценные утечки —
   чужие переписки, адреса и телефоны получателей, IBAN; одна забытая проверка в сервисе не должна
   их раскрыть. RLS защищает от ошибок кода, не от скомпрометированного Worker'а.
+
+### 10.5 Удаление аккаунта (D2-14)
+
+- `DELETE /me` в U10 «Smazat účet». Повторное подтверждение: аккаунт с паролем передаёт `password`;
+  аккаунт только с Google — сессия должна быть создана не более 10 минут назад, иначе
+  `403 reauth_required`, и приложение заново проводит Google-вход.
+- Запрещено (`409`): есть заказы покупателя или продавца не в конечном статусе (`open_orders`),
+  ненулевой любой счёт кошелька или открытая заявка на вывод (`wallet_not_empty`).
+- Анонимизация в одной транзакции: `email = deleted+{id}@invalid`, `name = 'Smazaný uživatel'`,
+  `phone = NULL`, `image_url = NULL`, `deleted_at = now()`; удаляются `auth_sessions`,
+  `auth_accounts`, `push_tokens`, `payout_details`; активные и проверяемые объявления → `withdrawn`,
+  черновики удаляются (фото из R2 — Cron). Заказы, проводки, сообщения в конверсациях остаются
+  (собеседник видит «Smazaný uživatel»): это нужно для учёта и для второй стороны переписки.
+- Все WS устройства закрываются (`UserHub.disconnectAll`). Запись в `audit_log` без PII.
 
 ---
 
@@ -1171,7 +1289,7 @@ sequenceDiagram
   W->>H1: RPC deliver(message.created) (другие устройства отправителя)
   H2-->>W: delivered = число активных сокетов
   alt у продавца 0 сокетов
-    W->>N: push «Nová zpráva od {name}» (без текста сообщения, если не включено в настройках)
+    W->>N: push «Nová zpráva od {name}» / «{name} poslal(a) fotku» (без текста сообщения)
   end
 ```
 
@@ -1187,10 +1305,13 @@ sequenceDiagram
   затем отправка сообщения с `imageKey`. Чтение фото — только участникам и админу при жалобе.
 - **Прочтение:** `POST /conversations/{id}/read {lastMessageId}` ставит `read_at` у входящих и
   `*_last_read_at` в конверсации; собеседник получает `message.read`.
-- **Жалобы:** `POST /messages/{id}/report` (только получатель) → `messages.reported = true`,
-  `message_reports`; админ в очереди видит сообщение, 5 соседних сообщений контекста **только из
-  этой конверсации** и решает: `dismiss` или `hide` (сообщение скрывается у обоих,
-  `hidden_at`), опционально блокировка объявления.
+- **Жалобы (D2-13):** `POST /messages/{id}/report` (только получатель) → `messages.reported = true`,
+  `message_reports`; отправитель о жалобе не узнаёт. Админ в очереди (AD3/AD4) видит сообщение и
+  до 5 сообщений до и 5 после **только из этой конверсации**, и решает: «Vyřešeno» (`resolve`) или
+  «Skrýt zprávu» (`hide_message`: у обоих участников текст и фото заменяются на «Zpráva byla skryta
+  moderátorem», `hidden_at`, WS `message.hidden`). Блокировок пользователей и объявлений нет.
+- **Не делаем (D2-12):** «online», «píše…», избранное, рейтинг продавца. Галочки ✓/✓✓ — делаем
+  (`read_at`).
 - **Push при офлайне:** Android — Expo Push → FCM; iOS (Expo Go) — без remote push, бейдж
   непрочитанных из `GET /me/badges` при открытии приложения и по WS.
 - **Анти-спам:** `RL_MSG` 30 сообщений/мин на пользователя, тело ≤ 2000 символов, фото ≤ 2 MiB.
@@ -1206,21 +1327,17 @@ sequenceDiagram
 | `message.read` | `{ conversationId, readerId, lastMessageId, readAt }` | собеседник прочитал |
 | `message.hidden` | `{ conversationId, messageId }` | админ скрыл по жалобе |
 | `conversation.updated` | `{ conversationId, listingStatus }` | объявление продано / снято |
-| `typing` | `{ conversationId, userId }` | собеседник печатает (P2, Q8) |
-| `presence` | `{ userId, online }` | собеседник появился / ушёл (P2, Q8) |
 | `ai_check.updated` | `{ listingId, aiCheckId, status }` | изменился статус AI-проверки своего объявления |
 | `order.updated` | `{ orderId, status, paymentStatus }` | изменился заказ (покупатель или продавец) |
-| `badges` | `{ unreadMessages, pendingSales }` | изменились счётчики |
+| `badges` | `Badges` (как `GET /me/badges`) | изменились счётчики |
 | `pong` | `{}` | ответ на `ping` |
 | `error` | `{ code, message }` | ошибка кадра клиента |
 
-Клиент → сервер (отправка сообщений только по REST):
+Клиент → сервер (отправка сообщений и прочтение — только по REST; typing/presence нет, D2-12):
 
 | type | data | Правила |
 |---|---|---|
 | `ping` | `{}` | каждые 30 с; сервер использует `setWebSocketAutoResponse`, DO не будится |
-| `typing` | `{ conversationId }` | не чаще 1 раза в 3 с; DO проверяет участие по кэшу участников (заполняется Worker'ом при каждом `deliver` и `GET /conversations`), иначе игнорирует |
-| `presence.subscribe` | `{ userIds: uuid[] }` | ≤ 50 собеседников из открытого списка (P2) |
 
 Переподключение клиента: экспоненциальная задержка 1 → 30 с с джиттером; при возврате приложения
 в foreground — сразу. Закрытие с кодом 4401 = тикет/сессия недействительны → новый тикет.
@@ -1252,7 +1369,7 @@ sequenceDiagram
 
 ---
 
-## 13. Нефункциональные требования (на утверждение, Q15)
+## 13. Нефункциональные требования (утверждено, D2-16)
 
 ### 13.1 Предпосылки
 
@@ -1416,14 +1533,15 @@ localhost:8787/api/v1/webhooks/stripe`. Миграции применяются 
 
 ## 16. Ключевые потоки (сводка)
 
-1. **Продажа:** выбор модели → поля → 6 фото (загрузка каждого сразу) → «Odeslat ke kontrole» →
-   экран ожидания (WS `ai_check.updated` или опрос каждые 5 с) → результат: «Zveřejněno» или
-   «Čeká na kontrolu týmem».
-2. **Покупка:** каталог → деталь → «Do košíku» (локально) → Košík (по продавцам) → для каждого
-   продавца способ доставки и пункт выдачи → контакт → `POST /checkout` → PaymentSheet → опрос
-   `GET /payments/{id}` → «Objednávka zaplacena».
-3. **Исполнение:** продавец получает push «Prodáno» → «Moje prodeje» → «Odesláno» (+ tracking) →
-   покупатель «Převzato» (или авто через 14 дней) → деньги в `available` → «Vybrat peníze».
+1. **Продажа:** выбор модели (черновик создан) → размер, состояние, цена → 6 фото (загрузка каждого
+   сразу) → «Odeslat ke kontrole» → P5 (WS `ai_check.updated` или опрос каждые 5 с) → результат:
+   «Inzerát je zveřejněn», «Čeká na ruční kontrolu» или «Inzerát neprošel kontrolou» (+ důvod).
+2. **Покупка:** каталог → деталь → «Přidat do košíku» (локально) → таб Košík (группы по продавцам,
+   «Doprava N × 100 Kč») → один перевозчик и пункт выдачи → контакт → `POST /checkout` →
+   PaymentSheet → опрос `GET /payments/{id}` → «Zaplaceno. Děkujeme!» с номерами заказов.
+3. **Исполнение:** продавец получает push «Prodáno» → «Prodeje» → «Označit jako odeslané»
+   (+ необязательный номер) или «Zrušit objednávku» → покупатель «Potvrdit převzetí» (или авто
+   через 14 дней) → деньги в `available` → «Vybrat peníze» (≥ 200 Kč).
 4. **Чат:** деталь → «Napsat prodejci» (`POST /conversations` get-or-create) → сообщения.
 
 ---
@@ -1493,15 +1611,15 @@ decisions.md (Workers AI, Queue). Выбор модели: мультимода�
 
 | # | Риск | Вероятность / влияние | Меры |
 |---|---|---|---|
-| R1 | **Регуляторика:** площадка, которая принимает деньги покупателей и держит их на кошельках продавцов, в ЕС может требовать лицензии платёжного учреждения / e-money (PSD2). В test mode это неважно, при запуске с реальными деньгами — критично | средняя / высокая | Только test mode (decisions.md). Перед боевым запуском — консультация юриста и переход выплат на Stripe Connect (ADR-10 совместим) |
-| R2 | **Качество AI:** общая vision-LLM не умеет надёжно отличать качественные реплики; ложные «PRAVÉ» подрывают доверие | высокая / высокая | Консервативный промпт, порог 90 % + SKU-сверка + ручная проверка, формулировка «AI odhad», сбор статистики решений админа для калибровки порога |
+| R1 | **Регуляторика:** площадка, которая принимает деньги покупателей и держит их на кошельках продавцов, в ЕС может требовать лицензии платёжного учреждения / e-money (PSD2). В test mode это неважно, при запуске с реальными деньгами — критично | средняя / высокая | Риск принят заказчиком (D2-2). Только test mode. Перед боевым запуском — юрист или переход выплат на Stripe Connect (ADR-10 совместим) |
+| R2 | **Качество AI:** общая vision-LLM не умеет надёжно отличать качественные реплики; ложные «PRAVÉ» подрывают доверие | высокая / высокая | Консервативный промпт, порог 90 % + SKU-сверка + ручная проверка, формулировки «Ověřeno AI» / «AI odhad» + дисклеймер (D2-3), сбор статистики решений админа для калибровки порога |
 | R3 | Модель Workers AI не принимает 6 изображений за раз, медленная или будет выведена из эксплуатации (у Workers AI есть даты депрекации моделей) | средняя / средняя | Спайк S2 в M0, коллаж 3×2 как запасной путь, `AI_MODEL_ID` в конфиге, вторая модель |
-| R4 | **Нет домена для писем:** без него подтверждение email работает только для адреса владельца Resend | высокая / высокая для запуска | Q9; для разработки достаточно, до релиза нужен домен |
+| R4 | **Нет домена для писем:** без него подтверждение email работает только для адреса владельца Resend | высокая / высокая для запуска | Принято заказчиком (D2-1): в разработке — адрес владельца Resend, `EMAIL_MODE=log-redacted` и `dev:verify-email`; домен подключается перед релизом (задача M8.7) |
 | R5 | Expo Go в App Store отстаёт по SDK или модуль (Stripe) в Expo Go другой версии | средняя / средняя | Держать SDK = версии Expo Go (как «Здравка»), `expo install --check` в CI, спайк S3 |
 | R6 | Стоимость Workers AI и R2 при росте | низкая / средняя | `AI_DAILY_CAP`, `RL_AI_SUBMIT`, превью 480 px, чистка R2 |
 | R7 | Гонки в checkout и двойная продажа | средняя / высокая | `FOR UPDATE` + условный UPDATE, `sold_order_id UNIQUE`, авто-refund, интеграционные тесты на параллельность |
-| R8 | Мошенничество продавцов (не отправил товар) | средняя / высокая | Деньги в `pending` до `delivered`; авто-доставка через 14 дней — открытый вопрос Q2/Q5 |
+| R8 | Мошенничество продавцов (не отправил товар) | средняя / высокая | Деньги в `pending` до `delivered`; покупатель подтверждает получение, авто-подтверждение через 14 дней (D2-6); админ может отменить с возвратом до разблокировки (D2-8). Остаточный риск: покупатель не успел пожаловаться за 14 дней — споров в MVP нет |
 | R9 | Без remote push на iOS продавцы на iPhone пропускают сообщения и продажи | высокая / средняя | Email-уведомление о продаже всем продавцам; бейджи; ограничение известно заказчику |
 | R10 | Холодный старт Neon (scale-to-zero) ухудшает первую загрузку каталога | средняя / низкая | Метрика отдельно; при необходимости — Neon с отключённым suspend на prod (платно) |
-| R11 | Packeta / PPL / Balíkovna виджеты в WebView: ключи, изменения API | средняя / низкая | Q12, ручной ввод пункта как запасной путь |
+| R11 | Packeta / PPL / Balíkovna виджеты в WebView: ключи, изменения API | средняя / низкая | D2-5: ручной ввод адреса пункта как запасной путь |
 | R12 | Утечка PII в логах (адреса, телефоны, тексты) | средняя / высокая | Логгер с whitelist полей, тест редактирования, ревью безопасности M8 |
