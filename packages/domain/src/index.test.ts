@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { DOMAIN_PACKAGE } from './index.ts';
+import * as domain from './index.ts';
 
 describe('@solecheck/domain', () => {
-  it('is importable from the unit test runner', () => {
-    expect(DOMAIN_PACKAGE).toBe('@solecheck/domain');
+  it('exports the money helpers from its entry point', () => {
+    expect(typeof domain.formatCzk).toBe('function');
+    expect(typeof domain.czkToStripeAmount).toBe('function');
   });
 });

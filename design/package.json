@@ -1,0 +1,13 @@
+{
+  "name": "@solecheck/design",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./tokens": "./tokens.ts"
+  },
+  "scripts": {
+    "test": "node --test tokens.test.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

@@ -1,0 +1,53 @@
+import type { ApiErrorCode } from './common.ts';
+
+/**
+ * Default Czech texts per error code (docs/design.md § 6.9). The API puts them
+ * into `Error.message`; the app falls back to them when it has no
+ * screen-specific text. Screen-specific texts stay with their screens.
+ */
+const GENERIC = 'Něco se pokazilo. Zkuste to znovu.';
+
+export const ERROR_MESSAGES_CS: Readonly<Record<ApiErrorCode, string>> = {
+  validation_failed: 'Zkontrolujte vyplněné údaje.',
+  unauthenticated: 'Přihlášení vypršelo. Přihlaste se znovu.',
+  forbidden: 'Na tuto akci nemáte oprávnění.',
+  not_found: 'Tato položka už neexistuje.',
+  email_not_verified: 'Nejdřív ověřte e-mail.',
+  email_taken: 'Účet s tímto e-mailem už existuje.',
+  weak_password: 'Heslo je příliš slabé.',
+  invalid_credentials: 'Nesprávný e-mail nebo heslo.',
+  google_account: 'Tento účet používá přihlášení přes Google.',
+  reauth_required: 'Z bezpečnostních důvodů se přihlaste znovu.',
+  invalid_code: 'Kód není správný.',
+  code_expired: 'Platnost kódu vypršela. Pošleme vám nový.',
+  too_many_attempts: 'Příliš mnoho pokusů. Vyžádejte si nový kód.',
+  no_password: 'Tento účet nemá nastavené heslo.',
+  invalid_redirect_uri: GENERIC,
+  invalid_ticket: GENERIC,
+  invalid_state: 'Stav se mezitím změnil.',
+  version_conflict: 'Inzerát se mezitím změnil. Načetli jsme aktuální verzi.',
+  reserved: 'Pár se právě kupuje. Zkuste to za pár minut.',
+  photos_incomplete: 'Nahrajte všech 6 fotek.',
+  listing_incomplete: 'Doplňte velikost, stav a cenu.',
+  product_archived: 'Tento model už v katalogu není.',
+  own_listing: 'Jde o váš vlastní inzerát.',
+  own_message: 'Vlastní zprávu nelze nahlásit.',
+  listing_unavailable: 'Jeden z párů už není k dispozici.',
+  payment_provider_error: 'Platbu se nepodařilo zpracovat. Zkuste to znovu.',
+  funds_released: 'Peníze už byly uvolněny prodejci.',
+  insufficient_funds: 'Na účtu nemáte dost peněz.',
+  below_minimum: 'Minimální výplata je 200 Kč.',
+  payout_open: 'Už máte otevřenou žádost o výplatu.',
+  payout_details_missing: 'Doplňte bankovní účet.',
+  invalid_iban: 'Číslo účtu není platné.',
+  open_orders: 'Máte nedokončené objednávky.',
+  wallet_not_empty: 'V peněžence ještě máte peníze.',
+  own_role: 'Svou vlastní roli změnit nelze.',
+  sku_taken: 'Model s tímto SKU už existuje.',
+  payload_too_large: 'Fotku se nepodařilo nahrát. Vyfoťte ji znovu.',
+  unsupported_media_type: 'Fotku se nepodařilo nahrát. Vyfoťte ji znovu.',
+  idempotency_mismatch: GENERIC,
+  rate_limited: 'Moc rychle. Zkuste to za chvíli.',
+  ai_daily_cap: 'Kontroly jsou dnes vytížené. Zkuste to zítra.',
+  internal_error: GENERIC,
+};

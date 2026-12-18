@@ -40,7 +40,7 @@
   `pnpm format:check`, `pnpm test` зелёные на пустых пакетах; `packageManager` закреплён.
 - *Тесты:* один smoke-тест Vitest в `packages/domain`.
 
-**M0.2 · Пакеты `contracts`, `domain`, `design`** (0,5 д)
+[x] **M0.2 · Пакеты `contracts`, `domain`, `design`** (0,5 д)
 - *Зависит от:* M0.1
 - *Файлы:* `packages/contracts/{package.json,src/index.ts,src/common.ts}` (Error, cursor, enum'ы из
   `api.yaml`), `packages/domain/{package.json,src/index.ts,src/money.ts}`,
