@@ -2899,10 +2899,16 @@ components:
           type: array
           items:
             type: object
-            required: [id, listingId, priceCzk, title, sizeEu, thumbUrl]
+            required: [id, listingId, priceCzk, title, sizeEu, thumbUrl, conversationId]
             properties:
               id: { type: string, format: uuid }
               listingId: { type: string, format: uuid }
+              conversationId:
+                type: [string, 'null']
+                format: uuid
+                description: |
+                  Конверсация покупателя этого заказа по этой паре (unique listing_id + buyer_id), если она есть.
+                  Для «Napsat kupujícímu» (U6) и «Napsat prodejci» (U3). Только для участников заказа; в админских ответах всегда null
               priceCzk: { type: integer }
               title: { type: string }
               sizeEu: { $ref: '#/components/schemas/SizeEu' }

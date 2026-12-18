@@ -541,7 +541,8 @@
 - *Критерии:* `ship` («Označit jako odeslané») только продавец этого заказа из `new/paid`, номер
   отслеживания необязателен (D2-6); `confirm-delivery` («Potvrdit převzetí») только покупатель из
   `shipped`; отмены у продавца и покупателя нет (D2-8, отмена — только админ в M5.8); `GET /orders/{id}`
-  отвечает только покупателю и продавцу (админу — 404, у него `adminGetOrder`);
+  отвечает только покупателю и продавцу (админу — 404, у него `adminGetOrder`); `items[].conversationId`
+  через LEFT JOIN `conversations (listing_id, buyer_id)`, в админском DTO — `null`;
   Cron переводит `shipped` старше `AUTO_DELIVERY_DAYS` (14) в `delivered` (`delivered_by = auto`);
   `delivered` сразу разблокирует деньги (M6.2); каждый переход шлёт WS `order.updated` и push;
   продавец не видит неоплаченные заказы.
@@ -554,7 +555,8 @@
   Odesláno (+ Číslo zásilky) → Doručeno», «Zrušeno · peníze vráceny {refundedAt}», «Potvrdit
   převzetí» при `shipped` с Alert, дата автоподтверждения (`autoDeliveryAt`); U5 — сегменты
   «K odeslání · Odeslané · Dokončené»; U6 — куда отправить (перевозчик, пункт, имя, телефон с
-  копированием), «Označit jako odeslané» с полем «Číslo zásilky (nepovinné)», «Napsat kupujícímu»;
+  копированием), «Označit jako odeslané» с полем «Číslo zásilky (nepovinné)», «Napsat kupujícímu»
+  (по `items[].conversationId`; кнопка скрыта, если `null`);
   кнопок отмены у продавца и покупателя нет (D2-8, design N5); срока отправки нет.
 - *Тесты:* jest-expo.
 
@@ -809,7 +811,7 @@ M6.1 (ядро кошелька) зависит только от M0.5; её н�
 | U1 Účet (бейджи, баланс) | `getMe`, `getBadges`, `getWallet` | M1.6, M7.4 |
 | U2/U3 Moje objednávky, «Potvrdit převzetí», «Napsat prodejci» | `listOrders?role=buyer`, `getOrder`, `confirmDelivery`, `openConversation` | M5.6, M5.7 |
 | U4 Moje inzeráty (вкл. «Stažené») | `listMyListings`, `withdrawListing`, `reopenListing`, `deleteListing` | M3.8 |
-| U5/U6 Prodeje: «Označit jako odeslané», «Napsat kupujícímu» | `listOrders?role=seller`, `getOrder`, `shipOrder`, `listConversations`* | M5.6, M5.7 |
+| U5/U6 Prodeje: «Označit jako odeslané», «Napsat kupujícímu» | `listOrders?role=seller`, `getOrder` (`items[].conversationId`), `shipOrder`, `getConversation`* | M5.6, M5.7 |
 | U7 Peněženka | `getWallet`, `listWalletTransactions`, `listMyPayouts` | M6.3, M6.6 |
 | U8 Výplata | `getPayoutDetails`, `requestPayout` (`bankAccount`, `saveBankAccount`) | M6.3, M6.4, M6.6 |
 | U8a Bankovní účet (IBAN) | `getPayoutDetails`, `setPayoutDetails` | M6.3, M6.6 |
@@ -827,7 +829,6 @@ M6.1 (ядро кошелька) зависит только от M0.5; её н�
 | AD10 Objednávky | `adminListOrders` | M5.8 |
 | AD11 Detail objednávky («Označit jako odeslané / doručené», «Zrušit a vrátit peníze») | `adminGetOrder`, `adminSetOrderStatus`, `adminCancelOrder` | M5.8 |
 
-\* «Napsat kupujícímu» открывает существующую конверсацию покупателя по этому объявлению, если она
-есть (`listConversations`); создать конверсацию может только покупатель (ТЗ), поэтому без неё
-кнопка скрыта.
+\* «Napsat kupujícímu» открывает конверсацию из `items[].conversationId` заказа; если её нет (`null`),
+кнопка скрыта: создать конверсацию может только покупатель (ТЗ).
 
