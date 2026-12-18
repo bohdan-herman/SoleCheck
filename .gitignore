@@ -1,0 +1,16 @@
+.DS_Store
+node_modules/
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.wrangler/
+.expo/
+dist/
+build/
+coverage/
+*.log
+.claude/settings.local.json
+.claude/worktrees/

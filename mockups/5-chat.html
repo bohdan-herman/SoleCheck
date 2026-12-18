@@ -1,0 +1,43 @@
+<!doctype html><html lang="cs"><head><meta charset="utf-8"><link rel="stylesheet" href="style.css">
+<style>
+.hd { display: flex; align-items: center; gap: 10px; padding: 4px 18px 12px; border-bottom: 1px solid var(--line); }
+.av { width: 38px; height: 38px; border-radius: 50%; background: linear-gradient(135deg,#c6ff3d,#3a7bd5); position: relative; }
+.av::after { content: ""; position: absolute; right: 0; bottom: 0; width: 10px; height: 10px; border-radius: 50%; background: var(--good); border: 2px solid #fff; }
+.item { margin: 12px 18px 4px; display: flex; gap: 10px; align-items: center; background: var(--soft); border-radius: 14px; padding: 8px; }
+.item .shoe { width: 54px; height: 44px; border-radius: 10px; flex-shrink: 0; }
+.msgs { flex: 1; padding: 6px 18px; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+.day { text-align: center; font-size: 11.5px; color: var(--muted); margin: 6px 0; }
+.m { max-width: 76%; padding: 9px 13px; border-radius: 18px; font-size: 14.5px; line-height: 1.35; }
+.m.in { background: var(--soft); align-self: flex-start; border-bottom-left-radius: 6px; }
+.m.out { background: var(--ink); color: #fff; align-self: flex-end; border-bottom-right-radius: 6px; }
+.t { font-size: 10.5px; color: var(--muted); align-self: flex-end; margin-top: -4px; }
+.t.l { align-self: flex-start; }
+.img { width: 170px; height: 120px; border-radius: 16px; align-self: flex-start; }
+.typing { align-self: flex-start; background: var(--soft); border-radius: 18px; padding: 11px 14px; display: flex; gap: 4px; }
+.typing i { width: 7px; height: 7px; border-radius: 50%; background: #aaa; display: block; }
+.input { display: flex; gap: 10px; align-items: center; padding: 10px 14px 30px; border-top: 1px solid var(--line); }
+.input .f { flex: 1; height: 42px; border-radius: 21px; background: var(--soft); display: flex; align-items: center; padding: 0 16px; color: #999; font-size: 14.5px; }
+.input .c { width: 42px; height: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+</style></head><body>
+<div class="phone">
+  <div class="status"><span>9:41</span><div class="island"></div><span class="icons">▮▮▮ ◔ ▭</span></div>
+  <div class="hd"><div style="font-size:22px">‹</div><div class="av"></div><div style="flex:1"><div style="font-weight:700;font-size:15.5px">sneaker_tom</div><div class="small" style="color:var(--good)">online · ★ 4.9</div></div><div style="font-size:20px">⋯</div></div>
+  <div class="item"><div class="shoe" data-upper="#ffffff" data-accent="#c8102e" data-bg="#f6efe9"></div>
+    <div style="flex:1"><div style="font-size:13.5px;font-weight:600">Air Jordan 1 High “Chicago”</div><div class="small muted">EU 43 · AI 9.4 · <b style="color:#111">5 890 Kč</b></div></div>
+    <div style="background:var(--ink);color:#fff;font-size:12px;font-weight:700;padding:7px 10px;border-radius:10px">Koupit</div></div>
+  <div class="msgs">
+    <div class="day">Dnes</div>
+    <div class="m out">Ahoj, AI píše zvrásnění na špičce. Můžeš poslat detail zblízka?</div>
+    <div class="t">14:02 ✓✓</div>
+    <div class="m in">Jasně, tady je 👇 Je to jen od zkoušení doma, venku nebyly.</div>
+    <div class="img shoe" data-upper="#ffffff" data-accent="#c8102e" data-bg="#efe6dc"></div>
+    <div class="t l">14:05</div>
+    <div class="m out">Super, beru. Pošleš Zásilkovnou na Prahu 6?</div>
+    <div class="t">14:06 ✓✓</div>
+    <div class="m in">Jo, odešlu zítra ráno 📦</div>
+    <div class="t l">14:07</div>
+    <div class="typing"><i></i><i></i><i></i></div>
+  </div>
+  <div class="input"><div class="c" style="background:var(--soft)">＋</div><div class="f">Napiš zprávu…</div><div class="c" style="background:var(--accent);color:var(--accent-ink);font-weight:800">↑</div></div>
+</div>
+<script src="shoe.js"></script></body></html>

@@ -1,0 +1,47 @@
+<!doctype html><html lang="cs"><head><meta charset="utf-8"><link rel="stylesheet" href="style.css">
+<style>
+.steps { display: flex; gap: 6px; margin: 6px 0 14px; } .steps i { flex: 1; height: 4px; border-radius: 2px; background: #111; display: block; } .steps i.off { background: #e2e2e2; }
+.photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.ph { height: 92px; border-radius: 14px; position: relative; overflow: hidden; }
+.ph .shoe { position: absolute; inset: 0; border-radius: 14px; }
+.ph .lb { position: absolute; bottom: 6px; left: 6px; background: #fffd; font-size: 10.5px; font-weight: 600; padding: 2px 6px; border-radius: 6px; z-index: 2; }
+.ph .ok { position: absolute; top: 6px; right: 6px; width: 20px; height: 20px; border-radius: 50%; background: var(--good); color: #fff; font-size: 11px; display: flex; align-items: center; justify-content: center; z-index: 2; }
+.ph .ok.w { background: var(--warn); }
+.ph .mark { position: absolute; border: 2px solid var(--warn); border-radius: 50%; z-index: 2; }
+.result { margin-top: 16px; border: 1px solid var(--line); border-radius: 20px; padding: 16px; display: flex; gap: 16px; align-items: center; }
+.ring { width: 96px; height: 96px; border-radius: 50%; background: conic-gradient(#9bd400 0 94%, #eee 94% 100%); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.ring div { width: 76px; height: 76px; border-radius: 50%; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.ring b { font-size: 24px; font-weight: 800; } .ring span { font-size: 10.5px; color: var(--muted); }
+.list { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.li { display: flex; justify-content: space-between; font-size: 13.5px; padding: 10px 12px; background: var(--soft); border-radius: 12px; }
+.li b.g { color: var(--good); } .li b.w { color: #b67c00; }
+</style></head><body>
+<div class="phone">
+  <div class="status"><span>9:41</span><div class="island"></div><span class="icons">▮▮▮ ◔ ▭</span></div>
+  <div class="content">
+    <div class="row between" style="margin-top:4px"><div style="font-size:22px">‹</div><div class="small muted">Nový inzerát · krok 3 / 4</div><div style="width:12px"></div></div>
+    <div class="steps"><i></i><i></i><i></i><i class="off"></i></div>
+    <div class="h1" style="font-size:23px">Výsledek AI kontroly</div>
+    <div class="small muted" style="margin:4px 0 12px">Nike Dunk Low “Panda” · EU 43 · analyzováno 6 fotek za 8 s</div>
+    <div class="photos">
+      <div class="ph"><div class="shoe" data-upper="#f1f1ee" data-accent="#2b2b2b" data-bg="#eef0f3"></div><div class="ok">✓</div><div class="lb">Bok</div></div>
+      <div class="ph"><div class="shoe" data-upper="#f1f1ee" data-accent="#2b2b2b" data-bg="#e9ecef"></div><div class="ok w">!</div><div class="mark" style="width:30px;height:30px;left:14px;top:34px"></div><div class="lb">Špička</div></div>
+      <div class="ph"><div class="shoe" data-upper="#f1f1ee" data-accent="#2b2b2b" data-bg="#eef0f3"></div><div class="ok">✓</div><div class="lb">Pata</div></div>
+      <div class="ph"><div class="shoe" data-upper="#f1f1ee" data-accent="#2b2b2b" data-bg="#e9ecef"></div><div class="ok w">!</div><div class="mark" style="width:42px;height:24px;left:40px;top:50px"></div><div class="lb">Podrážka</div></div>
+      <div class="ph" style="background:#f4f1ea;display:flex;align-items:center;justify-content:center"><div style="width:62px;height:40px;background:#fff;border:1px solid #ddd;border-radius:4px;font-size:7px;padding:4px;line-height:1.4;color:#555">NIKE<br>DD1391-100<br>US 9.5 · EU 43</div><div class="ok">✓</div><div class="lb">Štítek</div></div>
+      <div class="ph" style="background:#f4f1ea;display:flex;align-items:center;justify-content:center"><div style="width:70px;height:40px;background:#e8642c;border-radius:4px"></div><div class="ok">✓</div><div class="lb">Krabice</div></div>
+    </div>
+    <div class="result">
+      <div class="ring"><div><b>8.7</b><span>stav / 10</span></div></div>
+      <div><div class="row" style="gap:6px"><span style="background:var(--accent);color:var(--accent-ink);font-weight:700;font-size:12px;padding:3px 8px;border-radius:8px">✓ PRAVÉ</span></div>
+        <div style="font-size:26px;font-weight:800;margin-top:6px">95 %</div><div class="small muted">pravděpodobnost pravosti</div></div>
+    </div>
+    <div class="list">
+      <div class="li"><span>Šití a logo</span><b class="g">odpovídá originálu</b></div>
+      <div class="li"><span>Zvrásnění špičky</span><b class="w">mírné</b></div>
+      <div class="li"><span>Opotřebení podrážky</span><b class="w">cca 15 %</b></div>
+    </div>
+  </div>
+  <div style="display:flex;gap:10px;padding:12px 18px 30px;border-top:1px solid var(--line)"><div class="btn line" style="width:150px">Upravit fotky</div><div class="btn acc" style="flex:1">Zveřejnit inzerát</div></div>
+</div>
+<script src="shoe.js"></script></body></html>

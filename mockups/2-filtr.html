@@ -1,0 +1,48 @@
+<!doctype html><html lang="cs"><head><meta charset="utf-8"><link rel="stylesheet" href="style.css">
+<style>
+.dim { position: absolute; inset: 0; background: rgba(0,0,0,.45); }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; top: 70px; background: #fff; border-radius: 26px 26px 0 0; padding: 10px 20px 0; display: flex; flex-direction: column; }
+.grab { width: 40px; height: 5px; background: #d6d6d6; border-radius: 3px; margin: 0 auto 10px; }
+.sec { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.lab { font-size: 13.5px; font-weight: 700; margin-bottom: 9px; display: flex; justify-content: space-between; }
+.lab span { font-weight: 500; color: var(--muted); }
+.wrap { display: flex; flex-wrap: wrap; gap: 7px; }
+.wrap .chip { padding: 6px 11px; font-size: 12.5px; }
+.sizes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.sz { border: 1px solid #dcdcdc; border-radius: 10px; text-align: center; padding: 7px 0; font-size: 12.5px; }
+.sz.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.slider { position: relative; height: 22px; margin-top: 2px; }
+.slider .track { position: absolute; top: 10px; left: 0; right: 0; height: 3px; background: #e2e2e2; border-radius: 2px; }
+.slider .fill { position: absolute; top: 10px; height: 3px; background: var(--ink); }
+.slider .k { position: absolute; top: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 2px solid var(--ink); }
+.seg { display: flex; background: var(--soft); border-radius: 12px; padding: 3px; }
+.seg div { flex: 1; text-align: center; padding: 7px 0; font-size: 13px; border-radius: 10px; }
+.seg .on { background: #fff; font-weight: 700; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+.colors { display: flex; gap: 10px; }
+.colors i { width: 26px; height: 26px; border-radius: 50%; display: block; border: 1px solid #0002; }
+.colors i.on { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--ink); }
+.foot { margin-top: auto; padding: 12px 0 30px; display: flex; gap: 10px; border-top: 1px solid var(--line); }
+</style></head><body>
+<div class="phone">
+  <div class="status"><span>9:41</span><div class="island"></div><span class="icons">▮▮▮ ◔ ▭</span></div>
+  <div class="dim"></div>
+  <div class="sheet">
+    <div class="grab"></div>
+    <div class="row between"><div class="h2" style="font-size:20px">Filtr</div><div class="small" style="font-weight:600;text-decoration:underline">Vymazat vše</div></div>
+    <div class="sec"><div class="lab">Značka <span>2 vybrané</span></div>
+      <div class="wrap"><div class="chip on">Nike</div><div class="chip on">Jordan</div><div class="chip">Adidas</div><div class="chip">New Balance</div><div class="chip">Asics</div><div class="chip">Puma</div><div class="chip">+ 14</div></div></div>
+    <div class="sec"><div class="lab">Velikost <span>EU · US · UK</span></div>
+      <div class="sizes"><div class="sz">41</div><div class="sz">42</div><div class="sz">42.5</div><div class="sz on">43</div><div class="sz">44</div><div class="sz">44.5</div></div></div>
+    <div class="sec"><div class="lab">Cena <span>1 500 – 6 000 Kč</span></div>
+      <div class="slider"><div class="track"></div><div class="fill" style="left:18%;right:35%"></div><div class="k" style="left:calc(18% - 10px)"></div><div class="k" style="left:calc(65% - 10px)"></div></div></div>
+    <div class="sec"><div class="lab">AI známka stavu <span>min. 8 / 10</span></div>
+      <div class="slider"><div class="track"></div><div class="fill" style="left:75%;right:0;background:#9bd400"></div><div class="k" style="left:calc(75% - 10px);border-color:#7fb000"></div></div></div>
+    <div class="sec"><div class="lab">Stav</div><div class="seg"><div>Vše</div><div class="on">Nové</div><div>Nošené</div></div></div>
+    <div class="sec"><div class="lab">Barva <span>bílá</span></div>
+      <div class="colors"><i class="on" style="background:#fff"></i><i style="background:#111"></i><i style="background:#c8102e"></i><i style="background:#3a7bd5"></i><i style="background:#d9cbb4"></i><i style="background:#2e8b57"></i><i style="background:#f2b705"></i><i style="background:linear-gradient(135deg,#f0f,#0ff,#ff0)"></i></div></div>
+    <div class="sec"><div class="lab">Kategorie · Pohlaví · Typ prodeje</div>
+      <div class="wrap"><div class="chip on">Lifestyle</div><div class="chip">Běh</div><div class="chip">Basketbal</div><div class="chip">Skate</div><div class="chip on">Pánské</div><div class="chip">Dámské</div><div class="chip">Pevná cena</div><div class="chip acc">Aukce</div></div></div>
+    <div class="foot"><div class="btn line" style="width:120px">Uložit</div><div class="btn dark" style="flex:1">Zobrazit 128 párů</div></div>
+  </div>
+</div>
+</body></html>
