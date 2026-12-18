@@ -31,6 +31,12 @@ pnpm typecheck               # tsc in every package
 pnpm format:check            # Prettier (pnpm format writes)
 pnpm test                    # unit tests (Vitest) + every package's own tests
 
+cp .env.example .env         # owner URL for Prisma Migrate (local values are in the file comments)
+pnpm db:up                   # Postgres 18 in Docker on 127.0.0.1:56532 (creates solecheck_app LOGIN locally)
+pnpm db:deploy               # apply migrations (pnpm db:migrate = prisma migrate dev for new ones)
+pnpm db:check                # schema.prisma and migrations agree
+pnpm test:integration        # API in workerd against Docker Postgres as solecheck_app
+
 cp apps/api/.dev.vars.example apps/api/.dev.vars   # local overrides and random local secrets
 pnpm dev:api                 # wrangler dev --local on http://0.0.0.0:8787 (no remote bindings)
 pnpm --filter @solecheck/api build   # Worker bundle (wrangler deploy --dry-run, nothing uploaded)

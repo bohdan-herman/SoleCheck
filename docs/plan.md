@@ -66,7 +66,7 @@
 - *Тесты:* workerd (`@cloudflare/vitest-plugin`): health, 404, формат ошибки, тест редактирования
   логгера (email/токен в объекте не попадают в вывод).
 
-**M0.4 · Postgres, Prisma 7, миграции, роль приложения** (1 д)
+[x] **M0.4 · Postgres, Prisma 7, миграции, роль приложения** (1 д)
 - *Зависит от:* M0.3
 - *Файлы:* `docker-compose.yml` (Postgres 18, порт 127.0.0.1:56532, init-скрипт создаёт
   `solecheck_app LOGIN NOBYPASSRLS`), `prisma/schema.prisma`, `prisma.config.ts`,

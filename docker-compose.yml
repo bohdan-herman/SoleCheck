@@ -1,0 +1,25 @@
+name: solecheck
+
+# Local Postgres for development and CI. Same major version as Neon (18).
+# Credentials are local-only test values; they never reach Neon.
+services:
+  postgres:
+    image: postgres:18.7
+    environment:
+      POSTGRES_USER: solecheck_owner
+      POSTGRES_PASSWORD: solecheck_owner_local
+      POSTGRES_DB: solecheck
+    ports:
+      - '127.0.0.1:56532:5432'
+    volumes:
+      # Postgres 18 images keep PGDATA under /var/lib/postgresql/18/docker.
+      - pgdata:/var/lib/postgresql
+      - ./db/local:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U solecheck_owner -d solecheck']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:

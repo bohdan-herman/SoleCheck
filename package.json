@@ -7,18 +7,26 @@
     "node": ">=24.11"
   },
   "scripts": {
+    "prepare": "prisma generate",
+    "db:up": "docker compose up -d --wait",
+    "db:down": "docker compose down",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:check": "prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --exit-code",
     "dev:api": "pnpm --filter @solecheck/api dev",
     "typecheck": "tsc -p tsconfig.json && pnpm -r --parallel typecheck",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "vitest run && pnpm -r --workspace-concurrency=1 test"
+    "test": "vitest run && pnpm -r --workspace-concurrency=1 test",
+    "test:integration": "pnpm --filter @solecheck/api test:integration"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/node": "24.19.4",
     "eslint": "10.16.0",
     "prettier": "3.10.2",
+    "prisma": "7.10.1",
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0",
     "vitest": "5.1.2"

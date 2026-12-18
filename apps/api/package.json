@@ -9,16 +9,21 @@
     "build": "wrangler deploy --dry-run --outdir .wrangler/dist --env preview",
     "typecheck": "tsc -p tsconfig.json",
     "types:check": "wrangler types --check",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts"
   },
   "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "@solecheck/contracts": "workspace:*",
     "@solecheck/domain": "workspace:*",
     "hono": "4.13.23",
+    "pg": "8.23.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.10.4",
+    "@types/pg": "8.23.1",
     "wrangler": "4.171.1"
   }
 }
