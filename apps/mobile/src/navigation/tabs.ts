@@ -1,0 +1,71 @@
+import {
+  CirclePlusIcon,
+  MessageCircleIcon,
+  SearchIcon,
+  ShoppingBagIcon,
+  UserRoundIcon,
+  type LucideIcon,
+} from '../ui/icons';
+
+/** The five tabs of D2-12 in order; there is no «Domů» tab (design.md § 3.2). */
+export const TABS = [
+  { name: 'index', label: 'Katalog', icon: SearchIcon },
+  { name: 'sell', label: 'Prodat', icon: CirclePlusIcon },
+  { name: 'messages', label: 'Zprávy', icon: MessageCircleIcon },
+  { name: 'cart', label: 'Košík', icon: ShoppingBagIcon },
+  { name: 'account', label: 'Účet', icon: UserRoundIcon },
+] as const satisfies readonly { name: string; label: string; icon: LucideIcon }[];
+
+export type TabName = (typeof TABS)[number]['name'];
+
+/** A tab's badge: a number (9+ caps the text) or a dot without a number (Účet). */
+export type TabBadge = { kind: 'count'; count: number } | { kind: 'dot' } | null;
+
+/** Inputs of the badges (design.md § 3.2): `GET /me/badges` (M7.4) and the local cart (M5.1). */
+export type BadgeSources = {
+  pendingAiChecks: number;
+  unreadConversations: number;
+  cartItems: number;
+  salesToShip: number;
+  /** Sum of `adminQueues` for admins, 0 otherwise. */
+  adminQueueTotal: number;
+};
+
+export const NO_BADGES: BadgeSources = {
+  pendingAiChecks: 0,
+  unreadConversations: 0,
+  cartItems: 0,
+  salesToShip: 0,
+  adminQueueTotal: 0,
+};
+
+function count(n: number): TabBadge {
+  return n > 0 ? { kind: 'count', count: n } : null;
+}
+
+export function tabBadge(tab: TabName, sources: BadgeSources): TabBadge {
+  switch (tab) {
+    case 'index':
+      return null;
+    case 'sell':
+      return count(sources.pendingAiChecks);
+    case 'messages':
+      return count(sources.unreadConversations);
+    case 'cart':
+      return count(sources.cartItems);
+    case 'account':
+      return sources.salesToShip > 0 || sources.adminQueueTotal > 0 ? { kind: 'dot' } : null;
+  }
+}
+
+export function badgeText(badge: TabBadge): string | null {
+  if (badge?.kind !== 'count') return null;
+  return badge.count > 9 ? '9+' : String(badge.count);
+}
+
+/** The tab's screen-reader label, e.g. «Zprávy, 3 nepřečtené» (design.md § 8.12). */
+export function tabAccessibilityLabel(label: string, tab: TabName, badge: TabBadge): string {
+  if (badge === null) return label;
+  if (badge.kind === 'dot') return `${label}, nové`;
+  return tab === 'messages' ? `${label}, ${badge.count} nepřečtené` : `${label}, ${badge.count}`;
+}

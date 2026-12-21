@@ -14,3 +14,10 @@ allowBuilds:
   esbuild: true # verifies the platform binary (wrangler)
   workerd: true # verifies the platform binary (wrangler dev, vitest plugin)
   '@parcel/watcher': false # prebuilt binaries ship as optional dependencies
+
+# ESLint 10 is current. These plugins, pulled in by eslint-config-expo, work
+# with it (lint runs green) but have not widened their peer ranges yet.
+peerDependencyRules:
+  allowedVersions:
+    eslint-plugin-import>eslint: '10'
+    eslint-plugin-react>eslint: '10'

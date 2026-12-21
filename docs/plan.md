@@ -102,7 +102,7 @@
   отказывается работать при `APP_ENV=production`; данные вымышленные.
 - *Тесты:* unit: все SKU уникальны, категории и цвета из enum; integration: двойной запуск.
 
-**M0.7 · Скелет Expo-приложения** (1 д)
+[x] **M0.7 · Скелет Expo-приложения** (1 д)
 - *Зависит от:* M0.2
 - *Файлы:* `apps/mobile/{package.json,app.config.ts,eas.json,babel.config.js,metro.config.js,jest.config.js}`,
   `app/_layout.tsx`, `app/(tabs)/{_layout,index,sell,messages,cart,account}.tsx` (карта маршрутов —

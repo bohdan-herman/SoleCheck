@@ -1,0 +1,124 @@
+import {
+  ApiErrorBody,
+  ERROR_MESSAGES_CS,
+  HealthResponse,
+  type ApiErrorCode,
+  type ApiErrorDetails,
+} from '@solecheck/contracts';
+import type { z } from 'zod';
+import { readApiBaseUrl } from './config';
+
+const API_PREFIX = '/api/v1';
+const REQUEST_TIMEOUT_MS = 15_000;
+
+/** Shown when neither the server nor a screen has a more specific text (design.md § 6.9). */
+export const GENERIC_ERROR_CS = ERROR_MESSAGES_CS.internal_error;
+
+/**
+ * The server answered with an error status. `code` comes from the api.yaml
+ * `Error` envelope; a body that is not that envelope (a proxy page, an old
+ * server) still becomes an ApiError with the generic code for its status.
+ */
+export class ApiError extends Error {
+  override readonly name = 'ApiError';
+  constructor(
+    readonly status: number,
+    readonly code: ApiErrorCode,
+    message: string,
+    readonly requestId: string | null = null,
+    readonly details?: ApiErrorDetails,
+  ) {
+    super(message);
+  }
+}
+
+/** No answer at all: offline, DNS, TLS or timeout. Callers keep the user's input. */
+export class NetworkError extends Error {
+  override readonly name = 'NetworkError';
+  constructor() {
+    super('Nepodařilo se spojit se serverem. Zkontrolujte připojení.');
+  }
+}
+
+/** The server answered 2xx with a body that does not match the contract. */
+export class InvalidResponseError extends Error {
+  override readonly name = 'InvalidResponseError';
+  constructor() {
+    super(GENERIC_ERROR_CS);
+  }
+}
+
+function fallbackCode(status: number): ApiErrorCode {
+  if (status === 401) return 'unauthenticated';
+  if (status === 403) return 'forbidden';
+  if (status === 404) return 'not_found';
+  if (status === 413) return 'payload_too_large';
+  if (status === 429) return 'rate_limited';
+  return 'internal_error';
+}
+
+async function toApiError(response: Response): Promise<ApiError> {
+  const body: unknown = await response.json().catch(() => null);
+  const parsed = ApiErrorBody.safeParse(body);
+  if (parsed.success) {
+    const { code, message, requestId, details } = parsed.data.error;
+    return new ApiError(response.status, code, message, requestId, details);
+  }
+  const code = fallbackCode(response.status);
+  return new ApiError(response.status, code, ERROR_MESSAGES_CS[code]);
+}
+
+export type RequestOptions = {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  body?: unknown;
+  baseUrl?: string;
+  timeoutMs?: number;
+};
+
+/**
+ * A JSON request to `/api/v1{path}`. The answer is parsed with the shared
+ * contract (never trusted as is); errors become ApiError, NetworkError or
+ * InvalidResponseError.
+ */
+export async function requestJson<S extends z.ZodType>(
+  path: string,
+  schema: S,
+  options: RequestOptions = {},
+): Promise<z.output<S>> {
+  const baseUrl = options.baseUrl ?? readApiBaseUrl();
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort();
+  }, options.timeoutMs ?? REQUEST_TIMEOUT_MS);
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}${API_PREFIX}${path}`, {
+      method: options.method ?? 'GET',
+      headers: {
+        accept: 'application/json',
+        ...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      signal: controller.signal,
+      ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+    });
+  } catch {
+    throw new NetworkError();
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!response.ok) throw await toApiError(response);
+  const json: unknown = await response.json().catch(() => undefined);
+  const parsed = schema.safeParse(json);
+  if (!parsed.success) throw new InvalidResponseError();
+  return parsed.data;
+}
+
+/** Czech text for any error a request can raise. */
+export function errorMessage(error: unknown): string {
+  if (error instanceof ApiError || error instanceof NetworkError) return error.message;
+  return GENERIC_ERROR_CS;
+}
+
+export function fetchHealth(baseUrl?: string): Promise<HealthResponse> {
+  return requestJson('/health', HealthResponse, baseUrl === undefined ? {} : { baseUrl });
+}

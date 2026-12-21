@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM"],
+    "jsx": "react-jsx",
+    "module": "Preserve",
+    "customConditions": ["react-native"],
+    "allowJs": true,
+    "esModuleInterop": true,
+    "types": []
+  },
+  "include": ["app/**/*", "src/**/*", "*.ts"],
+  "exclude": ["node_modules", "babel.config.js", "metro.config.js", "jest.config.js"]
+}

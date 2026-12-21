@@ -15,12 +15,14 @@
     "db:check": "prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --exit-code",
     "db:seed": "node prisma/seed/index.ts",
     "dev:api": "pnpm --filter @solecheck/api dev",
+    "dev:mobile": "pnpm --filter @solecheck/mobile start",
     "typecheck": "tsc -p tsconfig.json && pnpm -r --parallel typecheck",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run && pnpm -r --workspace-concurrency=1 test",
-    "test:integration": "vitest run --config vitest.integration.config.ts && pnpm --filter @solecheck/api test:integration"
+    "test:integration": "vitest run --config vitest.integration.config.ts && pnpm --filter @solecheck/api test:integration",
+    "check:expo-go": "node scripts/check-expo-go.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

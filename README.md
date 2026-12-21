@@ -41,6 +41,11 @@ pnpm test:integration        # API in workerd against Docker Postgres as soleche
 cp apps/api/.dev.vars.example apps/api/.dev.vars   # local overrides and random local secrets
 pnpm dev:api                 # wrangler dev --local on http://0.0.0.0:8787 (no remote bindings)
 pnpm --filter @solecheck/api build   # Worker bundle (wrangler deploy --dry-run, nothing uploaded)
+
+cp apps/mobile/.env.example apps/mobile/.env   # EXPO_PUBLIC_API_BASE_URL (LAN IP of this Mac or the preview URL)
+pnpm dev:mobile              # expo start --go (iOS: Expo Go only; Android: Expo Go or the EAS build)
+pnpm check:expo-go           # every native dependency of the app is part of Expo Go
+pnpm --filter @solecheck/mobile run doctor   # expo-doctor + expo install --check
 ```
 
 Secrets never go into the repository: `wrangler secret put`, `.dev.vars` and `.env` (both
