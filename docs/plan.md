@@ -79,7 +79,7 @@
 - *Тесты:* integration (workerd + Docker): транзакция ставит `app.user_id`, после COMMIT/ROLLBACK
   его нет; INSERT `listings` с `sale_type='auction'` падает.
 
-**M0.5 · Триггеры и RLS-база** (1 д)
+[x] **M0.5 · Триггеры и RLS-база** (1 д)
 - *Зависит от:* M0.4
 - *Файлы:* `prisma/migrations/0002_guards_rls/migration.sql`: функции `app.current_user_id()`,
   `app.is_admin()`, `app.is_system()`; ENABLE + FORCE RLS и политики на таблицах из
