@@ -35,6 +35,7 @@ cp .env.example .env         # owner URL for Prisma Migrate (local values are in
 pnpm db:up                   # Postgres 18 in Docker on 127.0.0.1:56532 (creates solecheck_app LOGIN locally)
 pnpm db:deploy               # apply migrations (pnpm db:migrate = prisma migrate dev for new ones)
 pnpm db:check                # schema.prisma and migrations agree
+pnpm db:seed                 # catalogue (~50 models) + dev users and 20 listings; `-- --catalog` = catalogue only
 pnpm test:integration        # API in workerd against Docker Postgres as solecheck_app
 
 cp apps/api/.dev.vars.example apps/api/.dev.vars   # local overrides and random local secrets
