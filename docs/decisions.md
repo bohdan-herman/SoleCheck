@@ -66,3 +66,11 @@
 16. **Нагрузка.** Целевые показатели из architecture.md утверждены: 50 RPS в течение 10 минут, 5xx < 0,5 %, каталог p95 ≤ 300 мс, деталь p95 ≤ 200 мс, сообщение p95 ≤ 300 мс, checkout p95 ≤ 1,2 с, AI p95 ≤ 60 с, 2 000 одновременных WebSocket-соединений.
 
 Все остальные вопросы Q1–Q27 из design.md закрываются вариантами по умолчанию, если они не противоречат пунктам выше. При противоречии приоритет у этого списка, затем у architecture.md.
+
+## Инфраструктура dev (2026-12-21)
+
+- Заказчик разрешил создать dev-ресурсы. Созданы:
+  - Neon: проект `solecheck` (`dawn-cake-88893210`, aws-eu-central-1, PG 18), роль-владелец `solecheck_owner`, ветки `prod` (default) и `dev`.
+  - Cloudflare (preview): R2 `solecheck-media-preview` (EU), KV `solecheck-preview-cache`, очереди `ai-checks-preview`, `ai-checks-dlq-preview`, `notifications-preview`.
+- **Разовое исключение:** миграции 0001–0002 применены к ветке Neon `dev` из локальной сессии оркестратора (с согласия заказчика, только `dev`). Ветка `prod` пустая. Дальше действует правило architecture.md § 14: миграции на Neon применяются только из CI.
+- Пароль `solecheck_app` и Hyperdrive `solecheck-preview` создаёт заказчик в дашбордах.
