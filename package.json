@@ -18,6 +18,7 @@
     "dev:mobile": "pnpm --filter @solecheck/mobile start",
     "typecheck": "tsc -p tsconfig.json && pnpm -r --parallel typecheck",
     "lint": "eslint . --max-warnings 0",
+    "lint:api": "redocly lint docs/api.yaml",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run && pnpm -r --workspace-concurrency=1 test",
@@ -27,6 +28,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@redocly/cli": "2.97.0",
     "@solecheck/contracts": "workspace:*",
     "@types/node": "24.19.4",
     "@types/pg": "8.23.1",

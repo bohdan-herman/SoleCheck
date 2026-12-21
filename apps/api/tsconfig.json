@@ -4,5 +4,5 @@
     "lib": ["ES2024"],
     "types": ["./worker-configuration.d.ts", "@cloudflare/vitest-plugin/types"]
   },
-  "include": ["src/**/*.ts", "vitest*.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts", "vitest*.ts"]
 }

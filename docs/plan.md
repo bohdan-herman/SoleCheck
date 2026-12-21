@@ -124,7 +124,7 @@
   по SHA.
 - *Тесты:* сам CI зелёный на ветке.
 
-**M0.9 · Contract-тест OpenAPI** (0,5 д)
+[x] **M0.9 · Contract-тест OpenAPI** (0,5 д)
 - *Зависит от:* M0.3
 - *Файлы:* `apps/api/test/contract.test.ts`, `pnpm lint:api` (redocly lint `docs/api.yaml`).
 - *Критерии:* тест падает, если маршрут Hono отсутствует в `api.yaml` или наоборот (кроме

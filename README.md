@@ -27,6 +27,7 @@ Node 24 (`.nvmrc`) and pnpm 12 (`packageManager` in `package.json`); Docker for 
 pnpm install                 # dependencies (install scripts only from pnpm-workspace.yaml allowBuilds)
 
 pnpm lint                    # ESLint (typescript-eslint strict, type-aware)
+pnpm lint:api                # redocly lint docs/api.yaml (the REST contract); REDOCLY_TELEMETRY=off disables telemetry
 pnpm typecheck               # tsc in every package
 pnpm format:check            # Prettier (pnpm format writes)
 pnpm test                    # unit tests (Vitest) + every package's own tests

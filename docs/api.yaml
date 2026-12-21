@@ -96,6 +96,7 @@ paths:
     post:
       tags: [auth]
       operationId: register
+      x-not-implemented-yet: M1.1
       security: []
       summary: Регистрация email + пароль; отправляет код подтверждения
       requestBody:
@@ -136,6 +137,7 @@ paths:
     post:
       tags: [auth]
       operationId: login
+      x-not-implemented-yet: M1.1
       summary: Вход по email и паролю
       security: []
       requestBody:
@@ -169,6 +171,7 @@ paths:
     post:
       tags: [auth]
       operationId: logout
+      x-not-implemented-yet: M1.1
       summary: Отзывает текущую сессию, удаляет push-токен устройства, закрывает WS устройства
       requestBody:
         required: false
@@ -186,6 +189,7 @@ paths:
     post:
       tags: [auth]
       operationId: requestEmailVerification
+      x-not-implemented-yet: M1.2
       summary: Повторно отправить 6-значный код подтверждения email
       responses:
         '202': { description: Код отправлен (если email ещё не подтверждён) }
@@ -196,6 +200,7 @@ paths:
     post:
       tags: [auth]
       operationId: confirmEmailVerification
+      x-not-implemented-yet: M1.2
       summary: Подтвердить email кодом
       requestBody:
         required: true
@@ -225,6 +230,7 @@ paths:
     post:
       tags: [auth]
       operationId: forgotPassword
+      x-not-implemented-yet: M1.2
       security: []
       summary: Отправить код сброса пароля. Ответ одинаковый, существует email или нет
       requestBody:
@@ -246,6 +252,7 @@ paths:
     post:
       tags: [auth]
       operationId: resetPassword
+      x-not-implemented-yet: M1.2
       security: []
       summary: Сброс пароля по коду; отзывает все сессии пользователя
       requestBody:
@@ -273,6 +280,7 @@ paths:
     post:
       tags: [auth]
       operationId: changePassword
+      x-not-implemented-yet: M1.2
       summary: Смена пароля (для аккаунтов с паролем); отзывает остальные сессии
       requestBody:
         required: true
@@ -298,6 +306,7 @@ paths:
     get:
       tags: [auth]
       operationId: googleStart
+      x-not-implemented-yet: M1.3
       security: []
       summary: Начало Google OAuth (открывается в системном браузере)
       description: |
@@ -327,6 +336,7 @@ paths:
     get:
       tags: [auth]
       operationId: googleComplete
+      x-not-implemented-yet: M1.3
       security: []
       summary: Внутренний шаг после callback Better Auth; выдаёт одноразовый код и редиректит в приложение
       parameters:
@@ -341,6 +351,7 @@ paths:
     post:
       tags: [auth]
       operationId: exchangeCode
+      x-not-implemented-yet: M1.3
       security: []
       summary: Обмен одноразового кода (60 с, одно использование) + PKCE verifier на сессию
       requestBody:
@@ -372,6 +383,7 @@ paths:
     get:
       tags: [me]
       operationId: getMe
+      x-not-implemented-yet: M1.6
       summary: Мой профиль
       responses:
         '200':
@@ -383,6 +395,7 @@ paths:
     patch:
       tags: [me]
       operationId: updateMe
+      x-not-implemented-yet: M1.6
       summary: Изменить имя или телефон
       requestBody:
         required: true
@@ -408,6 +421,7 @@ paths:
     delete:
       tags: [me]
       operationId: deleteMe
+      x-not-implemented-yet: M7.3
       summary: Удаление (анонимизация) аккаунта (architecture.md § 10.5)
       requestBody:
         required: false
@@ -439,6 +453,7 @@ paths:
     get:
       tags: [me]
       operationId: getBadges
+      x-not-implemented-yet: M7.4
       summary: Счётчики для бейджей вкладок
       responses:
         '200':
@@ -452,6 +467,7 @@ paths:
     get:
       tags: [me, selling]
       operationId: listMyListings
+      x-not-implemented-yet: M3.1
       summary: Мои объявления
       parameters:
         - name: status
@@ -480,6 +496,7 @@ paths:
     post:
       tags: [me]
       operationId: registerPushToken
+      x-not-implemented-yet: M4.4
       summary: Регистрация Expo push-токена (Android-сборка). Повтор обновляет last_seen_at
       requestBody:
         required: true
@@ -502,6 +519,7 @@ paths:
     get:
       tags: [catalog]
       operationId: listProducts
+      x-not-implemented-yet: M2.2
       security: []
       summary: Каталог моделей (выбор модели при продаже, админка)
       parameters:
@@ -543,6 +561,7 @@ paths:
     get:
       tags: [catalog]
       operationId: getProduct
+      x-not-implemented-yet: M2.2
       summary: Модель из каталога
       security: []
       responses:
@@ -557,6 +576,7 @@ paths:
     get:
       tags: [catalog]
       operationId: getFacets
+      x-not-implemented-yet: M2.2
       security: []
       summary: Значения для фильтра (бренды, цвета, диапазон цен) по активным объявлениям; кэш KV 60 с
       responses:
@@ -570,6 +590,7 @@ paths:
     get:
       tags: [catalog]
       operationId: searchListings
+      x-not-implemented-yet: M2.3
       security: [{ bearer: [] }, {}]
       summary: Публичный каталог объявлений (status active и sold) с фильтрами
       description: |
@@ -668,6 +689,7 @@ paths:
     post:
       tags: [selling]
       operationId: createListing
+      x-not-implemented-yet: M3.1
       summary: Создать черновик объявления (сразу после выбора модели, P1; остальные поля можно заполнить позже)
       requestBody:
         required: true
@@ -699,6 +721,7 @@ paths:
     get:
       tags: [catalog]
       operationId: getListing
+      x-not-implemented-yet: M2.4
       security: [{ bearer: [] }, {}]
       summary: Деталь объявления. Публичное — всем; черновики и прочее — владельцу и админу
       responses:
@@ -711,6 +734,7 @@ paths:
     patch:
       tags: [selling]
       operationId: updateListing
+      x-not-implemented-yet: M3.1
       summary: Правка. В draft — все поля; в active — только priceCzk и description (без новой проверки)
       parameters:
         - $ref: '#/components/parameters/IfMatch'
@@ -736,6 +760,7 @@ paths:
     delete:
       tags: [selling]
       operationId: deleteListing
+      x-not-implemented-yet: M3.1
       summary: Удалить черновик / отклонённое / снятое объявление без заказов (фото удаляются из R2)
       responses:
         '204': { description: Удалено }
@@ -753,6 +778,7 @@ paths:
     put:
       tags: [selling, media]
       operationId: uploadListingPhoto
+      x-not-implemented-yet: M3.2
       summary: Загрузить (заменить) фото угла. Только в draft
       description: |
         Части: `full` (JPEG, длинная сторона ≤ 1600 px, ≤ 2 MiB) и `thumb` (JPEG, ≤ 480 px, ≤ 300 KiB).
@@ -790,6 +816,7 @@ paths:
     delete:
       tags: [selling, media]
       operationId: deleteListingPhoto
+      x-not-implemented-yet: M3.2
       summary: Удалить фото угла
       responses:
         '204': { description: Удалено }
@@ -803,6 +830,7 @@ paths:
     post:
       tags: [selling]
       operationId: submitListing
+      x-not-implemented-yet: M3.4
       summary: draft → checking; ставит AI-проверку в очередь
       responses:
         '202':
@@ -837,6 +865,7 @@ paths:
     post:
       tags: [selling]
       operationId: unsubmitListing
+      x-not-implemented-yet: M3.4
       summary: checking → draft, только пока проверка в статусе queued
       responses:
         '200':
@@ -854,6 +883,7 @@ paths:
     post:
       tags: [selling]
       operationId: withdrawListing
+      x-not-implemented-yet: M3.4
       summary: active → withdrawn («Stáhnout z prodeje», D2-9). Нельзя во время резерва
       responses:
         '200':
@@ -875,6 +905,7 @@ paths:
     post:
       tags: [selling]
       operationId: reopenListing
+      x-not-implemented-yet: M3.4
       summary: rejected | withdrawn | active → draft (правка фото и повторная проверка; активное скрывается из каталога)
       responses:
         '200':
@@ -896,6 +927,7 @@ paths:
     get:
       tags: [selling]
       operationId: listListingAiChecks
+      x-not-implemented-yet: M3.5
       summary: История проверок своего объявления (новые первыми). Админ — любого
       responses:
         '200':
@@ -915,6 +947,7 @@ paths:
     get:
       tags: [media]
       operationId: getMedia
+      x-not-implemented-yet: M2.4
       security: [{ bearer: [] }, {}]
       summary: Выдача файла из R2 с проверкой видимости
       description: |
@@ -941,6 +974,7 @@ paths:
     get:
       tags: [chat]
       operationId: listConversations
+      x-not-implemented-yet: M4.1
       summary: Мои конверсации (как покупатель и как продавец), по last_message_at убыв.
       parameters:
         - $ref: '#/components/parameters/Cursor'
@@ -960,6 +994,7 @@ paths:
     post:
       tags: [chat]
       operationId: openConversation
+      x-not-implemented-yet: M4.1
       summary: Получить или создать конверсацию покупателя по объявлению (одна на пару и объявление)
       requestBody:
         required: true
@@ -1001,6 +1036,7 @@ paths:
     get:
       tags: [chat]
       operationId: getConversation
+      x-not-implemented-yet: M4.1
       summary: Конверсация
       responses:
         '200':
@@ -1017,6 +1053,7 @@ paths:
     get:
       tags: [chat]
       operationId: listMessages
+      x-not-implemented-yet: M4.1
       summary: Сообщения. По умолчанию новые первыми (cursor назад); `after` — догрузка новых после переподключения
       parameters:
         - name: after
@@ -1041,6 +1078,7 @@ paths:
     post:
       tags: [chat]
       operationId: sendMessage
+      x-not-implemented-yet: M4.1
       summary: Отправить сообщение (идемпотентно по clientMessageId)
       requestBody:
         required: true
@@ -1087,6 +1125,7 @@ paths:
     post:
       tags: [chat, media]
       operationId: uploadChatImage
+      x-not-implemented-yet: M4.2
       summary: Загрузить фото для сообщения (JPEG ≤ 2 MiB, ≤ 1600 px)
       requestBody:
         required: true
@@ -1128,6 +1167,7 @@ paths:
     post:
       tags: [chat]
       operationId: markConversationRead
+      x-not-implemented-yet: M4.1
       summary: Отметить входящие до lastMessageId включительно как прочитанные
       requestBody:
         required: true
@@ -1153,6 +1193,7 @@ paths:
     post:
       tags: [chat]
       operationId: reportMessage
+      x-not-implemented-yet: M4.6
       summary: Пожаловаться на входящее сообщение (только получатель; повтор — 200)
       requestBody:
         required: true
@@ -1189,6 +1230,7 @@ paths:
     post:
       tags: [realtime]
       operationId: createRealtimeTicket
+      x-not-implemented-yet: M4.3
       summary: Одноразовый тикет (60 с) для подключения к WebSocket
       requestBody:
         required: true
@@ -1219,6 +1261,7 @@ paths:
     get:
       tags: [realtime]
       operationId: connectRealtime
+      x-not-implemented-yet: M4.3
       security: []
       summary: WebSocket upgrade (протокол — architecture.md § 11.3)
       parameters:
@@ -1244,6 +1287,7 @@ paths:
     post:
       tags: [checkout]
       operationId: quoteCheckout
+      x-not-implemented-yet: M5.1
       summary: Проверить корзину и посчитать заказы по продавцам (ничего не резервирует)
       security: [{ bearer: [] }, {}]
       requestBody:
@@ -1273,6 +1317,7 @@ paths:
     post:
       tags: [checkout]
       operationId: createCheckout
+      x-not-implemented-yet: M5.2
       summary: Резервирует пары, создаёт заказы (по продавцам) и Stripe PaymentIntent
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -1315,6 +1360,7 @@ paths:
     get:
       tags: [checkout]
       operationId: getPayment
+      x-not-implemented-yet: M5.4
       summary: Статус платежа (опрос после PaymentSheet; при необходимости сверяется со Stripe)
       responses:
         '200':
@@ -1331,6 +1377,7 @@ paths:
     post:
       tags: [checkout]
       operationId: cancelPayment
+      x-not-implemented-yet: M5.4
       summary: Покупатель отменил оплату; PI отменяется, резерв снимается, заказы cancelled (buyer_cancelled)
       description: |
         Закрытие PaymentSheet само по себе резерв не снимает: K4 показывает таймер до `expiresAt` и кнопки
@@ -1355,6 +1402,7 @@ paths:
     get:
       tags: [orders]
       operationId: listOrders
+      x-not-implemented-yet: M5.6
       summary: Мои покупки (`role=buyer`) или продажи (`role=seller`, только оплаченные)
       parameters:
         - name: role
@@ -1387,6 +1435,7 @@ paths:
     get:
       tags: [orders]
       operationId: getOrder
+      x-not-implemented-yet: M5.6
       description: Только покупатель и продавец заказа (продавец — после оплаты). Админ использует `GET /admin/orders/{orderId}`
       summary: Заказ
       responses:
@@ -1404,6 +1453,7 @@ paths:
     post:
       tags: [orders]
       operationId: shipOrder
+      x-not-implemented-yet: M5.6
       summary: Продавец отмечает отправку (new + paid → shipped)
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -1432,6 +1482,7 @@ paths:
     post:
       tags: [orders]
       operationId: confirmDelivery
+      x-not-implemented-yet: M5.6
       summary: Покупатель подтверждает получение (shipped → delivered), запускает разблокировку денег продавцу
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -1450,6 +1501,7 @@ paths:
     get:
       tags: [wallet]
       operationId: getWallet
+      x-not-implemented-yet: M6.3
       summary: Балансы кошелька
       responses:
         '200':
@@ -1463,6 +1515,7 @@ paths:
     get:
       tags: [wallet]
       operationId: listWalletTransactions
+      x-not-implemented-yet: M6.3
       summary: История проводок кошелька
       parameters:
         - $ref: '#/components/parameters/Cursor'
@@ -1484,6 +1537,7 @@ paths:
     get:
       tags: [wallet]
       operationId: getPayoutDetails
+      x-not-implemented-yet: M6.3
       summary: Мои реквизиты для вывода
       responses:
         '200':
@@ -1496,6 +1550,7 @@ paths:
     put:
       tags: [wallet]
       operationId: setPayoutDetails
+      x-not-implemented-yet: M6.3
       summary: Сохранить IBAN и владельца счёта
       requestBody:
         required: true
@@ -1520,6 +1575,7 @@ paths:
     get:
       tags: [wallet]
       operationId: listMyPayouts
+      x-not-implemented-yet: M6.4
       summary: Мои заявки на вывод
       parameters:
         - $ref: '#/components/parameters/Cursor'
@@ -1539,6 +1595,7 @@ paths:
     post:
       tags: [wallet]
       operationId: requestPayout
+      x-not-implemented-yet: M6.4
       summary: Заявка на вывод (available → payout_reserved)
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -1582,6 +1639,7 @@ paths:
     post:
       tags: [webhooks]
       operationId: stripeWebhook
+      x-not-implemented-yet: M5.3
       security: []
       summary: Вебхук Stripe (проверка подписи, идемпотентно по event.id)
       parameters:
@@ -1604,6 +1662,7 @@ paths:
     get:
       tags: [admin]
       operationId: adminListAiReviews
+      x-not-implemented-yet: M3.7
       summary: Очередь ручной проверки (needs_review), старые первыми
       parameters:
         - $ref: '#/components/parameters/Cursor'
@@ -1631,6 +1690,7 @@ paths:
     get:
       tags: [admin]
       operationId: adminGetAiReview
+      x-not-implemented-yet: M3.7
       summary: AD2 Detail kontroly (обновление экрана, диплинк)
       responses:
         '200':
@@ -1651,6 +1711,7 @@ paths:
     post:
       tags: [admin]
       operationId: adminDecideAiReview
+      x-not-implemented-yet: M3.7
       summary: Решение по ручной проверке
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -1684,6 +1745,7 @@ paths:
     get:
       tags: [admin]
       operationId: adminListReports
+      x-not-implemented-yet: M4.6
       summary: Жалобы на сообщения
       parameters:
         - name: status
@@ -1714,6 +1776,7 @@ paths:
     get:
       tags: [admin]
       operationId: adminGetReport
+      x-not-implemented-yet: M4.6
       summary: AD4 Detail hlášení
       responses:
         '200':
@@ -1734,6 +1797,7 @@ paths:
     post:
       tags: [admin]
       operationId: adminResolveReport
+      x-not-implemented-yet: M4.6
       summary: Закрыть жалобу
       requestBody:
         required: true
@@ -1763,6 +1827,7 @@ paths:
     get:
       tags: [admin]
       operationId: adminListUsers
+      x-not-implemented-yet: M7.1
       summary: Пользователи
       parameters:
         - name: q
@@ -1797,6 +1862,7 @@ paths:
     get:
       tags: [admin]
       operationId: adminGetUser
+      x-not-implemented-yet: M7.1
       summary: AD6 Uživatel a role
       responses:
         '200':
@@ -1817,6 +1883,7 @@ paths:
     put:
       tags: [admin]
       operationId: adminSetUserRole
+      x-not-implemented-yet: M7.1
       summary: Сменить роль пользователя
       requestBody:
         required: true
@@ -1847,6 +1914,7 @@ paths:
     post:
       tags: [admin]
       operationId: adminCreateProduct
+      x-not-implemented-yet: M7.2
       summary: Добавить модель в каталог
       requestBody:
         required: true
@@ -1874,6 +1942,7 @@ paths:
     patch:
       tags: [admin]
       operationId: adminUpdateProduct
+      x-not-implemented-yet: M7.2
       summary: Изменить модель
       requestBody:
         required: true
@@ -1904,6 +1973,7 @@ paths:
     put:
       tags: [admin, media]
       operationId: adminUploadProductImage
+      x-not-implemented-yet: M7.2
       summary: Загрузить фото модели
       requestBody:
         required: true
@@ -1938,6 +2008,7 @@ paths:
     get:
       tags: [admin]
       operationId: adminListOrders
+      x-not-implemented-yet: M5.8
       summary: Все заказы
       parameters:
         - name: status
@@ -1970,6 +2041,7 @@ paths:
     get:
       tags: [admin]
       operationId: adminGetOrder
+      x-not-implemented-yet: M5.8
       summary: AD11 Detail objednávky (обе стороны, myRole = admin)
       responses:
         '200':
@@ -1987,6 +2059,7 @@ paths:
     post:
       tags: [admin]
       operationId: adminSetOrderStatus
+      x-not-implemented-yet: M5.8
       summary: Принудительный переход (shipped или delivered) по автомату § 6.2
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -2018,6 +2091,7 @@ paths:
     post:
       tags: [admin]
       operationId: adminCancelOrder
+      x-not-implemented-yet: M5.8
       summary: Отмена с полным возвратом через Stripe (только пока деньги не в available, D2-8)
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -2056,6 +2130,7 @@ paths:
     get:
       tags: [admin]
       operationId: adminListPayouts
+      x-not-implemented-yet: M6.5
       summary: Заявки на вывод
       parameters:
         - name: status
@@ -2085,6 +2160,7 @@ paths:
     get:
       tags: [admin]
       operationId: adminGetPayout
+      x-not-implemented-yet: M6.5
       summary: AD9a Detail výplaty (IBAN скрыт, см. bank-details)
       responses:
         '200':
@@ -2102,6 +2178,7 @@ paths:
     get:
       tags: [admin]
       operationId: adminRevealPayoutBankDetails
+      x-not-implemented-yet: M6.5
       summary: Расшифрованный IBAN заявки (запись в audit_log при каждом вызове)
       responses:
         '200':
@@ -2126,6 +2203,7 @@ paths:
     post:
       tags: [admin]
       operationId: adminDecidePayout
+      x-not-implemented-yet: M6.5
       summary: Одобрить, отклонить или отметить выплату
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'

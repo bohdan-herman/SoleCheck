@@ -19,6 +19,7 @@ env:
   APP_ENV: development
   WRANGLER_SEND_METRICS: 'false'
   EXPO_NO_TELEMETRY: '1'
+  REDOCLY_TELEMETRY: 'off'
 
 jobs:
   checks:
@@ -36,6 +37,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
       - run: pnpm lint
+      - name: OpenAPI contract is valid (redocly lint docs/api.yaml)
+        run: pnpm lint:api
       - run: pnpm typecheck
       # Unit (Vitest, Node) + design tokens (node --test) + API in workerd + mobile (jest-expo).
       - run: pnpm test
