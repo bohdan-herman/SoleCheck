@@ -108,7 +108,7 @@
     // Web OAuth client id (not a secret); set by the author when the client exists (M1.3).
     "GOOGLE_CLIENT_ID": "",
     "AI_MODE": "workers-ai",
-    "AI_MODEL_ID": "@cf/meta/llama-4-scout-17b-16e-instruct",
+    "AI_MODEL_ID": "@cf/mistralai/mistral-small-3.1-24b-instruct",
     "AI_PROMPT_VERSION": "p1",
     "AI_REVIEW_THRESHOLD_PCT": "90",
     "AI_DAILY_CAP": "500",
@@ -186,7 +186,7 @@
         "ALLOWED_APP_REDIRECTS": "solecheck://auth",
         "GOOGLE_CLIENT_ID": "",
         "AI_MODE": "workers-ai",
-        "AI_MODEL_ID": "@cf/meta/llama-4-scout-17b-16e-instruct",
+        "AI_MODEL_ID": "@cf/mistralai/mistral-small-3.1-24b-instruct",
         "AI_PROMPT_VERSION": "p1",
         "AI_REVIEW_THRESHOLD_PCT": "90",
         "AI_DAILY_CAP": "500",

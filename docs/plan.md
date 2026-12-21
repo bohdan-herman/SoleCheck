@@ -138,7 +138,9 @@
 - S2 Workers AI: `@cf/meta/llama-4-scout-17b-16e-instruct` — 6 изображений в одном запросе,
   `guided_json`/`response_format`, время, токены/нейроны на проверку, качество на 3 подлинных и
   3 заведомо неподлинных парах (вымышленные фото из открытых источников с лицензией). Решение по
-  коллажу и запасной модели → ADR-08.
+  коллажу и запасной модели → ADR-08. **Итог (2026-12-21):** Scout отклонена, основная модель —
+  `@cf/mistralai/mistral-small-3.1-24b-instruct` (architecture.md § 9.1, ADR-08); качество на
+  реальных фото ещё не проверено.
 - S3 Stripe PaymentSheet в Expo Go (iOS и Android) с test-картой 4242… и 3DS-картой 4000 0027 6000 3184.
 - S4 Google OAuth через серверный мост + `WebBrowser.openAuthSessionAsync` в Expo Go (redirect
   `exp://…/--/auth`).
@@ -361,15 +363,25 @@
 - *Зависит от:* M3.4, S2
 - *Файлы:* `src/queues/ai-checks.ts`, `server/ai/{prompt.ts,schema.ts,run.ts,models.ts}`,
   `packages/domain/src/ai-rules.ts`, `packages/contracts/src/ai.ts`.
-- *Критерии:* промпт и схема как в architecture.md § 9.3; `AI_MODE=mock` для local/тестов;
-  таймаут 60 с; невалидный JSON → одна попытка ремонта, затем retry 30/120/300 с; после 3 попыток и
-  в DLQ → `needs_review/ai_failed`; повторная доставка не создаёт вторую проверку; правила § 9.4
-  (порог из `AI_REVIEW_THRESHOLD_PCT`, SKU, unusable; `fake` тоже на ручную проверку — AI сам не
-  отклоняет); `ok` → `active` (автопубликация, D2-10) + денормализация +
-  KV-видимость; `model_version` ≤ 20 символов; `duration_ms` записан; в логах нет содержимого фото и
-  ответа модели.
-- *Тесты:* unit: `ai-rules` (таблица случаев на границах 89.99/90.00); workerd: консьюмер с мок-AI
-  (успех, мусор, таймаут, DLQ, дубликат сообщения).
+- *Критерии:* модель `AI_MODEL_ID` = `@cf/mistralai/mistral-small-3.1-24b-instruct`, 6 отдельных
+  фото + `guided_json` (architecture.md § 9.1); `models.ts` даёт `model_version` `ms31-p1`, неизвестный
+  `AI_MODEL_ID` → ошибка консьюмера, а не пустой код; промпт и схема как в § 9.3 (включая правила
+  про `null` для SKU, чешский язык и нейтральный тон без «podvod»/«padělek»); `AI_MODE=mock` для
+  local/тестов; таймаут вызова 45 с; невалидный JSON → одна попытка ремонта (при таймауте ремонта
+  нет), затем retry 30/120/300 с; после 3 попыток и в DLQ → `needs_review/ai_failed`; повторная
+  доставка не создаёт вторую проверку; нормализация § 9.4: `label_sku_read` `""`/пробелы → `null`
+  («не прочитано», не `sku_mismatch`), продавцу и публике `labelCs` из словаря `DEFECT_LABELS_CS`
+  по `code` (текст модели — только админу), `summaryCs` и `noteCs` с обвиняющими словами или
+  не на чешском → `null` в API для не-админа + метрика `ai_text_filtered`; правила § 9.4 (порог из
+  `AI_REVIEW_THRESHOLD_PCT`, SKU, unusable; `fake` тоже на ручную проверку — AI сам не отклоняет);
+  `ok` → `active` (автопубликация, D2-10) + денормализация + KV-видимость; `model_version` ≤ 20
+  символов; `duration_ms` записан; число вызовов модели в метрике `ai_calls`; в логах нет
+  содержимого фото и ответа модели.
+- *Тесты:* unit: `ai-rules` (таблица случаев на границах 89.99/90.00; SKU `""`, `"  "`, `null`,
+  `"dd1391 100"` против `DD1391-100`; `isNeutralCzech` на текстах с «podvod», «Padělek», «FAKE»,
+  английском «Sole separation on the heel» и нормальном чешском; словарь покрывает все `code`);
+  контракт: фикстуры Mistral из S2 (`packages/contracts/src/fixtures/ai/`) проходят zod и
+  нормализацию; workerd: консьюмер с мок-AI (успех, мусор, таймаут, DLQ, дубликат сообщения).
 
 **M3.6 · Мобильное: P5 Výsledek kontroly** (0,5 д)
 - *Зависит от:* M3.5, M3.3

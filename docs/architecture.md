@@ -84,7 +84,7 @@ decisions.md → этот документ → design.md.
 | Авторизация | Better Auth в Worker: email + пароль (scrypt), подтверждение email и сброс пароля по 6-значному коду, Google OAuth через серверный редирект + одноразовый код с PKCE. Сессия — непрозрачный bearer-токен в SecureStore | ADR-05 |
 | Доступ к данным | Политики в приложении (основная защита, IDOR-тесты) + RLS в Postgres как вторая линия на таблицах с частными данными | ADR-06 |
 | Чат | REST для отправки (идемпотентно), Durable Object **на пользователя** (`UserHub`) держит WebSocket'ы устройств с Hibernation API и раздаёт события. Postgres — источник истины | ADR-07 |
-| AI-проверка | Workers AI, `@cf/meta/llama-4-scout-17b-16e-instruct` (vision), строгая JSON-схема (`guided_json` + zod), асинхронно через Queue `ai-checks` | ADR-08 |
+| AI-проверка | Workers AI, `@cf/mistralai/mistral-small-3.1-24b-instruct` (vision), строгая JSON-схема (`guided_json` + zod), асинхронно через Queue `ai-checks` | ADR-08 |
 | Оплата | Stripe PaymentIntent + PaymentSheet (`@stripe/stripe-react-native` работает в Expo Go, только карта), вебхук с проверкой подписи и журналом событий, резервирование пары на 20 мин | ADR-09 |
 | Кошелёк | Двойная запись (`ledger_accounts`, `ledger_transactions`, `ledger_entries`), счета `pending` / `available` / `payout_reserved` на продавца, ручные выплаты админом | ADR-10 |
 | Фото | Загрузка через Worker в R2 (без presigned URL и S3-ключей), сжатие и удаление EXIF на устройстве, проверка magic bytes на сервере | ADR-11 |
@@ -113,7 +113,7 @@ flowchart LR
     CRON(("Cron */5 мин"))
     R2[("R2 solecheck-media<br/>EU jurisdiction, private")]
     KV[("KV CACHE<br/>фасеты, видимость фото")]
-    AI["Workers AI<br/>llama-4-scout (vision)"]
+    AI["Workers AI<br/>mistral-small-3.1 (vision)"]
     HD["Hyperdrive<br/>(пул соединений)"]
   end
 
@@ -448,7 +448,7 @@ design Q23); переходы `draft → checking`, `active → withdrawn`, `act
 | condition_score | smallint | NULL до результата, CHECK 1–10 |
 | defects | jsonb | NOT NULL DEFAULT '[]', массив `{code, label_cs, angle, severity}` (§ 9.3) |
 | verdict | enum `ai_verdict(ok, suspicious, fake)` | NULL до результата |
-| model_version | varchar(20) | NOT NULL, напр. `l4scout-p1` (модель + версия промпта) |
+| model_version | varchar(20) | NOT NULL, напр. `ms31-p1` (модель + версия промпта) |
 | reviewed_by | uuid | FK → users, NULL |
 | created_at | timestamptz | NOT NULL |
 | + status | enum `ai_check_status(queued, running, completed, needs_review, reviewed, failed)` | NOT NULL |
@@ -1003,15 +1003,35 @@ sequenceDiagram
 
 | Параметр | Значение |
 |---|---|
-| Основная модель | `@cf/meta/llama-4-scout-17b-16e-instruct` (мультимодальная, контекст 131k, параметр `guided_json` / `response_format`; $0.27 / $0.85 за 1M токенов вход/выход) |
-| Запасная | `@cf/mistralai/mistral-small-3.1-24b-instruct` (vision, 128k) |
-| Конфиг | `AI_MODEL_ID`, `AI_PROMPT_VERSION` (vars). `model_version` = короткий код ≤ 20 символов, напр. `l4scout-p1` (таблица соответствия в `server/ai/models.ts`) |
+| Основная модель | `@cf/mistralai/mistral-small-3.1-24b-instruct` (vision, контекст 128k, `guided_json` и `response_format: json_schema` проверены в S2) |
+| Запасная модель | **Нет автоматической.** При сбое модели проверка уходит в ручную (`needs_review / ai_failed`, § 9.2). Кандидат на замену при депрекации или деградации Mistral — `@cf/google/gemma-4-26b-a4b-it` (vision, 256k), только после повторного замера по методике S2 (см. ниже) |
+| Запасной путь по стоимости | Коллаж 3×2 (1536×1024, плитки 512 px) седьмой загрузкой (`collage`): 95 нейронов вместо 232 у Mistral (S2), но этикетка читается хуже. Включается, если стоимость станет проблемой |
+| Конфиг | `AI_MODEL_ID`, `AI_PROMPT_VERSION` (vars). `model_version` = короткий код ≤ 20 символов: код модели + версия промпта, сейчас **`ms31-p1`** (таблица соответствия `AI_MODEL_ID → код` в `server/ai/models.ts`; неизвестный `AI_MODEL_ID` — ошибка старта консьюмера, а не молчаливый код) |
 | Температура | 0.1, `max_tokens` 1200 |
+| Таймаут вызова | **45 s** (`AbortSignal`) |
 
-Обязательный спайк S2 в M0: передача **6 изображений** в одном запросе (content parts `image_url`
-с data-URL), работа `guided_json`, время ответа и стоимость. Если модель не принимает 6 изображений
-за раз — склейка в коллаж 3×2 (1536×1024) на устройстве и седьмой загрузкой (`collage`), либо
-переход на запасную модель. Решение фиксируется в ADR-08.
+Замеры спайка S2 (`docs/spikes/m0.md`, синтетические фото 1024×768, 6 фото + схема § 9.3 в
+`guided_json`): Mistral — 8,0–9,3 с, ≈ 6,7k токенов входа и ≈ 380 выхода, **232 нейрона ≈ $0.0026
+за проверку**; все 6 фото сопоставлены с подписями. Генерация ≈ 57 ток/с, поэтому даже ответ на
+весь `max_tokens` 1200 занимает ≈ 21 с + ≈ 4 с на вход — отсюда таймаут 45 s (≈ 5× типичного
+времени, с запасом на колебания платформы). Качество распознавания подделок в S2 **не оценивалось**
+(синтетические фото); его перепроверяют на реальных фото заказчика (decisions.md, «Модель
+AI-проверки»), и по итогу может быть пересмотрен порог § 9.4.
+
+Почему нет автоматического переключения на вторую модель: порог 90 % и правила § 9.4 калибруются
+под одну модель; другая модель даёт другие распределения процентов, и смешивание двух моделей в
+одном потоке сделало бы `authenticity_pct` несравнимым. Сбой модели (таймаут, 5xx, невалидный
+JSON после ремонта) — редкий случай, ручная проверка его покрывает без риска ложного «Ověřeno AI».
+Замена модели — изменение конфига (`AI_MODEL_ID` + строка в `models.ts` → новый `model_version`),
+выполняется вручную после замера: 6 фото в одном запросе с верным сопоставлением подписей,
+`guided_json` по схеме § 9.3, p95 времени ≤ 20 с, стоимость в нейронах, прогон на тех же реальных
+фото, что и для Mistral. Gemma 4 26B A4B выбрана кандидатом как vision-модель Workers AI с
+большим контекстом и низкой ценой токенов; на 6 фото и `guided_json` она **не проверялась**.
+
+Отклонена `@cf/meta/llama-4-scout-17b-16e-instruct` (исходный выбор ADR-08): в S2 генерация
+≈ 4–5 ток/с, 6 фото + схема — 74 с в лучшем случае, 2 из 3 попыток упали по таймауту платформы
+(~122 с); одно из 6 фото модель «теряла». Это не укладывается ни в таймаут вызова, ни в цель
+p95 ≤ 60 с (§ 13.2) и давало бы ретраи с повторной оплатой. Коллаж её не спасает (93 с).
 
 Ограничение, о котором нужно честно сказать в UI: общая vision-LLM не является экспертизой
 подлинности. Тексты по D2-3: бейдж «Ověřeno AI» (после ручной проверки — «Ověřeno ručně»), процент
@@ -1037,7 +1057,7 @@ sequenceDiagram
   Q->>C: batch (max_batch_size 1)
   C->>P: ai_checks queued→running, attempts+1 (условный UPDATE)
   C->>R: 6 фото (вариант 1024 px)
-  C->>M: messages + images + guided_json, timeout 60 s
+  C->>M: messages + images + guided_json, timeout 45 s
   M-->>C: JSON
   C->>C: zod-валидация → постобработка (§ 9.4)
   C->>P: ai_checks completed|needs_review; listing → active или остаётся checking
@@ -1046,7 +1066,13 @@ sequenceDiagram
 
 Конфиг консьюмера: `max_batch_size: 1`, `max_retries: 3`, `retry_delay` 30 s (экспоненциально
 через `message.retry({ delaySeconds })`: 30, 120, 300), `dead_letter_queue: ai-checks-dlq`.
-Консьюмер DLQ ставит `needs_review / ai_failed`. Таймаут вызова модели — 60 s через `AbortSignal`.
+Консьюмер DLQ ставит `needs_review / ai_failed`. Таймаут вызова модели — 45 s через `AbortSignal` (§ 9.1).
+Ретраи с Mistral остаются прежними (3 повтора, 30/120/300 s): при 8–9 с на вызов они нужны для
+сбоев платформы (`3046 Request timeout`, 5xx, перегрузка), а не для медленной генерации. Ремонт
+JSON делается только при невалидном ответе, не при таймауте. Худший случай стоимости одной проверки
+— 4 попытки × 2 вызова ≈ 1 900 нейронов (≈ $0.02); типичный — 1 вызов, 232 нейрона. Тарификация
+вызовов, оборванных по таймауту, в S2 не выяснена; дневной счётчик `AI_DAILY_CAP` считает проверки,
+а не вызовы, поэтому число вызовов модели пишется в метрику `ai_calls` для контроля.
 Невалидный JSON: одна попытка «ремонта» (повторный запрос с ошибкой валидации), затем ретрай.
 Идемпотентность: консьюмер берёт проверку только из статуса `queued` (повторная доставка
 сообщения ничего не делает).
@@ -1065,13 +1091,24 @@ Tasks:
 2. Rate the physical condition 1-10 (10 = deadstock, unworn).
 3. List visible defects with the angle where they are seen.
 4. For each angle say if the photo is usable (sharp, the right part of the shoe, enough light).
-5. Read the SKU printed on the label if legible.
+5. Read the SKU printed on the label if legible. If it is not legible, set label_sku_read to null
+   (never an empty string, never a guess, never the claimed SKU copied).
 Be conservative: if photos are unclear or evidence is insufficient, lower the authenticity probability
 and use verdict "suspicious". Never invent details that are not visible.
-Write label_cs, note_cs and summary_cs in Czech. Respond ONLY with JSON matching the schema.
+Language: label_cs, note_cs and summary_cs MUST be written in Czech (čeština), never in English
+or Slovak, even for short defect names.
+Tone: this is an automated estimate ("AI odhad"), not an expert verdict. In the text fields describe
+only what is visible, in neutral wording. Do NOT use accusing or judging words such as
+"podvod", "padělek", "falešné", "fake", "replika", "napodobenina", "counterfeit", "scam".
+The classification belongs only to the "verdict" field.
+Respond ONLY with JSON matching the schema.
 ```
 
 Каждое изображение предваряется текстовой частью `Photo: {angle}`.
+
+Версия `p1` фиксируется при первой реализации в M3.5: текст выше — редакция после S2 (правила про
+`null`, язык и тон добавлены по наблюдениям спайка). До M3.5 проверок в базе нет, поэтому новая
+версия не нужна; любое изменение текста после M3.5 — `p2` и новый `model_version`.
 
 Схема (`packages/contracts/ai.ts`, передаётся в `guided_json` и проверяется zod):
 
@@ -1116,16 +1153,36 @@ Write label_cs, note_cs and summary_cs in Czech. Respond ONLY with JSON matching
 }
 ```
 
-В `ai_checks.defects` сохраняется массив дефектов (на AI-карте показывается `label_cs`, что
-совместимо с ТЗ «seznam vad»), остальное — в `details`, сырой ответ — в `raw_output`.
+В `ai_checks.defects` сохраняется массив дефектов (ТЗ «seznam vad»), остальное — в `details`,
+сырой ответ — в `raw_output`. Схема не гарантирует язык и тон текстовых полей (S2: Mistral вернул
+английский `label_cs`, модели пишут в `summary_cs` «podvod»), поэтому тексты модели проходят
+нормализацию § 9.4 и не показываются пользователям как есть.
 
 ### 9.4 Постобработка и порог (`packages/domain/ai-rules.ts`)
+
+**Нормализация ответа** (до правил, чистые функции с unit-тестами):
+- `label_sku_read`: `trim`; пустая строка или только пробелы → `null` («не прочитано»; S2: Mistral
+  отдаёт `""` вместо `null`). Нормализация для сравнения — без пробелов, дефисов и `/`, верхний
+  регистр; если после неё строка пустая — тоже `null`.
+- `defects[].label_cs`: пользователю (продавцу и публичной AI-карте) API отдаёт `labelCs` из
+  фиксированного чешского словаря `DEFECT_LABELS_CS` по `code` (для `other` — «Jiná vada»), а не текст
+  модели. Текст модели сохраняется в `defects` и виден только админу (AD2), который при ручной
+  проверке может его поправить.
+- `angle_checks[].note_cs` и `summary_cs` показываются продавцу и покупателю, только если проходят
+  фильтр `isNeutralCzech`: нет слов из стоп-списка (основы `podvod`, `paděl`, `faleš`, `fake`,
+  `replik`, `napodob`, `counterfeit`, `scam`, без учёта регистра и диакритики) и текст похож на
+  чешский (эвристика: нет частых английских служебных слов `the`, `and`, `is`, `with`, `of`). Иначе API
+  отдаёт `null` и UI скрывает блок (design.md: `summaryCs` «если есть»). Срабатывание фильтра
+  пишется в метрику `ai_text_filtered` (без текста); на маршрутизацию не влияет.
+- UI всегда подаёт результат как «AI odhad» с дисклеймером (§ 9.1); бейдж «Ověřeno AI» — только при
+  `completed`. Слова «padělek» / «podvod» не появляются ни в UI-строках, ни в отданных API текстах.
 
 `needs_review`, если выполнено хотя бы одно:
 - `authenticity_pct < AI_REVIEW_THRESHOLD_PCT` (по умолчанию **90**, var в wrangler) → `low_authenticity`;
 - `verdict = suspicious` → `suspicious`; `verdict = fake` → `fake`;
-- `label_sku_read` прочитан и после нормализации (без пробелов и дефисов, регистр) не совпадает с
-  `products.sku` → `sku_mismatch` (вердикт в карте становится `suspicious`);
+- `label_sku_read` после нормализации не `null` и не совпадает с нормализованным `products.sku` →
+  `sku_mismatch` (вердикт в карте становится `suspicious`); `null` (в том числе бывший `""`) — «не
+  прочитано», само по себе не причина ручной проверки;
 - любой `angle_checks.status = unusable` → `unusable_photo`.
 
 Иначе `completed` и объявление сразу `active` (автопубликация, D2-10).
@@ -1514,7 +1571,7 @@ localhost:8787/api/v1/webhooks/stripe`. Миграции применяются 
 | Workers запросы / CPU | 10 M / 30 M CPU-ms (Paid, общий с «Здравкой») | < 1 M | низкий |
 | Durable Objects | Paid: включённые запросы и duration; Hibernation не тарифицирует простой | < 2 M запросов | низкий |
 | Queues | 1 M операций (Paid) | < 50 k | низкий |
-| Workers AI | 10 000 нейронов/день бесплатно, далее $0.011 / 1 000 нейронов | ≈ 300 проверок/день × 6 изображений — **замерить в S2** | **средний**: `AI_DAILY_CAP` |
+| Workers AI | 10 000 нейронов/день бесплатно, далее $0.011 / 1 000 нейронов | Mistral Small 3.1, 232 нейрона на проверку (S2): бесплатно ≈ 43 проверки/день; при ≈ 300 проверок/день ≈ 70k нейронов ≈ $0.66/день сверх квоты ≈ **$20/мес**; потолок `AI_DAILY_CAP` 500 → ≤ 116k нейронов ≈ $1.17/день ≈ **$35/мес** (без ретраев; худший случай ретраев — § 9.2) | **средний**: `AI_DAILY_CAP`, метрика `ai_calls`, коллаж (95 нейронов) как запасной путь |
 | KV | 10 M чтений (Paid) | < 1 M | низкий |
 | R2 | 10 GB, 1 M класс A, 10 M класс B | 3 000 объявлений × 6 × 2 вариант × ≈ 400 KB ≈ 15 GB к концу года | средний: превью и чистка |
 | Neon | Free: 0,5–1 GB, CU-часы на проект | < 300 MB | средний: CU-часы в нагрузочном тесте |
@@ -1595,10 +1652,17 @@ Auth0 (внешний вендор, SDK вне Expo Go), Neon Auth (не под�
 **ADR-07. Durable Object на пользователя, REST для отправки.** См. § 11.1. Отправка по REST даёт
 идемпотентность, единый путь проверки прав, ретраи без особой логики на сокете.
 
-**ADR-08. Workers AI `llama-4-scout-17b-16e-instruct`, асинхронно через Queue.** Требование
-decisions.md (Workers AI, Queue). Выбор модели: мультимодальная, поддерживает схему ответа,
-недорогая. Запасная — `mistral-small-3.1-24b-instruct`. Проверяется спайком S2; при смене модели
-меняется `model_version`, старые проверки остаются как есть.
+**ADR-08. Workers AI `mistral-small-3.1-24b-instruct`, асинхронно через Queue** (пересмотрено
+2026-12-21 по спайку S2, утверждено заказчиком в decisions.md «Модель AI-проверки»). Требование
+decisions.md (Workers AI, Queue). Решение: 6 отдельных фото + `guided_json` в одном запросе,
+`model_version` `ms31-p1`, таймаут 45 s. В S2 — 8–9 с и ≈ 232 нейрона (≈ $0.0026) на проверку, все
+6 фото сопоставлены с подписями. Альтернативы: `llama-4-scout-17b-16e-instruct` (исходный выбор) —
+**отклонена**: генерация 4–5 ток/с, 74 с в лучшем случае и 2 таймаута по ~122 с из 3 попыток,
+теряет одно из 6 фото; коллаж 3×2 — дешевле (95 нейронов), но хуже читается этикетка и нужна
+седьмая загрузка, остаётся запасным путём по стоимости; автоматическая вторая модель — нет, потому что
+порог калибруется под одну модель, а сбой покрывает ручная проверка (`ai_failed`). Кандидат на
+замену — `gemma-4-26b-a4b-it` после замера по методике S2. При смене модели или промпта меняется
+`model_version`, старые проверки остаются как есть. Качество на реальных фото ещё не проверено.
 
 **ADR-09. Stripe PaymentIntent + PaymentSheet, резерв 20 мин, вебхук как источник истины.**
 Работает в Expo Go, только карта. Альтернатива Checkout Session во внешнем браузере — хуже UX и
@@ -1624,7 +1688,7 @@ decisions.md (Workers AI, Queue). Выбор модели: мультимода�
 |---|---|---|---|
 | R1 | **Регуляторика:** площадка, которая принимает деньги покупателей и держит их на кошельках продавцов, в ЕС может требовать лицензии платёжного учреждения / e-money (PSD2). В test mode это неважно, при запуске с реальными деньгами — критично | средняя / высокая | Риск принят заказчиком (D2-2). Только test mode. Перед боевым запуском — юрист или переход выплат на Stripe Connect (ADR-10 совместим) |
 | R2 | **Качество AI:** общая vision-LLM не умеет надёжно отличать качественные реплики; ложные «PRAVÉ» подрывают доверие | высокая / высокая | Консервативный промпт, порог 90 % + SKU-сверка + ручная проверка, формулировки «Ověřeno AI» / «AI odhad» + дисклеймер (D2-3), сбор статистики решений админа для калибровки порога |
-| R3 | Модель Workers AI не принимает 6 изображений за раз, медленная или будет выведена из эксплуатации (у Workers AI есть даты депрекации моделей) | средняя / средняя | Спайк S2 в M0, коллаж 3×2 как запасной путь, `AI_MODEL_ID` в конфиге, вторая модель |
+| R3 | Модель Workers AI не принимает 6 изображений за раз, медленная или будет выведена из эксплуатации (у Workers AI есть даты депрекации моделей) | средняя / средняя | Спайк S2 выполнен: Scout отклонена, Mistral Small 3.1 укладывается в 8–9 с. Коллаж 3×2 как запасной путь, `AI_MODEL_ID` в конфиге, сбой → ручная проверка, кандидат на замену `gemma-4-26b-a4b-it` после замера (§ 9.1) |
 | R4 | **Нет домена для писем:** без него подтверждение email работает только для адреса владельца Resend | высокая / высокая для запуска | Принято заказчиком (D2-1): в разработке — адрес владельца Resend, `EMAIL_MODE=log-redacted` и `dev:verify-email`; домен подключается перед релизом (задача M8.7) |
 | R5 | Expo Go в App Store отстаёт по SDK или модуль (Stripe) в Expo Go другой версии | средняя / средняя | Держать SDK = версии Expo Go (как «Здравка»), `expo install --check` в CI, спайк S3 |
 | R6 | Стоимость Workers AI и R2 при росте | низкая / средняя | `AI_DAILY_CAP`, `RL_AI_SUBMIT`, превью 480 px, чистка R2 |
