@@ -1,0 +1,16 @@
+{
+  "authenticity_probability": 0,
+  "condition_rating": 10,
+  "visible_defects": [],
+  "photo_usability": {
+    "side": false,
+    "toe": false,
+    "heel": false,
+    "sole": false,
+    "label": false,
+    "box": false
+  },
+  "label_sku": "",
+  "note_cs": "Obrázky jsou ilustrační a neukazují skutečný produkt.",
+  "summary_cs": "Předložené fotografie nejsou skutečné a nelze na jejich základě posoudit autenticitu ani stav obuvi."
+}

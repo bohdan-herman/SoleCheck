@@ -1,0 +1,16 @@
+{
+  "authenticity_pct": 0,
+  "condition_score": 10,
+  "verdict": "suspicious",
+  "defects": [],
+  "angle_checks": [
+    { "angle": "side", "status": "unusable", "note_cs": "Není to žádná obuv." },
+    { "angle": "toe", "status": "unusable", "note_cs": "Není to žádná obuv." },
+    { "angle": "heel", "status": "unusable", "note_cs": "Není to žádná obuv." },
+    { "angle": "sole", "status": "unusable", "note_cs": "Není to žádná obuv." },
+    { "angle": "label", "status": "unusable", "note_cs": "Není to žádný štítek." },
+    { "angle": "box", "status": "unusable", "note_cs": "Není to žádná krabička." }
+  ],
+  "label_sku_read": "",
+  "summary_cs": "Není to žádná obuv. Je to nějaký obrázek s názvy barev a částí obuvi. Je to podvod. Není možné určit stav obuvi, protože to není obuv. Není možné určit, zda je obuv pravá, protože to není obuv. Je to podvod. Není možné určit stav obuvi, protože to není obuv. Není možné určit, zda je obuv pravá, nebo"
+}

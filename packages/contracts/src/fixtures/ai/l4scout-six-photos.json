@@ -1,0 +1,40 @@
+{
+  "angle_checks": [
+    {
+      "angle": "side",
+      "note_cs": "Obrázek ilustruje tvar a barvy boty, ale neposkytuje informace o kvalitě nebo pravosti.",
+      "status": "unusable"
+    },
+    {
+      "angle": "toe",
+      "note_cs": "Obrázek ilustruje tvar a barvy špičky boty, ale neposkytuje informace o kvalitě nebo pravosti.",
+      "status": "unusable"
+    },
+    {
+      "angle": "heel",
+      "note_cs": "Obrázek ilustruje tvar a barvy paty boty, ale neposkytuje informace o kvalitě nebo pravosti.",
+      "status": "unusable"
+    },
+    {
+      "angle": "sole",
+      "note_cs": "Obrázek ilustruje tvar a vzorek podrážky, ale neposkytuje informace o kvalitě nebo pravosti.",
+      "status": "unusable"
+    },
+    {
+      "angle": "label",
+      "note_cs": "Obrázek ukazuje štítek s informacemi o velikosti a SKU.",
+      "status": "unusable"
+    },
+    {
+      "angle": "box",
+      "note_cs": "Obrázek ukazuje krabici se štítkem obsahujícím SKU a velikost.",
+      "status": "unusable"
+    }
+  ],
+  "authenticity_pct": 0,
+  "condition_score": 1,
+  "defects": [],
+  "label_sku_read": "DD1391-100",
+  "summary_cs": "Ilustrace boty a její krabice neposkytují reálné informace o pravosti nebo stavu zboží.",
+  "verdict": "suspicious"
+}

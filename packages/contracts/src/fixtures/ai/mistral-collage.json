@@ -1,0 +1,19 @@
+{
+  "authenticity_pct": 95,
+  "condition_score": 7,
+  "verdict": "suspicious",
+  "defects": [
+    { "code": "sole_separation", "label_cs": "odd shape of the sole", "angle": "sole", "severity": "minor" },
+    { "code": "heel_wear", "label_cs": "opáčená patka", "angle": "heel", "severity": "moderate" }
+  ],
+  "angle_checks": [
+    { "angle": "side", "status": "ok", "note_cs": "ostré a dobře osvětlené" },
+    { "angle": "toe", "status": "ok", "note_cs": "ostré a dobře osvětlené" },
+    { "angle": "heel", "status": "ok", "note_cs": "ostré a dobře osvětlené" },
+    { "angle": "sole", "status": "ok", "note_cs": "ostré a dobře osvětlené" },
+    { "angle": "label", "status": "ok", "note_cs": "ostré a dobře osvětlené" },
+    { "angle": "box", "status": "ok", "note_cs": "ostré a dobře osvětlené" }
+  ],
+  "label_sku_read": "DD1391-100",
+  "summary_cs": "Párové tenisky Nike Dunk Low 'White/University Red' vypadají autenticky, ale podpatky jsou opáčené a podpatky mají podivný tvar. Je třeba je pečlivě zkontrolovat."
+}
