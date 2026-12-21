@@ -74,3 +74,8 @@
   - Cloudflare (preview): R2 `solecheck-media-preview` (EU), KV `solecheck-preview-cache`, очереди `ai-checks-preview`, `ai-checks-dlq-preview`, `notifications-preview`.
 - **Разовое исключение:** миграции 0001–0002 применены к ветке Neon `dev` из локальной сессии оркестратора (с согласия заказчика, только `dev`). Ветка `prod` пустая. Дальше действует правило architecture.md § 14: миграции на Neon применяются только из CI.
 - Пароль `solecheck_app` и Hyperdrive `solecheck-preview` создаёт заказчик в дашбордах.
+
+## Модель AI-проверки (2026-12-21)
+
+- По итогам спайка S2 (`docs/spikes/m0.md`) основная модель — **`@cf/mistralai/mistral-small-3.1-24b-instruct`**: 6 фото + `guided_json` за 8–9 с, около $0.0026 за проверку. `@cf/meta/llama-4-scout-17b-16e-instruct` отклонена: генерация 4–5 ток/с, 74–122 с и таймауты, больше лимита 60 с.
+- Коллаж 3×2 остаётся запасным путём. Качество распознавания подделок перепроверяется на реальных фото, когда их даст заказчик.
