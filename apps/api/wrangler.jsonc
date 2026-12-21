@@ -4,10 +4,11 @@
 // Cron handler and the Durable Object class UserHub. Top level = production
 // (`solecheck`); `env.preview` = `solecheck-preview` (Neon branch dev).
 //
-// Resource ids below are PLACEHOLDERS (all zeros): the author creates the
-// Hyperdrive configs, KV namespaces, R2 buckets and queues in the Cloudflare
-// account and writes the real ids here before the first deploy (plan.md 👤
-// steps). Ids are not secrets. Bindings that Cloudflare does not inherit into
+// Resource ids that are all zeros are PLACEHOLDERS. env.preview: R2, KV and
+// queues exist; its Hyperdrive config is still to be created by the author.
+// Production (top level): no Hyperdrive, KV, R2 bucket or queues exist yet; the
+// author creates them before the first production deploy (plan.md 👤 steps).
+// Ids are not secrets. Bindings that Cloudflare does not inherit into
 // an environment (all of them except `migrations`) are repeated in env.preview.
 //
 // Secrets (never in this file): `wrangler secret put <NAME> [--env preview]`,
@@ -40,7 +41,7 @@
   // Photos: private bucket in the EU jurisdiction, read only through this Worker (§ 12).
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "solecheck-media", "jurisdiction": "eu" }],
 
-  // Facets and photo visibility cache (§ 12).
+  // Facets and photo visibility cache (§ 12). Production namespace not created yet — placeholder id.
   "kv_namespaces": [{ "binding": "CACHE", "id": "00000000000000000000000000000000" }],
 
   // Workers AI (§ 9). Locally AI_MODE=mock keeps tests and `wrangler dev` off the network.
@@ -128,13 +129,16 @@
       "hyperdrive": [
         {
           "binding": "HYPERDRIVE",
-          // Hyperdrive config `solecheck-preview` (Neon branch dev, caching off) — placeholder id.
+          // Hyperdrive config `solecheck-preview` (Neon branch dev, caching off) — placeholder id:
+          // the author creates it in the dashboard (spike S1), then the real id goes here.
           "id": "00000000000000000000000000000000",
           "localConnectionString": "postgresql://solecheck_app:solecheck_app_local@localhost:56532/solecheck",
         },
       ],
+      // Created (EU jurisdiction).
       "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "solecheck-media-preview", "jurisdiction": "eu" }],
-      "kv_namespaces": [{ "binding": "CACHE", "id": "00000000000000000000000000000000" }],
+      // KV namespace `solecheck-preview-cache`.
+      "kv_namespaces": [{ "binding": "CACHE", "id": "9fcd80f44ae3482894226adc39bd4eb7" }],
       "ai": { "binding": "AI" },
       "queues": {
         "producers": [
