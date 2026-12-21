@@ -115,7 +115,7 @@
   проходит; `expo-doctor` без ошибок.
 - *Тесты:* jest-expo: рендер табов; unit клиента API (ошибка → типизированный `ApiError`).
 
-**M0.8 · CI** (0,5 д)
+[x] **M0.8 · CI** (0,5 д)
 - *Зависит от:* M0.3, M0.4, M0.7
 - *Файлы:* `.github/workflows/ci.yml` (jobs: checks, database, build — как в «Здравке»),
   `scripts/check-bundle-secrets.ts`, `.github/workflows/codeql.yml`.

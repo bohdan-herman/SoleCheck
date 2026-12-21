@@ -4,3 +4,13 @@
 
 [extend]
 useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Fictional 32-byte PAYOUT_DETAILS_KEY of the workerd test bindings (base64 of a readable test phrase); never deployed"
+condition = "AND"
+regexTarget = "secret"
+regexes = ['''^dGVzdC1vbmx5LXBheW91dC1rZXktMzItYnl0ZXMhISE=$''']
+paths = ['''(^|/)apps/api/vitest\.shared\.ts$''']

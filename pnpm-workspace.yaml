@@ -21,3 +21,8 @@ peerDependencyRules:
   allowedVersions:
     eslint-plugin-import>eslint: '10'
     eslint-plugin-react>eslint: '10'
+
+# Security patches of transitive dependencies (pnpm audit --audit-level high).
+overrides:
+  # GHSA-7589-6fvf-x4pw (ReDoS); Prisma CLI's config loader pins effect 3.20.0. CLI only, not in the Worker.
+  '@prisma/config>effect': 3.22.6

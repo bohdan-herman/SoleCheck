@@ -1,0 +1,113 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Local Docker Postgres from docker-compose.yml (test-only values, never a real database).
+  DATABASE_URL: postgresql://solecheck_owner:solecheck_owner_local@localhost:56532/solecheck
+  SHADOW_DATABASE_URL: postgresql://solecheck_owner:solecheck_owner_local@localhost:56532/solecheck_shadow
+  APP_ENV: development
+  WRANGLER_SEND_METRICS: 'false'
+  EXPO_NO_TELEMETRY: '1'
+
+jobs:
+  checks:
+    name: Format, lint, types, unit, workerd and component tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      # `prepare` generates the Prisma client and the Worker's Env types.
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      # Unit (Vitest, Node) + design tokens (node --test) + API in workerd + mobile (jest-expo).
+      - run: pnpm test
+      - name: Every native dependency is part of Expo Go
+        run: pnpm check:expo-go
+      - name: Expo doctor and SDK-compatible versions
+        run: pnpm --filter @solecheck/mobile run doctor
+
+  database:
+    name: Migrations and integration tests (Postgres 18)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Start Postgres 18 (same compose file as local development)
+        run: pnpm db:up
+      - name: Apply migrations to a fresh database
+        run: pnpm db:deploy
+      - name: Schema and migrations agree
+        run: pnpm db:check
+      - name: Integration tests (seeds in Node, API in workerd as solecheck_app)
+        run: pnpm test:integration
+
+  build:
+    name: Worker bundle, mobile bundle, secret scan of the output
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Worker bundle (wrangler deploy --dry-run, nothing is uploaded)
+        run: pnpm --filter @solecheck/api build
+      - name: No secret, canary or env file in the Worker or mobile bundles
+        run: pnpm check:bundle-secrets
+      # architecture.md § 13.2: JS bundle ≤ 6 MiB.
+      - name: Mobile JS bundle (Hermes) within 6 MiB
+        working-directory: apps/mobile
+        env:
+          EXPO_PUBLIC_API_BASE_URL: https://solecheck-preview.bohdan-herman.workers.dev
+        run: |
+          pnpm exec expo export --platform android --output-dir "$RUNNER_TEMP/expo-export"
+          bundle=$(find "$RUNNER_TEMP/expo-export" -name '*.hbc')
+          test "$(echo "$bundle" | wc -l)" -eq 1 -a -n "$bundle"
+          size=$(stat -c %s "$bundle")
+          echo "Hermes bundle: $size bytes"
+          test "$size" -le 6291456
+
+  security:
+    name: Secrets scan and dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: gitleaks (full history)
+        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact --exit-code 1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Known vulnerabilities (high and critical)
+        run: pnpm audit --audit-level high

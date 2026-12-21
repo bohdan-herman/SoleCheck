@@ -1,0 +1,31 @@
+version: 2
+updates:
+  - package-ecosystem: npm # pnpm workspace (pnpm-lock.yaml)
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 2
+    open-pull-requests-limit: 10
+    groups:
+      expo-sdk:
+        patterns: ['expo', 'expo-*', 'react-native', 'react-native-*', '@react-native/*', 'jest-expo']
+        update-types: [patch]
+      tooling:
+        dependency-type: development
+        update-types: [minor, patch]
+    ignore:
+      # Expo SDK and React Native majors move only with Expo Go on the App Store (ADR-02).
+      - dependency-name: expo
+        update-types: [version-update:semver-major]
+      - dependency-name: react-native
+        update-types: [version-update:semver-minor, version-update:semver-major]
+      # Prisma stays on 7 until the project upgrades deliberately (ADR-04).
+      - dependency-name: prisma
+        update-types: [version-update:semver-major]
+      - dependency-name: '@prisma/*'
+        update-types: [version-update:semver-major]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
