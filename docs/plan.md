@@ -213,7 +213,7 @@
   получателя вводится в K2 (architecture.md § 0).
 - *Тесты:* jest-expo: формы, ошибки сервера отображаются по `code`, хранилище токена (мок SecureStore).
 
-**M1.5 · Мобильное: вход через Google** (0,5 д)
+[x] **M1.5 · Мобильное: вход через Google** (0,5 д)
 - *Зависит от:* M1.3, M1.4
 - *Файлы:* `src/auth/google.ts` (verifier/challenge через `expo-crypto`, `expo-web-browser`,
   `Linking.createURL('/--/auth')` в Expo Go и `solecheck://auth` в сборке).

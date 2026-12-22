@@ -74,9 +74,12 @@ describe('A1 Přihlášení', () => {
     fetchMock.mockResolvedValue(apiError(status, code, headers));
     await fillAndSubmit('jana@example.test', 'Spatne-Heslo-1');
     await waitFor(() => {
-      expect(screen.getByTestId('login-error')).toHaveTextContent(text);
+      expect(screen.getByTestId('login-error')).toHaveTextContent(text, { exact: false });
     });
     expect(memory.size).toBe(0);
+    // google_account offers the Google button right in the banner (design.md A1).
+    const googleButtons = screen.getAllByTestId('google-sign-in');
+    expect(googleButtons).toHaveLength(code === 'google_account' ? 2 : 1);
   });
 
   it('keeps the input when the network fails', async () => {

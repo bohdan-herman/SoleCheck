@@ -13,6 +13,7 @@ import { FormScreen } from '../../ui/FormScreen';
 import { Input } from '../../ui/Input';
 import { Text } from '../../ui/Text';
 import { TextButton } from '../../ui/TextButton';
+import { GoogleSignInButton } from './GoogleSignInButton';
 import { useToast } from '../../ui/Toast';
 import {
   AUTH_TEXTS,
@@ -35,8 +36,8 @@ function noticeFor(error: unknown): Notice {
   return { text: genericErrorText(error), googleHint: false };
 }
 
-/** A1 Přihlášení (design.md § 6.1): e-mail + password; `google` adds the Google entry (M1.5). */
-export function LoginScreen({ google }: { google?: React.ReactNode }) {
+/** A1 Přihlášení (design.md § 6.1): Google or e-mail + password. */
+export function LoginScreen() {
   const router = useRouter();
   const session = useSession();
   const toast = useToast();
@@ -82,14 +83,10 @@ export function LoginScreen({ google }: { google?: React.ReactNode }) {
       <Text variant="title1" accessibilityRole="header">
         Přihlášení
       </Text>
-      {google ? (
-        <>
-          {google}
-          <Text variant="footnote" tone="tertiary" align="center">
-            nebo
-          </Text>
-        </>
-      ) : null}
+      <GoogleSignInButton />
+      <Text variant="footnote" tone="tertiary" align="center">
+        nebo
+      </Text>
       <Input
         label="E-mail"
         value={email}
@@ -128,7 +125,7 @@ export function LoginScreen({ google }: { google?: React.ReactNode }) {
       </View>
       {notice ? (
         <Banner tone="danger" text={notice.text} testID="login-error">
-          {notice.googleHint && google ? google : null}
+          {notice.googleHint ? <GoogleSignInButton /> : null}
         </Banner>
       ) : null}
       <Button

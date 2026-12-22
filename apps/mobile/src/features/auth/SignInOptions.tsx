@@ -1,12 +1,12 @@
 import { spacing } from '@solecheck/design/tokens';
 import { useRouter } from 'expo-router';
-import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import type { GateReason } from '../../auth/pending-intent';
 import { OFFLINE_HINT, useOnline } from '../../net/online';
 import { Button } from '../../ui/Button';
 import { Text } from '../../ui/Text';
 import { TextButton } from '../../ui/TextButton';
+import { GoogleSignInButton } from './GoogleSignInButton';
 
 const REASON_TEXT: Record<GateReason, string> = {
   buy: 'Přihlaste se, abyste mohli nakupovat.',
@@ -22,8 +22,6 @@ type Props = {
   /** Omitted where the screen has its own heading (the Účet tab). */
   title?: string;
   reason?: GateReason | null;
-  /** «Pokračovat přes Google» (M1.5). */
-  google?: ReactNode;
   testID?: string;
 };
 
@@ -31,7 +29,7 @@ type Props = {
  * The content of A0 and of the guest invitation in the Prodat, Zprávy and
  * Účet tabs (design.md § 3.3, U1): the same three ways in.
  */
-export function SignInOptions({ title, reason, google, testID }: Props) {
+export function SignInOptions({ title, reason, testID }: Props) {
   const router = useRouter();
   const online = useOnline();
   return (
@@ -46,7 +44,7 @@ export function SignInOptions({ title, reason, google, testID }: Props) {
           {REASON_TEXT[reason]}
         </Text>
       ) : null}
-      {google}
+      <GoogleSignInButton />
       <Button
         label="Přihlásit se e-mailem"
         variant="secondary"

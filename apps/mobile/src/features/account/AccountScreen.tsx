@@ -13,8 +13,6 @@ import { useColors } from '../../ui/theme';
 import { SignInOptions } from '../auth/SignInOptions';
 
 type Props = {
-  /** «Pokračovat přes Google» for guests (M1.5). */
-  google?: ReactNode;
   /** Rows of the «Účet» group that later tasks add (U9 in M1.6, U10 in M7). */
   accountRows?: ReactNode;
 };
@@ -24,7 +22,7 @@ type Props = {
  * header, the unverified-address banner and signing out. Purchases, sales,
  * wallet and administration rows arrive with their blocks.
  */
-export function AccountScreen({ google, accountRows }: Props) {
+export function AccountScreen({ accountRows }: Props) {
   const router = useRouter();
   const session = useSession();
   const colors = useColors();
@@ -47,7 +45,7 @@ export function AccountScreen({ google, accountRows }: Props) {
           <ActivityIndicator color={colors.text.primary} />
         </View>
       ) : null}
-      {state.status === 'signedOut' ? <SignInOptions google={google} testID="account-guest" /> : null}
+      {state.status === 'signedOut' ? <SignInOptions testID="account-guest" /> : null}
       {state.status === 'signedIn' && user === null ? (
         <View style={{ gap: spacing[3] }}>
           <Banner tone="warning" text="Profil se nepodařilo načíst." />
