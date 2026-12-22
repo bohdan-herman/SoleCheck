@@ -15,6 +15,9 @@ export const SECURITY_HEADERS = {
 /** Private by default; public media and catalogue responses set their own Cache-Control. */
 export const DEFAULT_CACHE_CONTROL = 'no-store';
 
+/** The public catalogue (architecture.md § 13.4): the app may keep it but asks again every time. */
+export const CATALOG_CACHE_CONTROL = 'private, max-age=0';
+
 export const securityHeaders = createMiddleware<AppEnv>(async (c, next) => {
   await next();
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) c.res.headers.set(name, value);

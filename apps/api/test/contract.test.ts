@@ -1,7 +1,8 @@
 import { ApiErrorCode } from '@solecheck/contracts';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { API_BASE_PATH, app, MAX_JSON_BODY_BYTES } from '../src/app.ts';
+import { app, MAX_JSON_BODY_BYTES } from '../src/app.ts';
+import { API_BASE_PATH } from '../src/server/http/paths.ts';
 import { callApi } from '../src/test/api.ts';
 import { ERROR_SCHEMA, responseSchemaPointer, spec, specOperations, validateAgainst } from './openapi.ts';
 

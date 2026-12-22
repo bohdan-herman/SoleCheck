@@ -4,17 +4,17 @@ import { readConfig } from './config.ts';
 import type { AppEnv } from './env.ts';
 import { authRoutes } from './routes/auth.ts';
 import { betterAuthCallbackRoutes } from './routes/better-auth.ts';
+import { catalogRoutes } from './routes/catalog.ts';
 import { configRoutes } from './routes/config.ts';
 import { healthRoutes } from './routes/health.ts';
 import { meRoutes } from './routes/me.ts';
+import { API_BASE_PATH } from './server/http/paths.ts';
 import { errorResponse, notFound, onError } from './server/security/errors.ts';
 import { securityHeaders } from './server/security/headers.ts';
 import { requestLogger } from './server/security/log.ts';
 import { requestId } from './server/security/request-id.ts';
 import { RequestServices } from './server/services.ts';
 import { BETTER_AUTH_BASE_PATH } from './server/auth/better-auth.ts';
-
-export const API_BASE_PATH = '/api/v1';
 
 /** JSON request bodies are small (architecture.md § 13.4); photo uploads get their own limit (§ 12). */
 export const MAX_JSON_BODY_BYTES = 64 * 1024;
@@ -41,6 +41,7 @@ export const app = new Hono<AppEnv>()
   .route(`${API_BASE_PATH}/config`, configRoutes)
   .route(`${API_BASE_PATH}/auth`, authRoutes)
   .route(`${API_BASE_PATH}/me`, meRoutes)
+  .route(API_BASE_PATH, catalogRoutes)
   .route(`${BETTER_AUTH_BASE_PATH}/callback`, betterAuthCallbackRoutes)
   .notFound(notFound)
   .onError(onError);

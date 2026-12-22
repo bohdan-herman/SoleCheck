@@ -10,6 +10,8 @@ const wholeNumber = (min: number, max: number) => z.coerce.number().int().min(mi
 
 const RuntimeConfig = z.object({
   APP_ENV: z.enum(['development', 'preview', 'production']),
+  /** Origin of this Worker as clients reach it; media URLs in responses start with it. */
+  PUBLIC_API_URL: z.url({ protocol: /^https?$/ }).transform((url) => url.replace(/\/+$/, '')),
   AI_REVIEW_THRESHOLD_PCT: z.coerce.number().min(0).max(100),
   SHIPPING_FEE_CZK: wholeNumber(0, 10_000),
   RESERVATION_MINUTES: wholeNumber(1, 120),

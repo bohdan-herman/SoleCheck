@@ -250,7 +250,7 @@
 - *Тесты:* unit: таблицы для каждого бренда, property-based «EU → US → EU» возвращает исходное в
   пределах шага.
 
-**M2.2 · `GET /products`, `/products/{id}`, `/catalog/facets`** (0,5 д)
+[x] **M2.2 · `GET /products`, `/products/{id}`, `/catalog/facets`** (0,5 д)
 - *Зависит от:* M0.6
 - *Файлы:* `server/catalog/products.ts`, `server/catalog/facets.ts`, `routes/catalog.ts`.
 - *Критерии:* поиск `q` по триграммам (≥ 2 символа) находит «dunk panda» и SKU «DD1391»;

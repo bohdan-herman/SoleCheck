@@ -510,7 +510,6 @@ paths:
     get:
       tags: [catalog]
       operationId: listProducts
-      x-not-implemented-yet: M2.2
       security: []
       summary: Каталог моделей (выбор модели при продаже, админка)
       parameters:
@@ -552,7 +551,6 @@ paths:
     get:
       tags: [catalog]
       operationId: getProduct
-      x-not-implemented-yet: M2.2
       summary: Модель из каталога
       security: []
       responses:
@@ -567,7 +565,6 @@ paths:
     get:
       tags: [catalog]
       operationId: getFacets
-      x-not-implemented-yet: M2.2
       security: []
       summary: Значения для фильтра (бренды, цвета, диапазон цен) по активным объявлениям; кэш KV 60 с
       responses:

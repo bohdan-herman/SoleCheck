@@ -61,6 +61,28 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
   return undefined;
 });
 
+/**
+ * For routes open to everyone where a token only changes what is visible.
+ * A missing, expired or revoked token means a guest, not a 401 (api.yaml
+ * documents none on these operations).
+ */
+export const optionalAuth = createMiddleware<AppEnv>(async (c, next) => {
+  const authorization = c.req.header('authorization');
+  if (authorization) {
+    c.set('auth', (await resolveAuthContext(c.get('services').auth, authorization)) ?? undefined);
+  }
+  await next();
+});
+
+/** The caller of a route behind `optionalAuth`: the database actor and whether they are an admin. */
+export function visitorOf(c: { get(key: 'auth'): AuthContext | undefined }): {
+  actor: RequestActor;
+  isAdmin: boolean;
+} {
+  const ctx = c.get('auth');
+  return { actor: ctx ? actorOf(ctx) : { kind: 'anonymous' }, isAdmin: ctx?.role === 'admin' };
+}
+
 /** The signed-in caller of a route behind `requireAuth`. */
 export function authOf(c: { get(key: 'auth'): AuthContext | undefined }): AuthContext {
   const ctx = c.get('auth');

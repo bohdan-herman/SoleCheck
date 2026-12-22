@@ -9,7 +9,7 @@ export type AppEnv = {
     requestId: string;
     config: RuntimeConfig;
     services: RequestServices;
-    /** Set by `requireAuth` (signed-in routes only). */
+    /** Set by `requireAuth`, and by `optionalAuth` when the caller is signed in. */
     auth: AuthContext | undefined;
   };
 };

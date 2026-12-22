@@ -1,5 +1,5 @@
 import type { Context } from 'hono';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { ApiError } from '../security/errors.ts';
 
 /**
@@ -16,6 +16,33 @@ export function parseInput<S extends z.ZodType>(schema: S, value: unknown): z.ou
     });
   }
   return result.data;
+}
+
+/**
+ * The query string through a contract. Keys in `lists` may repeat and always
+ * arrive as arrays; any other repeated key stays an array and so fails its
+ * scalar schema instead of silently losing values.
+ */
+export function parseQuery<S extends z.ZodType>(
+  c: Context,
+  schema: S,
+  lists: readonly (keyof z.output<S> & string)[] = [],
+): z.output<S> {
+  const isList = new Set<string>(lists);
+  const input = Object.fromEntries(
+    Object.entries(c.req.queries()).map(([key, values]) => [
+      key,
+      isList.has(key) || values.length > 1 ? values : values[0],
+    ]),
+  );
+  return parseInput(schema, input);
+}
+
+/** An id from the path; anything but a UUID cannot exist, so it answers 404 like a missing row. */
+export function resourceId(value: string): string {
+  const id = z.uuid().safeParse(value);
+  if (!id.success) throw new ApiError(404, 'not_found');
+  return id.data;
 }
 
 /** A JSON body; an empty body counts as `{}` when the operation's body is optional. */

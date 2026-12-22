@@ -1,5 +1,6 @@
 import { TERMS_VERSION } from '@solecheck/domain';
 import type { AppPrismaClient } from '../server/db/client.ts';
+import type { Prisma } from '../generated/prisma/client.ts';
 import { withSystemContext, type Tx } from '../server/db/request-context.ts';
 
 /**
@@ -21,7 +22,7 @@ export function createUser(prisma: AppPrismaClient, role: 'customer' | 'admin' =
   );
 }
 
-export function createProduct(prisma: AppPrismaClient) {
+export function createProduct(prisma: AppPrismaClient, data: Partial<Prisma.ProductCreateInput> = {}) {
   return withSystemContext(prisma, (tx) =>
     tx.product.create({
       data: {
@@ -32,6 +33,7 @@ export function createProduct(prisma: AppPrismaClient) {
         category: 'lifestyle',
         gender: 'unisex',
         sku: `T${crypto.randomUUID().replaceAll('-', '').slice(0, 20).toUpperCase()}`,
+        ...data,
       },
     }),
   );
@@ -58,20 +60,36 @@ export function addAllPhotos(prisma: AppPrismaClient, listingId: string) {
   );
 }
 
+type ListingData = Partial<
+  Pick<
+    Prisma.ListingUncheckedCreateInput,
+    'productId' | 'sizeEu' | 'condition' | 'priceCzk' | 'description' | 'publishedAt'
+  >
+> & { aiConditionScore?: number; aiAuthenticityPct?: number };
+
 /** A complete draft (size, condition, price) of `sellerId`. */
-export async function createDraft(prisma: AppPrismaClient, sellerId: string) {
-  const product = await createProduct(prisma);
+export async function createDraft(prisma: AppPrismaClient, sellerId: string, data: ListingData = {}) {
+  const productId = data.productId ?? (await createProduct(prisma)).id;
   return withSystemContext(prisma, (tx) =>
     tx.listing.create({
-      data: { productId: product.id, sellerId, sizeEu: 43, condition: 'used', priceCzk: 2_500 },
+      data: {
+        productId,
+        sellerId,
+        sizeEu: data.sizeEu ?? 43,
+        condition: data.condition ?? 'used',
+        priceCzk: data.priceCzk ?? 2_500,
+        description: data.description ?? null,
+      },
     }),
   );
 }
 
 /** A listing published the way § 6.1 allows: draft → checking → active with a completed AI check. */
-export async function createActiveListing(prisma: AppPrismaClient, sellerId: string) {
-  const draft = await createDraft(prisma, sellerId);
+export async function createActiveListing(prisma: AppPrismaClient, sellerId: string, data: ListingData = {}) {
+  const draft = await createDraft(prisma, sellerId, data);
   await addAllPhotos(prisma, draft.id);
+  const conditionScore = data.aiConditionScore ?? 9;
+  const authenticityPct = data.aiAuthenticityPct ?? 97;
   return withSystemContext(prisma, async (tx) => {
     await tx.listing.update({ where: { id: draft.id }, data: { status: 'checking' } });
     const check = await tx.aiCheck.create({
@@ -79,8 +97,8 @@ export async function createActiveListing(prisma: AppPrismaClient, sellerId: str
         listingId: draft.id,
         status: 'completed',
         verdict: 'ok',
-        authenticityPct: 97,
-        conditionScore: 9,
+        authenticityPct,
+        conditionScore,
         modelVersion: 'l4scout-p1',
         modelId: '@cf/meta/llama-4-scout-17b-16e-instruct',
         completedAt: new Date(),
@@ -91,9 +109,9 @@ export async function createActiveListing(prisma: AppPrismaClient, sellerId: str
       data: {
         status: 'active',
         currentAiCheckId: check.id,
-        aiConditionScore: 9,
-        aiAuthenticityPct: 97,
-        publishedAt: new Date(),
+        aiConditionScore: conditionScore,
+        aiAuthenticityPct: authenticityPct,
+        publishedAt: data.publishedAt ?? new Date(),
       },
     });
     return { listing, check };
