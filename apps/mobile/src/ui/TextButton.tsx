@@ -10,13 +10,22 @@ type Props = {
   disabled?: boolean;
   /** 16 px after the label, e.g. the chevron of «Řadit». */
   trailingIcon?: LucideIcon;
+  /** On a surface that is dark in both themes; always from the tokens. */
+  color?: string;
   testID?: string;
 };
 
 /** design.md § 8.1 `ghost` / `TextButton`: tertiary actions and links, full touch target. */
-export function TextButton({ label, onPress, disabled = false, trailingIcon: Icon, testID }: Props) {
+export function TextButton({
+  label,
+  onPress,
+  disabled = false,
+  trailingIcon: Icon,
+  color: ownColor,
+  testID,
+}: Props) {
   const colors = useColors();
-  const color = disabled ? colors.text.disabled : colors.text.link;
+  const color = disabled ? colors.text.disabled : (ownColor ?? colors.text.link);
   return (
     <Pressable
       testID={testID}

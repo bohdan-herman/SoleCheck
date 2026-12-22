@@ -1,6 +1,7 @@
 import type {
   ListingCondition,
   ListingSort,
+  ListingStatus,
   PhotoAngle,
   PrimaryColor,
   ProductCategory,
@@ -35,6 +36,15 @@ export const ANGLE_LABELS: Readonly<Record<PhotoAngle, string>> = {
   sole: 'Podrážka',
   label: 'Štítek',
   box: 'Krabice',
+};
+
+export const STATUS_LABELS: Readonly<Record<ListingStatus, string>> = {
+  draft: 'Koncept',
+  checking: 'Kontroluje AI',
+  active: 'Aktivní',
+  sold: 'Prodáno',
+  rejected: 'Zamítnuto',
+  withdrawn: 'Staženo z prodeje',
 };
 
 export const SORT_LABELS: Readonly<Record<ListingSort, string>> = {

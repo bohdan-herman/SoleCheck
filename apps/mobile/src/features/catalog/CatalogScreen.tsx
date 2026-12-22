@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { errorNotice } from '../../api/error-notice';
+import { useRefreshErrorToast } from '../../api/useRefreshErrorToast';
 import { SORT_LABELS } from '../../labels/catalog';
 import { useOnline } from '../../net/online';
 import { useCatalogStore } from '../../state/catalog';
@@ -27,7 +27,6 @@ import { SkeletonBlock } from '../../ui/Skeleton';
 import { Text } from '../../ui/Text';
 import { TextButton } from '../../ui/TextButton';
 import { useColors } from '../../ui/theme';
-import { useToast } from '../../ui/Toast';
 import { EMPTY_FILTER, filterChips, toSearchParams } from './filter';
 import { FilterChips } from './FilterChips';
 import { ListingCard, ListingCardSkeleton } from './ListingCard';
@@ -156,7 +155,6 @@ function FilterButton({ active }: { active: number }) {
 export function CatalogScreen() {
   const colors = useColors();
   const router = useRouter();
-  const toast = useToast();
   const online = useOnline();
   const columns = useColumns();
   const { searchText, q, filter, sort, setSearchText, commitSearch, clearSearch, setFilter } =
@@ -166,6 +164,7 @@ export function CatalogScreen() {
   const { query, cards, total, refreshing, refresh } = useListings(params);
   const { hasNextPage, isFetching, isFetchingNextPage, isFetchNextPageError } = query;
   const loading = query.isPending && online;
+  useRefreshErrorToast(query);
 
   const list = useRef<FlashListRef<Cell>>(null);
   const scrollY = useSharedValue(0);
@@ -194,8 +193,7 @@ export function CatalogScreen() {
   const onRefresh = async () => {
     // Offline the request would wait for the network and the spinner with it.
     if (!online) return;
-    const error = await refresh();
-    if (error) toast(errorNotice(error).text);
+    await refresh();
   };
 
   const nothing = () => {

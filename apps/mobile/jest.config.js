@@ -14,6 +14,6 @@ module.exports = {
       '<rootDir>/node_modules/react-native-gesture-handler/src/handlers/gestures/installUIRuntimeBindings.web.ts',
   },
   transformIgnorePatterns: [
-    'node_modules/(?!(?:.pnpm/)?((jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|@shopify|react-navigation|@react-navigation/.*|standard-navigation))',
+    'node_modules/(?!(?:.pnpm/)?((jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts|@shopify|react-navigation|@react-navigation/.*|standard-navigation))',
   ],
 };

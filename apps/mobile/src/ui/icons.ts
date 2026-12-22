@@ -24,6 +24,7 @@ export { default as SlidersHorizontalIcon } from 'lucide-react-native/icons/slid
 export { default as TrashIcon } from 'lucide-react-native/icons/trash-2';
 export { default as TriangleAlertIcon } from 'lucide-react-native/icons/triangle-alert';
 export { default as UserRoundIcon } from 'lucide-react-native/icons/user-round';
+export { default as UserRoundCheckIcon } from 'lucide-react-native/icons/user-round-check';
 export { default as WifiOffIcon } from 'lucide-react-native/icons/wifi-off';
 export { default as XIcon } from 'lucide-react-native/icons/x';
 export type { LucideIcon } from 'lucide-react-native';

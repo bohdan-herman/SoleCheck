@@ -22,16 +22,15 @@ export function useListings(params: string) {
 
   const [refreshing, setRefreshing] = useState(false);
   /** Pull-to-refresh: back to the first page, or every page scrolled so far would load again. */
-  const refresh = useCallback(async (): Promise<unknown> => {
+  const refresh = useCallback(async () => {
     setRefreshing(true);
     queryClient.setQueryData<InfiniteData<ListingPage, string | null>>(
       queryKey,
       (current) =>
         current && { pages: current.pages.slice(0, 1), pageParams: current.pageParams.slice(0, 1) },
     );
-    const { error } = await refetch();
+    await refetch();
     setRefreshing(false);
-    return error;
   }, [queryClient, queryKey, refetch]);
 
   const cards = useMemo(() => (data ? uniqueCards(data.pages) : []), [data]);

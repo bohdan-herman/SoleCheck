@@ -7,6 +7,8 @@ export function createMockRouter() {
     replace: jest.fn(),
     back: jest.fn(),
     dismissAll: jest.fn(),
+    dismissTo: jest.fn(),
+    canGoBack: jest.fn(() => true),
     canDismiss: jest.fn(() => true),
   };
 }

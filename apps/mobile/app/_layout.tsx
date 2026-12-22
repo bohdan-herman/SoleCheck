@@ -32,6 +32,9 @@ function Navigator() {
         <Stack.Screen name="filter" options={sheet([1])} />
         <Stack.Screen name="sort" options={sheet([0.5])} />
         <Stack.Screen name="saved-filters" options={sheet([0.5, 1])} />
+        <Stack.Screen name="listing/[id]" />
+        <Stack.Screen name="listing/[id]/photos" options={{ presentation: 'fullScreenModal' }} />
+        <Stack.Screen name="ai-info" options={sheet([0.5, 1])} />
         <Stack.Screen name="legal/[doc]" options={{ presentation: 'modal' }} />
       </Stack>
     </>

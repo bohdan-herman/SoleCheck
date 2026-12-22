@@ -300,7 +300,7 @@
   «Uložit» — до 10 фильтров на устройстве, 11-й → Alert (D2-11); C4 — применить, удалить.
 - *Тесты:* jest-expo: сериализация фильтра в query, восстановление сохранённого, лимит 10.
 
-**M2.7 · Мобильное: C5 Detail и C6 Galerie** (1 д)
+[x] **M2.7 · Мобильное: C5 Detail и C6 Galerie** (1 д)
 - *Зависит от:* M2.4
 - *Файлы:* `src/features/listing-detail/{ListingDetailScreen,Gallery,AiCard,OtherOffers}.tsx`,
   `app/listing/[id].tsx`, `app/listing/[id]/photos.tsx`.

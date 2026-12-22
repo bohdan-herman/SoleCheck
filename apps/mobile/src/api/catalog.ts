@@ -1,7 +1,7 @@
-import { Facets, ListingPage, ProductPage } from '@solecheck/contracts';
+import { Facets, ListingDetail, ListingPage, ProductPage, PublicConfig } from '@solecheck/contracts';
 import { requestJson } from './client';
 
-/** Public catalogue operations of docs/api.yaml; none of them needs the session. */
+/** Catalogue operations of docs/api.yaml. Only the detail looks at the session: owners see more. */
 export function fetchListings(params: string, cursor: string | null): Promise<ListingPage> {
   const page = cursor === null ? '' : `&cursor=${encodeURIComponent(cursor)}`;
   return requestJson(`/listings?${params}${page}`, ListingPage);
@@ -29,4 +29,12 @@ export function fetchModels(
   else params.append('q', q);
   if (cursor !== null) params.append('cursor', cursor);
   return requestJson(`/products?${params.toString()}`, ProductPage);
+}
+
+export function fetchListing(id: string, token: string | null): Promise<ListingDetail> {
+  return requestJson(`/listings/${encodeURIComponent(id)}`, ListingDetail, { token });
+}
+
+export function fetchConfig(): Promise<PublicConfig> {
+  return requestJson('/config', PublicConfig);
 }
