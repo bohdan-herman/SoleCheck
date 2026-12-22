@@ -17,7 +17,8 @@ import { searchConditions, whereAll } from './sql.ts';
 /** What the catalogue functions need to know about the caller and the deployment. */
 export type CatalogContext = { isAdmin: boolean; publicApiUrl: string };
 
-const ProductRow = z.object({
+/** `products` as both raw SQL and the Prisma client return it. */
+export const ProductRow = z.object({
   id: z.uuid(),
   brand: z.string(),
   model: z.string(),

@@ -1,14 +1,19 @@
 import { z } from 'zod';
-import { BrandName, MAX_FILTER_VALUES } from './catalog.ts';
+import { AiDefectCode, AiDefectSeverity } from './ai.ts';
+import { BrandName, MAX_FILTER_VALUES, Product } from './catalog.ts';
 import {
+  AiCheckStatus,
+  AiVerdict,
   Cursor,
   cursorPage,
   Limit,
   ListingCondition,
   ListingStatus,
+  PhotoAngle,
   PrimaryColor,
   ProductCategory,
   ProductGender,
+  SaleType,
   SizeEu,
   SizeSystem,
   Uuid,
@@ -91,3 +96,108 @@ export const SEARCH_LISTINGS_LISTS = [
   'category',
   'gender',
 ] as const satisfies readonly (keyof SearchListingsQuery)[];
+
+/** What anyone may know about a user (api.yaml `PublicUser`). */
+export const PublicUser = z.object({ id: Uuid, name: z.string(), memberSinceYear: z.number().int() });
+export type PublicUser = z.infer<typeof PublicUser>;
+
+export const ListingPhoto = z.object({
+  id: Uuid,
+  angle: PhotoAngle,
+  position: z.number().int().min(0).max(5),
+  url: z.url(),
+  thumbUrl: z.url(),
+  width: z.number().int(),
+  height: z.number().int(),
+});
+export type ListingPhoto = z.infer<typeof ListingPhoto>;
+
+/** api.yaml `AiDefect`; the model's own answer (`AiDefect` in ai.ts) spells `label_cs`. */
+export const AiCardDefect = z.strictObject({
+  code: AiDefectCode,
+  labelCs: z.string().max(80),
+  angle: PhotoAngle,
+  severity: AiDefectSeverity,
+});
+export type AiCardDefect = z.infer<typeof AiCardDefect>;
+
+/** api.yaml `AiCardPublic`: what a buyer sees of the check a listing was published with. */
+export const AiCardPublic = z.object({
+  aiCheckId: Uuid,
+  authenticityPct: z.number(),
+  conditionScore: z.number().int().min(1).max(10),
+  verdict: AiVerdict,
+  defects: z.array(AiCardDefect),
+  summaryCs: z.string().nullable().optional(),
+  reviewedByHuman: z.boolean(),
+  modelVersion: z.string(),
+  checkedAt: IsoDateTime,
+});
+export type AiCardPublic = z.infer<typeof AiCardPublic>;
+
+export const AiReviewReason = z.enum([
+  'low_authenticity',
+  'suspicious',
+  'fake',
+  'sku_mismatch',
+  'unusable_photo',
+  'ai_failed',
+]);
+export type AiReviewReason = z.infer<typeof AiReviewReason>;
+
+/** api.yaml `AiCheck`, for the seller and admins; the result stays empty for the seller until it is decided. */
+export const AiCheck = z.object({
+  id: Uuid,
+  listingId: Uuid,
+  status: AiCheckStatus,
+  authenticityPct: z.number().nullable(),
+  conditionScore: z.number().int().nullable(),
+  verdict: AiVerdict.nullable(),
+  defects: z.array(AiCardDefect),
+  angleChecks: z.array(
+    z.object({ angle: PhotoAngle, status: z.enum(['ok', 'warn', 'unusable']), noteCs: z.string() }),
+  ),
+  labelSkuRead: z.string().nullable(),
+  summaryCs: z.string().nullable(),
+  reviewReason: AiReviewReason.nullable(),
+  reviewNote: z.string().nullable(),
+  reviewedByHuman: z.boolean(),
+  attempts: z.number().int(),
+  modelVersion: z.string(),
+  durationMs: z.number().int().nullable(),
+  createdAt: IsoDateTime,
+  completedAt: IsoDateTime.nullable(),
+});
+export type AiCheck = z.infer<typeof AiCheck>;
+
+export const OtherSize = z.object({
+  listingId: Uuid,
+  sizeEu: SizeEu,
+  priceCzk: z.number().int(),
+  condition: ListingCondition,
+});
+export type OtherSize = z.infer<typeof OtherSize>;
+
+/** api.yaml `ListingDetail` (operationId `getListing`). */
+export const ListingDetail = z.object({
+  id: Uuid,
+  product: Product,
+  seller: PublicUser,
+  sizeEu: SizeEu.nullable(),
+  condition: ListingCondition.nullable(),
+  priceCzk: z.number().int().nullable(),
+  saleType: SaleType,
+  status: ListingStatus,
+  description: z.string().nullable(),
+  photos: z.array(ListingPhoto),
+  aiCard: AiCardPublic.nullable(),
+  /** Present only for the seller and admins. */
+  latestAiCheck: AiCheck.nullable().optional(),
+  isReserved: z.boolean(),
+  isOwn: z.boolean(),
+  otherSizes: z.array(OtherSize),
+  version: z.number().int(),
+  publishedAt: IsoDateTime.nullable(),
+  createdAt: IsoDateTime,
+});
+export type ListingDetail = z.infer<typeof ListingDetail>;

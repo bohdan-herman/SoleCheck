@@ -24,11 +24,14 @@ export const AiDefectCode = z.enum([
 ]);
 export type AiDefectCode = z.infer<typeof AiDefectCode>;
 
+export const AiDefectSeverity = z.enum(['minor', 'moderate', 'major']);
+export type AiDefectSeverity = z.infer<typeof AiDefectSeverity>;
+
 export const AiDefect = z.strictObject({
   code: AiDefectCode,
   label_cs: z.string().max(80),
   angle: AiAngle,
-  severity: z.enum(['minor', 'moderate', 'major']),
+  severity: AiDefectSeverity,
 });
 export type AiDefect = z.infer<typeof AiDefect>;
 

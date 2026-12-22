@@ -269,7 +269,7 @@
   индексы (EXPLAIN в тесте на 10 000 строк без Seq Scan по `listings`); p95 ≤ 300 мс на preview.
 - *Тесты:* integration: матрица фильтров, пагинация с конкурентной вставкой, EXPLAIN-проверка.
 
-**M2.4 · `GET /listings/{id}` и выдача медиа** (1 д)
+[x] **M2.4 · `GET /listings/{id}` и выдача медиа** (1 д)
 - *Зависит от:* M2.3
 - *Файлы:* `server/catalog/listing-detail.ts`, `server/media/{keys.ts,serve.ts,visibility.ts}`,
   `routes/media.ts`.

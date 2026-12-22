@@ -31,3 +31,6 @@ export const authRateLimit = rateLimit('RL_AUTH', (c) => clientIp(c));
 
 /** Signed-in routes: per user, falling back to the IP before authentication. */
 export const apiRateLimit = rateLimit('RL_API', (c) => c.get('auth')?.userId ?? clientIp(c));
+
+/** Photos have a budget of their own: one screen of the catalogue loads a dozen, and must not use up the API's. */
+export const mediaRateLimit = rateLimit('RL_API', (c) => `media:${c.get('auth')?.userId ?? clientIp(c)}`);

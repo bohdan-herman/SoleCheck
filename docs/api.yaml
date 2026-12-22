@@ -708,7 +708,6 @@ paths:
     get:
       tags: [catalog]
       operationId: getListing
-      x-not-implemented-yet: M2.4
       security: [{ bearer: [] }, {}]
       summary: Деталь объявления. Публичное — всем; черновики и прочее — владельцу и админу
       responses:
@@ -934,7 +933,6 @@ paths:
     get:
       tags: [media]
       operationId: getMedia
-      x-not-implemented-yet: M2.4
       security: [{ bearer: [] }, {}]
       summary: Выдача файла из R2 с проверкой видимости
       description: |

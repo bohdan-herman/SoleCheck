@@ -1,10 +1,11 @@
 import { SEARCH_LISTINGS_LISTS, SearchListingsQuery } from '@solecheck/contracts';
 import { Hono } from 'hono';
 import type { AppEnv } from '../env.ts';
-import { optionalAuth } from '../server/auth/context.ts';
+import { optionalAuth, visitorOf } from '../server/auth/context.ts';
+import { getListingDetail } from '../server/catalog/listing-detail.ts';
 import { searchListings } from '../server/catalog/search-listings.ts';
 import { withRequestContext } from '../server/db/request-context.ts';
-import { parseQuery } from '../server/http/validate.ts';
+import { parseQuery, resourceId } from '../server/http/validate.ts';
 import { CATALOG_CACHE_CONTROL } from '../server/security/headers.ts';
 import { apiRateLimit } from '../server/security/rate-limit.ts';
 
@@ -20,4 +21,17 @@ export const listingRoutes = new Hono<AppEnv>()
         searchListings(tx, c.get('config').PUBLIC_API_URL, query),
       ),
     );
+  })
+  .get('/:listingId', optionalAuth, apiRateLimit, async (c) => {
+    const listingId = resourceId(c.req.param('listingId'));
+    const { actor } = visitorOf(c);
+    const ctx = { actor, publicApiUrl: c.get('config').PUBLIC_API_URL };
+    const listing = await withRequestContext(c.get('services').prisma, actor, (tx) =>
+      getListingDetail(tx, ctx, listingId),
+    );
+    // An unpublished listing keeps the default no-store.
+    if (['active', 'sold'].includes(listing.status)) {
+      c.header('Cache-Control', CATALOG_CACHE_CONTROL);
+    }
+    return c.json(listing);
   });
