@@ -9,6 +9,6 @@
     "esModuleInterop": true,
     "types": []
   },
-  "include": ["app/**/*", "src/**/*", "*.ts"],
+  "include": ["app/**/*", "src/**/*", "__mocks__/**/*", "*.ts"],
   "exclude": ["node_modules", "babel.config.js", "metro.config.js", "jest.config.js"]
 }

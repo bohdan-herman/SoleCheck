@@ -27,6 +27,8 @@ export class ApiError extends Error {
     message: string,
     readonly requestId: string | null = null,
     readonly details?: ApiErrorDetails,
+    /** `Retry-After` of a 429, in seconds. */
+    readonly retryAfterSeconds: number | null = null,
   ) {
     super(message);
   }
@@ -57,15 +59,20 @@ function fallbackCode(status: number): ApiErrorCode {
   return 'internal_error';
 }
 
+function retryAfter(response: Response): number | null {
+  const seconds = Number(response.headers.get('retry-after'));
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
+}
+
 async function toApiError(response: Response): Promise<ApiError> {
   const body: unknown = await response.json().catch(() => null);
   const parsed = ApiErrorBody.safeParse(body);
   if (parsed.success) {
     const { code, message, requestId, details } = parsed.data.error;
-    return new ApiError(response.status, code, message, requestId, details);
+    return new ApiError(response.status, code, message, requestId, details, retryAfter(response));
   }
   const code = fallbackCode(response.status);
-  return new ApiError(response.status, code, ERROR_MESSAGES_CS[code]);
+  return new ApiError(response.status, code, ERROR_MESSAGES_CS[code], null, undefined, retryAfter(response));
 }
 
 export type RequestOptions = {
@@ -73,18 +80,12 @@ export type RequestOptions = {
   body?: unknown;
   baseUrl?: string;
   timeoutMs?: number;
+  /** Session token from SecureStore; sent as `Authorization: Bearer`. */
+  token?: string | null;
 };
 
-/**
- * A JSON request to `/api/v1{path}`. The answer is parsed with the shared
- * contract (never trusted as is); errors become ApiError, NetworkError or
- * InvalidResponseError.
- */
-export async function requestJson<S extends z.ZodType>(
-  path: string,
-  schema: S,
-  options: RequestOptions = {},
-): Promise<z.output<S>> {
+/** The raw response of a successful request; every failure is thrown as a typed error. */
+async function send(path: string, options: RequestOptions): Promise<Response> {
   const baseUrl = options.baseUrl ?? readApiBaseUrl();
   const controller = new AbortController();
   const timer = setTimeout(() => {
@@ -97,6 +98,7 @@ export async function requestJson<S extends z.ZodType>(
       headers: {
         accept: 'application/json',
         ...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...(options.token ? { authorization: `Bearer ${options.token}` } : {}),
       },
       signal: controller.signal,
       ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
@@ -107,10 +109,29 @@ export async function requestJson<S extends z.ZodType>(
     clearTimeout(timer);
   }
   if (!response.ok) throw await toApiError(response);
+  return response;
+}
+
+/**
+ * A JSON request to `/api/v1{path}`. The answer is parsed with the shared
+ * contract (never trusted as is); errors become ApiError, NetworkError or
+ * InvalidResponseError.
+ */
+export async function requestJson<S extends z.ZodType>(
+  path: string,
+  schema: S,
+  options: RequestOptions = {},
+): Promise<z.output<S>> {
+  const response = await send(path, options);
   const json: unknown = await response.json().catch(() => undefined);
   const parsed = schema.safeParse(json);
   if (!parsed.success) throw new InvalidResponseError();
   return parsed.data;
+}
+
+/** A request whose success has no body (202, 204). */
+export async function requestNoContent(path: string, options: RequestOptions = {}): Promise<void> {
+  await send(path, options);
 }
 
 /** Czech text for any error a request can raise. */

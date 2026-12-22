@@ -196,7 +196,7 @@
   чужой redirect, связывание аккаунтов.
 - 👤 OAuth-клиент Google (Web), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
 
-**M1.4 · Мобильное: экраны входа и регистрации (A0–A6)** (1 д)
+[x] **M1.4 · Мобильное: экраны входа и регистрации (A0–A6)** (1 д)
 - *Зависит от:* M1.1, M1.2, M0.7
 - *Файлы:* `app/auth/{index,register,verify,forgot,reset}.tsx`, `app/login-required.tsx` (A0),
   `app/verify-required.tsx` (A6),

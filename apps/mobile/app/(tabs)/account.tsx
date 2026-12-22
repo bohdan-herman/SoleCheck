@@ -1,6 +1,6 @@
-import { ComingSoon } from '../../src/features/placeholder/ComingSoon';
+import { AccountScreen } from '../../src/features/account/AccountScreen';
 
-/** Účet — arrives with plan.md M7.4. */
+/** U1 Účet. */
 export default function AccountTab() {
-  return <ComingSoon title="Účet" testID="account-screen" />;
+  return <AccountScreen />;
 }
