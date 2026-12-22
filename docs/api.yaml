@@ -760,7 +760,6 @@ paths:
     put:
       tags: [selling, media]
       operationId: uploadListingPhoto
-      x-not-implemented-yet: M3.2
       summary: Загрузить (заменить) фото угла. Только в draft
       description: |
         Части: `full` (JPEG, длинная сторона ≤ 1600 px, ≤ 2 MiB) и `thumb` (JPEG, ≤ 480 px, ≤ 300 KiB).
@@ -798,7 +797,6 @@ paths:
     delete:
       tags: [selling, media]
       operationId: deleteListingPhoto
-      x-not-implemented-yet: M3.2
       summary: Удалить фото угла
       responses:
         '204': { description: Удалено }

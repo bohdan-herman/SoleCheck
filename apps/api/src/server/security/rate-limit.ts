@@ -1,13 +1,14 @@
 import type { Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import type { AppEnv } from '../../env.ts';
+import { authOf } from '../auth/context.ts';
 import { clientIp } from './client-ip.ts';
 import { errorResponse } from './errors.ts';
 
 /** Every Workers Rate Limiting binding of this Worker counts per 60 s (wrangler.jsonc). */
 export const RATE_LIMIT_PERIOD_SECONDS = 60;
 
-type LimiterName = 'RL_AUTH' | 'RL_API';
+type LimiterName = 'RL_AUTH' | 'RL_API' | 'RL_UPLOAD';
 
 /**
  * 429 `rate_limited` with `Retry-After` once the binding's budget for the key
@@ -34,3 +35,6 @@ export const apiRateLimit = rateLimit('RL_API', (c) => c.get('auth')?.userId ?? 
 
 /** Photos have a budget of their own: one screen of the catalogue loads a dozen, and must not use up the API's. */
 export const mediaRateLimit = rateLimit('RL_API', (c) => `media:${c.get('auth')?.userId ?? clientIp(c)}`);
+
+/** Uploading photos: behind `requireAuth`, per user (architecture.md § 13.3). */
+export const uploadRateLimit = rateLimit('RL_UPLOAD', (c) => authOf(c).userId);

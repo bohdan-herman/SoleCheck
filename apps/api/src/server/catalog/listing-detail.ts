@@ -12,7 +12,7 @@ export type DetailContext = { actor: RequestActor; publicApiUrl: string };
 /** The detail shows a row of sizes, not a catalogue; the full list is one tap away in the filter. */
 const MAX_OTHER_SIZES = 50;
 
-function toPhoto(photo: PhotoRow, publicApiUrl: string): ListingPhoto {
+export function toPhoto(photo: PhotoRow, publicApiUrl: string): ListingPhoto {
   return {
     id: photo.id,
     angle: photo.angle,

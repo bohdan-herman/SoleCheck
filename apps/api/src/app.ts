@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { createMiddleware } from 'hono/factory';
 import { readConfig } from './config.ts';
 import type { AppEnv } from './env.ts';
 import { authRoutes } from './routes/auth.ts';
@@ -8,6 +9,7 @@ import { catalogRoutes } from './routes/catalog.ts';
 import { configRoutes } from './routes/config.ts';
 import { healthRoutes } from './routes/health.ts';
 import { listingRoutes } from './routes/listings.ts';
+import { listingPhotoRoutes } from './routes/listings-photos.ts';
 import { meRoutes } from './routes/me.ts';
 import { mediaRoutes } from './routes/media.ts';
 import { API_BASE_PATH } from './server/http/paths.ts';
@@ -18,17 +20,24 @@ import { requestId } from './server/security/request-id.ts';
 import { RequestServices } from './server/services.ts';
 import { BETTER_AUTH_BASE_PATH } from './server/auth/better-auth.ts';
 
-/** JSON request bodies are small (architecture.md § 13.4); photo uploads get their own limit (§ 12). */
+/** JSON request bodies are small (architecture.md § 13.4). */
 export const MAX_JSON_BODY_BYTES = 64 * 1024;
+
+/** Routes whose bodies are photos: each has its own limit (§ 12), applied once it knows the caller. */
+const PHOTO_UPLOAD = /^\/api\/v1\/listings\/[^/]+\/photos\/[^/]+$/;
 
 const jsonBodyLimit = bodyLimit({
   maxSize: MAX_JSON_BODY_BYTES,
   onError: (c) => errorResponse(c, 413, 'payload_too_large'),
 });
 
+const requestBodyLimit = createMiddleware<AppEnv>((c, next) =>
+  c.req.method === 'PUT' && PHOTO_UPLOAD.test(c.req.path) ? next() : jsonBodyLimit(c, next),
+);
+
 export const app = new Hono<AppEnv>()
   .use(requestId, requestLogger, securityHeaders)
-  .use('/api/*', jsonBodyLimit)
+  .use('/api/*', requestBodyLimit)
   .use('/api/*', async (c, next) => {
     c.set('config', readConfig(c.env));
     const services = new RequestServices(c.env);
@@ -45,6 +54,7 @@ export const app = new Hono<AppEnv>()
   .route(`${API_BASE_PATH}/me`, meRoutes)
   .route(API_BASE_PATH, catalogRoutes)
   .route(`${API_BASE_PATH}/listings`, listingRoutes)
+  .route(`${API_BASE_PATH}/listings`, listingPhotoRoutes)
   .route(`${API_BASE_PATH}/media`, mediaRoutes)
   .route(`${BETTER_AUTH_BASE_PATH}/callback`, betterAuthCallbackRoutes)
   .notFound(notFound)
