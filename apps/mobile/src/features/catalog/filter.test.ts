@@ -1,6 +1,16 @@
 import { describe, expect, it } from '@jest/globals';
 import { PrimaryColor, SEARCH_LISTINGS_LISTS, SearchListingsQuery } from '@solecheck/contracts';
-import { EMPTY_FILTER, filterChips, filterName, toSearchParams, type CatalogFilter } from './filter';
+import {
+  EMPTY_FILTER,
+  filterChips,
+  filterName,
+  MAX_FILTER_VALUES,
+  normalisePrice,
+  sameFilter,
+  toggleValue,
+  toSearchParams,
+  type CatalogFilter,
+} from './filter';
 
 const DUNK = { id: '0193f0a0-0000-7000-8000-00000000000a', brand: 'Nike', label: 'Dunk Low Panda' };
 const FULL: CatalogFilter = {
@@ -111,5 +121,31 @@ describe('filterName (C4)', () => {
     expect(filterName({ ...FULL, brands: ['Nike', 'Jordan', 'Vans', 'Puma'] })).toBe(
       'Nike, Jordan +2 · Dunk Low Panda · US 9, 9,5 a další',
     );
+  });
+});
+
+describe('editing a filter', () => {
+  it('stops at the number of values the API takes', () => {
+    const full = Array.from({ length: MAX_FILTER_VALUES }, (_, index) => index);
+    expect(toggleValue(full, 99)).toBeNull();
+    expect(toggleValue(full, 0)).toHaveLength(MAX_FILTER_VALUES - 1);
+    expect(toggleValue([1], 2)).toEqual([1, 2]);
+  });
+
+  it('puts prices in order and drops ends that limit nothing', () => {
+    const bounds = { min: 500, max: 9000 };
+    const prices = (priceMin: number | null, priceMax: number | null) => {
+      const result = normalisePrice({ ...EMPTY_FILTER, priceMin, priceMax }, bounds);
+      return [result.priceMin, result.priceMax];
+    };
+    expect(prices(6000, 1500)).toEqual([1500, 6000]);
+    expect(prices(500, 9000)).toEqual([null, null]);
+    expect(prices(100, 6000)).toEqual([null, 6000]);
+    expect(prices(null, 1500)).toEqual([null, 1500]);
+  });
+
+  it('recognises the same choice tapped in another order', () => {
+    expect(sameFilter({ ...FULL, sizes: [9.5, 9] }, FULL)).toBe(true);
+    expect(sameFilter({ ...FULL, sizeSystem: 'UK' }, FULL)).toBe(false);
   });
 });

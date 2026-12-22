@@ -1,6 +1,7 @@
 // One module per icon: Metro does not tree-shake, and the package root would
 // bundle every Lucide icon. Icons and stroke follow design.md § 7.7.
 export { default as BookmarkIcon } from 'lucide-react-native/icons/bookmark';
+export { default as BookmarkPlusIcon } from 'lucide-react-native/icons/bookmark-plus';
 export { default as CheckIcon } from 'lucide-react-native/icons/check';
 export { default as ChevronDownIcon } from 'lucide-react-native/icons/chevron-down';
 export { default as ChevronLeftIcon } from 'lucide-react-native/icons/chevron-left';
@@ -19,6 +20,8 @@ export { default as SearchIcon } from 'lucide-react-native/icons/search';
 export { default as SearchXIcon } from 'lucide-react-native/icons/search-x';
 export { default as ShieldCheckIcon } from 'lucide-react-native/icons/shield-check';
 export { default as ShoppingBagIcon } from 'lucide-react-native/icons/shopping-bag';
+export { default as SlidersHorizontalIcon } from 'lucide-react-native/icons/sliders-horizontal';
+export { default as TrashIcon } from 'lucide-react-native/icons/trash-2';
 export { default as TriangleAlertIcon } from 'lucide-react-native/icons/triangle-alert';
 export { default as UserRoundIcon } from 'lucide-react-native/icons/user-round';
 export { default as WifiOffIcon } from 'lucide-react-native/icons/wifi-off';

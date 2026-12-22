@@ -96,6 +96,40 @@ export function yearsLabel(min: number | null, max: number | null): string | nul
   return max === null ? null : `do ${max}`;
 }
 
+const drop = <T>(values: readonly T[], value: T): T[] => values.filter((item) => item !== value);
+
+/** Adds or removes one value; null when the list is full (api.yaml `maxItems`). */
+export function toggleValue<T>(values: readonly T[], value: T, max = MAX_FILTER_VALUES): T[] | null {
+  if (values.includes(value)) return drop(values, value);
+  return values.length < max ? [...values, value] : null;
+}
+
+/** Another choice of brands; a model without its brand could never match, so it goes too. */
+export function withBrands(filter: CatalogFilter, brands: string[]): CatalogFilter {
+  return { ...filter, brands, models: filter.models.filter((model) => brands.includes(model.brand)) };
+}
+
+export type PriceBounds = { min: number; max: number };
+
+/** Prices in the right order, and an end at or past the offered range means no limit there (C2.4). */
+export function normalisePrice(filter: CatalogFilter, bounds: PriceBounds): CatalogFilter {
+  let { priceMin, priceMax } = filter;
+  if (priceMin !== null && priceMax !== null && priceMin > priceMax)
+    [priceMin, priceMax] = [priceMax, priceMin];
+  return {
+    ...filter,
+    priceMin: priceMin !== null && priceMin <= bounds.min ? null : priceMin,
+    priceMax: priceMax !== null && priceMax >= bounds.max ? null : priceMax,
+  };
+}
+
+/** The same choice, whatever the order it was tapped in. */
+export function sameFilter(a: CatalogFilter, b: CatalogFilter): boolean {
+  const key = (filter: CatalogFilter) =>
+    toSearchParams({ q: '', filter, sort: 'newest' }).split('&').sort().join('&');
+  return key(a) === key(b);
+}
+
 export type FilterChip = {
   key: string;
   label: string;
@@ -103,8 +137,6 @@ export type FilterChip = {
   /** The filter without this value. */
   without: CatalogFilter;
 };
-
-const drop = <T>(values: readonly T[], value: T): T[] => values.filter((item) => item !== value);
 
 /** One chip per chosen value, in the order of the C2 sections (design.md C1). */
 export function filterChips(filter: CatalogFilter): FilterChip[] {
@@ -117,11 +149,7 @@ export function filterChips(filter: CatalogFilter): FilterChip[] {
   ) => chips.push({ key, label, kind, without: { ...filter, ...change } });
 
   for (const brand of filter.brands) {
-    add(`brand:${brand}`, brand, {
-      brands: drop(filter.brands, brand),
-      // A model without its brand could never match.
-      models: filter.models.filter((model) => model.brand !== brand),
-    });
+    add(`brand:${brand}`, brand, withBrands(filter, drop(filter.brands, brand)));
   }
   for (const model of filter.models) {
     add(`model:${model.id}`, model.label, { models: drop(filter.models, model) });

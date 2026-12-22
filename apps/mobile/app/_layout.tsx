@@ -1,6 +1,7 @@
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryProvider } from '../src/api/query';
 import { SessionExpiryNotice } from '../src/auth/SessionExpiryNotice';
@@ -11,6 +12,14 @@ import { ToastProvider } from '../src/ui/Toast';
 
 function Navigator() {
   const { colors } = useUiTheme();
+  /** A native sheet (design.md § 8.9); detents are parts of the screen's height. */
+  const sheet = (sheetAllowedDetents: number[]) =>
+    ({
+      presentation: 'formSheet',
+      sheetAllowedDetents,
+      sheetGrabberVisible: true,
+      contentStyle: { backgroundColor: colors.bg.raised },
+    }) as const;
   return (
     <>
       <StatusBar style={colors.statusBar} />
@@ -18,33 +27,11 @@ function Navigator() {
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg.canvas } }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="auth" options={{ presentation: 'modal' }} />
-        <Stack.Screen
-          name="login-required"
-          options={{
-            presentation: 'formSheet',
-            sheetAllowedDetents: [0.6, 1],
-            sheetGrabberVisible: true,
-            contentStyle: { backgroundColor: colors.bg.raised },
-          }}
-        />
-        <Stack.Screen
-          name="verify-required"
-          options={{
-            presentation: 'formSheet',
-            sheetAllowedDetents: [0.6, 1],
-            sheetGrabberVisible: true,
-            contentStyle: { backgroundColor: colors.bg.raised },
-          }}
-        />
-        <Stack.Screen
-          name="sort"
-          options={{
-            presentation: 'formSheet',
-            sheetAllowedDetents: [0.5],
-            sheetGrabberVisible: true,
-            contentStyle: { backgroundColor: colors.bg.raised },
-          }}
-        />
+        <Stack.Screen name="login-required" options={sheet([0.6, 1])} />
+        <Stack.Screen name="verify-required" options={sheet([0.6, 1])} />
+        <Stack.Screen name="filter" options={sheet([1])} />
+        <Stack.Screen name="sort" options={sheet([0.5])} />
+        <Stack.Screen name="saved-filters" options={sheet([0.5, 1])} />
         <Stack.Screen name="legal/[doc]" options={{ presentation: 'modal' }} />
       </Stack>
     </>
@@ -59,16 +46,18 @@ function Navigator() {
 export default function RootLayout() {
   const [fontsLoaded] = useFonts(FONT_ASSETS);
   return (
-    <SafeAreaProvider>
-      <UiThemeProvider fontsLoaded={fontsLoaded}>
-        <ToastProvider>
-          <QueryProvider>
-            <SessionProvider>
-              <Navigator />
-            </SessionProvider>
-          </QueryProvider>
-        </ToastProvider>
-      </UiThemeProvider>
-    </SafeAreaProvider>
+    <GestureHandlerRootView>
+      <SafeAreaProvider>
+        <UiThemeProvider fontsLoaded={fontsLoaded}>
+          <ToastProvider>
+            <QueryProvider>
+              <SessionProvider>
+                <Navigator />
+              </SessionProvider>
+            </QueryProvider>
+          </ToastProvider>
+        </UiThemeProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }

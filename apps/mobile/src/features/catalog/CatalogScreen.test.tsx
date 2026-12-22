@@ -195,6 +195,20 @@ describe('C1 Katalog: search, chips and sort', () => {
     expect(screen.queryByTestId('filter-chips')).toBeNull();
   });
 
+  it('counts the filters in effect on the button to C2', async () => {
+    await renderLoaded(listingPage([listingCard(1)]));
+    expect(screen.queryByTestId('catalog-filter-count')).toBeNull();
+    await act(() => {
+      useCatalogStore.setState({ filter: { ...EMPTY_FILTER, brands: ['Nike'], sizes: [43, 44] } });
+    });
+    expect(screen.getByRole('button', { name: 'Filtr, 3 aktivní' })).toBeOnTheScreen();
+    expect(screen.getByTestId('catalog-filter-count')).toHaveTextContent('3');
+    await fireEvent.press(screen.getByTestId('catalog-filter'));
+    expect(mockRouter.push).toHaveBeenCalledWith('/filter');
+    await fireEvent.press(screen.getByRole('button', { name: 'Uložené filtry' }));
+    expect(mockRouter.push).toHaveBeenCalledWith('/saved-filters');
+  });
+
   it('sorts by the choice in C3', async () => {
     await renderLoaded(listingPage([listingCard(1)]));
     expect(screen.getByTestId('catalog-sort')).toHaveTextContent('Řadit: Nejnovější');

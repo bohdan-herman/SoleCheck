@@ -289,13 +289,14 @@
 - *Тесты:* jest-expo: состояния (загрузка, пусто без фильтров «Zatím tu nic není», пусто с
   фильтрами «Nic jsme nenašli», ошибка, офлайн с кэшем), пагинация.
 
-**M2.6 · Мобильное: C2 Filtr и C4 Uložené filtry** (1 д)
+[x] **M2.6 · Мобильное: C2 Filtr и C4 Uložené filtry** (1 д)
 - *Зависит от:* M2.5, M2.1
 - *Файлы:* `app/filter.tsx`, `app/saved-filters.tsx`, `src/features/catalog/FilterSheet.tsx`,
   `src/state/saved-filters.ts`.
 - *Критерии:* секции в порядке design.md C2 (značka, model, velikost, cena, stav, AI známka, barva,
-  kategorie, pohlaví, rok vydání); «typ prodeje» скрыт (decisions.md); фильтр хранит EU, US/UK
-  показываются, только если выбран ровно один бренд (design Q27); «Zobrazit N párů» — живой `total`;
+  kategorie, pohlaví, rok vydání); «typ prodeje» скрыт (decisions.md); фильтр хранит
+  выбранные размеры и `sizeSystem`, US/UK доступны при любом числе брендов, пересчитывает сервер
+  (`size[]` + `sizeSystem`, design D23); «Zobrazit N párů» — живой `total`;
   «Uložit» — до 10 фильтров на устройстве, 11-й → Alert (D2-11); C4 — применить, удалить.
 - *Тесты:* jest-expo: сериализация фильтра в query, восстановление сохранённого, лимит 10.
 

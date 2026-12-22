@@ -1,5 +1,5 @@
 import type { ListingCard as ListingCardData } from '@solecheck/contracts';
-import { layout, spacing } from '@solecheck/design/tokens';
+import { layout, radius, spacing } from '@solecheck/design/tokens';
 import { countCs } from '@solecheck/domain';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { useRouter } from 'expo-router';
@@ -12,7 +12,15 @@ import { SORT_LABELS } from '../../labels/catalog';
 import { useOnline } from '../../net/online';
 import { useCatalogStore } from '../../state/catalog';
 import { EmptyState, ErrorState } from '../../ui/EmptyState';
-import { ChevronDownIcon, PackageOpenIcon, SearchXIcon, WifiOffIcon } from '../../ui/icons';
+import { IconButton } from '../../ui/IconButton';
+import {
+  BookmarkIcon,
+  ChevronDownIcon,
+  PackageOpenIcon,
+  SearchXIcon,
+  SlidersHorizontalIcon,
+  WifiOffIcon,
+} from '../../ui/icons';
 import { OfflineBanner } from '../../ui/OfflineBanner';
 import { SearchField } from '../../ui/SearchField';
 import { SkeletonBlock } from '../../ui/Skeleton';
@@ -100,6 +108,47 @@ function NothingFound() {
         },
       }}
     />
+  );
+}
+
+/** Opens C2; the badge counts the filters in effect, as many as there are chips. */
+function FilterButton({ active }: { active: number }) {
+  const router = useRouter();
+  const colors = useColors();
+  return (
+    <View>
+      <IconButton
+        testID="catalog-filter"
+        icon={SlidersHorizontalIcon}
+        variant="inverse"
+        label={active === 0 ? 'Filtr' : `Filtr, ${countCs(active, 'active')}`}
+        onPress={() => {
+          router.push('/filter');
+        }}
+      />
+      {active === 0 ? null : (
+        <View
+          testID="catalog-filter-count"
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: -spacing[1],
+            right: -spacing[1],
+            minWidth: spacing[5],
+            minHeight: spacing[5],
+            paddingHorizontal: spacing[1],
+            borderRadius: radius.full,
+            backgroundColor: colors.accent.solid,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Text variant="badge" color={colors.accent.onSolid}>
+            {active}
+          </Text>
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -191,6 +240,14 @@ export function CatalogScreen() {
             }}
           >
             <Wordmark />
+            <IconButton
+              testID="catalog-saved"
+              icon={BookmarkIcon}
+              label="Uložené filtry"
+              onPress={() => {
+                router.push('/saved-filters');
+              }}
+            />
           </View>
           <View
             style={{
@@ -210,6 +267,7 @@ export function CatalogScreen() {
                 placeholder="Hledat model, značku, SKU…"
               />
             </View>
+            <FilterButton active={filterChips(filter).length} />
           </View>
           <OfflineBanner />
         </Animated.View>

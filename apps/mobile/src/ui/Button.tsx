@@ -1,5 +1,6 @@
 import { layout, opacity, radius, spacing, type ThemeColors } from '@solecheck/design/tokens';
 import { ActivityIndicator, Pressable, View } from 'react-native';
+import type { LucideIcon } from './icons';
 import { Text } from './Text';
 import { useColors } from './theme';
 
@@ -13,6 +14,9 @@ type Props = {
   size?: ButtonSize;
   disabled?: boolean;
   loading?: boolean;
+  icon?: LucideIcon;
+  /** A spinner beside the label; unlike `loading`, the button still works. */
+  busy?: boolean;
   testID?: string;
 };
 
@@ -49,6 +53,8 @@ export function Button({
   size = 'lg',
   disabled = false,
   loading = false,
+  icon: Icon,
+  busy = false,
   testID,
 }: Props) {
   const colors = useColors();
@@ -60,7 +66,7 @@ export function Button({
       disabled={inactive}
       accessibilityRole="button"
       accessibilityLabel={loading ? `${label}, načítání` : label}
-      accessibilityState={{ disabled: inactive, busy: loading }}
+      accessibilityState={{ disabled: inactive, busy: loading || busy }}
       style={({ pressed }) => {
         const c = variantColors(colors, variant, pressed);
         return {
@@ -80,8 +86,10 @@ export function Button({
         return loading ? (
           <ActivityIndicator color={c.fg} />
         ) : (
-          <View>
-            <Text variant="button" color={c.fg}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing[2] }}>
+            {busy ? <ActivityIndicator size="small" color={c.fg} /> : null}
+            {Icon ? <Icon size={layout.iconSize.md} strokeWidth={layout.iconStroke} color={c.fg} /> : null}
+            <Text variant="button" align="center" color={c.fg}>
               {label}
             </Text>
           </View>

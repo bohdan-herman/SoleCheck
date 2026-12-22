@@ -16,6 +16,8 @@ type Props = Pick<
   | 'returnKeyType'
   | 'onSubmitEditing'
   | 'editable'
+  | 'placeholder'
+  | 'maxLength'
 > & {
   label: string;
   error?: string | null | undefined;
@@ -24,6 +26,9 @@ type Props = Pick<
   secure?: boolean;
   /** Text before the value, e.g. «+420». */
   prefix?: string | undefined;
+  /** Text after the value, e.g. «Kč». */
+  suffix?: string;
+  onBlur?: () => void;
   inputRef?: Ref<TextInputInstance>;
   testID?: string;
 };
@@ -33,7 +38,18 @@ type Props = Pick<
  * `border.strong` (2 px `border.focus` when focused); an error turns the
  * outline `danger.solid` and shows icon + text below (announced).
  */
-export function Input({ label, error, helper, secure = false, prefix, inputRef, testID, ...props }: Props) {
+export function Input({
+  label,
+  error,
+  helper,
+  secure = false,
+  prefix,
+  suffix,
+  onBlur,
+  inputRef,
+  testID,
+  ...props
+}: Props) {
   const { colors, fontsLoaded } = useUiTheme();
   const [focused, setFocused] = useState(false);
   const [revealed, setRevealed] = useState(false);
@@ -68,6 +84,7 @@ export function Input({ label, error, helper, secure = false, prefix, inputRef, 
           }}
           onBlur={() => {
             setFocused(false);
+            onBlur?.();
           }}
           style={{
             flex: 1,
@@ -77,6 +94,7 @@ export function Input({ label, error, helper, secure = false, prefix, inputRef, 
             ...(fontsLoaded ? { fontFamily: typography.body.fontFamily } : {}),
           }}
         />
+        {suffix ? <Text tone="secondary">{suffix}</Text> : null}
         {secure ? (
           <Pressable
             onPress={() => {
