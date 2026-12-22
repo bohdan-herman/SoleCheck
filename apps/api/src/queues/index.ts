@@ -1,11 +1,19 @@
 import { log } from '../server/security/log.ts';
+import { consumeAiChecks, consumeDeadAiChecks } from './ai-checks.ts';
 
-/**
- * Queue consumers (architecture.md § 9.2, § 11.2) arrive with M3.5 (ai-checks
- * and its DLQ) and M4.4 (notifications). Until then nothing produces messages;
- * should one arrive, it is retried rather than dropped, so no work is lost.
- */
-export function handleQueue(batch: MessageBatch): void {
-  log('warn', { event: 'queue_unhandled', queue: batch.queue, count: batch.messages.length });
-  batch.retryAll();
+/** Preview has queues of its own, named with this suffix (wrangler.jsonc). */
+const PREVIEW_SUFFIX = /-preview$/;
+
+export async function handleQueue(batch: MessageBatch, env: Env): Promise<void> {
+  switch (batch.queue.replace(PREVIEW_SUFFIX, '')) {
+    case 'ai-checks':
+      return consumeAiChecks(batch, env);
+    case 'ai-checks-dlq':
+      return consumeDeadAiChecks(batch, env);
+    default:
+      // `notifications` arrives with M4.4. Nothing produces into it yet; should
+      // a message come, it is retried rather than dropped, so no work is lost.
+      log('warn', { event: 'queue_unhandled', queue: batch.queue, count: batch.messages.length });
+      batch.retryAll();
+  }
 }

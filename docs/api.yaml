@@ -903,7 +903,6 @@ paths:
     get:
       tags: [selling]
       operationId: listListingAiChecks
-      x-not-implemented-yet: M3.5
       summary: История проверок своего объявления (новые первыми). Админ — любого
       responses:
         '200':

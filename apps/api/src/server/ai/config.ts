@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ConfigError } from '../../config.ts';
 import { MOCK_MODEL_ID, modelVersionOf } from './models.ts';
+import { isKnownPrompt } from './prompt.ts';
 
 /**
  * Settings of the AI check (architecture.md § 9, § 14.1), read by the submit
@@ -12,7 +13,7 @@ const AiConfigSchema = z
     APP_ENV: z.enum(['development', 'preview', 'production']),
     AI_MODE: z.enum(['workers-ai', 'mock']),
     AI_MODEL_ID: z.string().min(1),
-    AI_PROMPT_VERSION: z.string().regex(/^p\d{1,3}$/),
+    AI_PROMPT_VERSION: z.string().refine(isKnownPrompt),
     AI_REVIEW_THRESHOLD_PCT: z.coerce.number().min(0).max(100),
     AI_DAILY_CAP: z.coerce.number().int().min(0).max(1_000_000),
   })

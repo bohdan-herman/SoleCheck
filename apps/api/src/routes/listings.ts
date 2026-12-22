@@ -5,6 +5,7 @@ import { readAiConfig } from '../server/ai/config.ts';
 import { enqueueAiChecks } from '../server/ai/queue-message.ts';
 import { actorOf, authOf, optionalAuth, requireAuth, visitorOf } from '../server/auth/context.ts';
 import { requirePolicy } from '../server/auth/policies.ts';
+import { listAiChecks } from '../server/catalog/ai-check.ts';
 import { getListingDetail, type DetailContext } from '../server/catalog/listing-detail.ts';
 import { searchListings } from '../server/catalog/search-listings.ts';
 import { withRequestContext, type Tx } from '../server/db/request-context.ts';
@@ -84,6 +85,14 @@ const sellingRoutes = new Hono<AppEnv>()
     const check = await asSeller(c, (tx, _ctx, sellerId) => submitListing(tx, sellerId, listingId, config));
     await enqueueAiChecks(c.env.AI_CHECKS_QUEUE, [{ aiCheckId: check.id, listingId }]);
     return c.json(check, 202);
+  })
+  .get('/:listingId/ai-checks', requireAuth, apiRateLimit, async (c) => {
+    const listingId = resourceId(c.req.param('listingId'));
+    const { userId, role } = authOf(c);
+    const items = await withRequestContext(c.get('services').prisma, actorOf(authOf(c)), (tx) =>
+      listAiChecks(tx, { userId, isAdmin: role === 'admin' }, listingId),
+    );
+    return c.json({ items });
   })
   .post('/:listingId/unsubmit', requireAuth, apiRateLimit, requirePolicy('listing.manage'), async (c) => {
     const listingId = resourceId(c.req.param('listingId'));

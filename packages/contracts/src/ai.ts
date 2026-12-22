@@ -1,3 +1,4 @@
+import { DEFECT_CODES, PHOTO_ANGLES } from '@solecheck/domain';
 import { z } from 'zod';
 
 /**
@@ -6,22 +7,10 @@ import { z } from 'zod';
  * constrained decoding is a model-side promise, not a guarantee (spike S2,
  * docs/spikes/m0.md).
  */
-export const AiAngle = z.enum(['side', 'toe', 'heel', 'sole', 'label', 'box']);
+export const AiAngle = z.enum(PHOTO_ANGLES);
 export type AiAngle = z.infer<typeof AiAngle>;
 
-export const AiDefectCode = z.enum([
-  'sole_separation',
-  'midsole_dirt',
-  'toe_crease',
-  'heel_wear',
-  'outsole_wear',
-  'upper_stain',
-  'upper_tear',
-  'yellowing',
-  'missing_laces',
-  'box_damage',
-  'other',
-]);
+export const AiDefectCode = z.enum(DEFECT_CODES);
 export type AiDefectCode = z.infer<typeof AiDefectCode>;
 
 export const AiDefectSeverity = z.enum(['minor', 'moderate', 'major']);

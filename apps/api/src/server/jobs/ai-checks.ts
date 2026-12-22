@@ -1,3 +1,4 @@
+import { giveUpCheck } from '../ai/check.ts';
 import { enqueueAiChecks } from '../ai/queue-message.ts';
 import type { AppPrismaClient } from '../db/client.ts';
 import { withSystemContext } from '../db/request-context.ts';
@@ -33,4 +34,28 @@ export async function resendLostChecks(
     lost.map(({ id, listingId }) => ({ aiCheckId: id, listingId })),
   );
   if (sent) log('warn', { event: 'ai_checks_resent', count: lost.length });
+}
+
+/** All four attempts with their pauses take under 15 minutes. */
+export const STUCK_AFTER_MS = 30 * 60_000;
+
+/**
+ * Cron: checks that were started and never finished, because the Worker died
+ * in the middle or the retry got lost. A person takes over; asking the model
+ * again could go on, and cost, forever.
+ */
+export async function giveUpStuckChecks(prisma: AppPrismaClient, now = new Date()): Promise<void> {
+  const stuck = await withSystemContext(prisma, (tx) =>
+    tx.aiCheck.findMany({
+      where: {
+        status: { in: ['queued', 'running'] },
+        attempts: { gt: 0 },
+        createdAt: { lt: new Date(now.getTime() - STUCK_AFTER_MS) },
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, listingId: true },
+      take: MAX_PER_RUN,
+    }),
+  );
+  for (const { id, listingId } of stuck) await giveUpCheck(prisma, { aiCheckId: id, listingId });
 }

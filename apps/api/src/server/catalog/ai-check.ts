@@ -5,10 +5,12 @@ import {
   type AiCardDefect,
   type AiCardPublic,
   type AiCheck,
-  type AiCheckStatus,
 } from '@solecheck/contracts';
+import { DEFECT_LABELS_CS, isDecidedAiCheck, publicAiText } from '@solecheck/domain';
 import { z } from 'zod';
 import type { AiCheck as AiCheckRow } from '../../generated/prisma/client.ts';
+import type { Tx } from '../db/request-context.ts';
+import { ApiError } from '../security/errors.ts';
 
 /** `raw_output` is for the review tools only and never leaves through here. */
 export type AiCheckData = Omit<AiCheckRow, 'rawOutput'>;
@@ -22,11 +24,15 @@ const Details = z
   })
   .nullable();
 
-function defectsOf(check: AiCheckData): AiCardDefect[] {
+/** The model's own words are for admins; everybody else reads the dictionary (§ 9.4). */
+function defectsOf(check: AiCheckData, forAdmin: boolean): AiCardDefect[] {
   return z
     .array(AiDefect)
     .parse(check.defects)
-    .map(({ label_cs, ...defect }) => ({ ...defect, labelCs: label_cs }));
+    .map(({ label_cs, ...defect }) => ({
+      ...defect,
+      labelCs: forAdmin ? label_cs : DEFECT_LABELS_CS[defect.code],
+    }));
 }
 
 /**
@@ -41,15 +47,13 @@ export function toAiCard(check: AiCheckData | null): AiCardPublic | null {
     authenticityPct: check.authenticityPct.toNumber(),
     conditionScore: check.conditionScore,
     verdict: check.verdict,
-    defects: defectsOf(check),
-    summaryCs: Details.parse(check.details)?.summary_cs ?? null,
+    defects: defectsOf(check, false),
+    summaryCs: publicAiText(Details.parse(check.details)?.summary_cs),
     reviewedByHuman: check.status === 'reviewed',
     modelVersion: check.modelVersion,
     checkedAt: (check.reviewedAt ?? check.completedAt ?? check.createdAt).toISOString(),
   };
 }
-
-const UNDECIDED: readonly AiCheckStatus[] = ['queued', 'running', 'needs_review'];
 
 /** The check for its seller or an admin; the seller learns the result only once it is decided (D2-10). */
 export function toAiCheck(check: AiCheckData, isAdmin: boolean): AiCheck {
@@ -61,9 +65,11 @@ export function toAiCheck(check: AiCheckData, isAdmin: boolean): AiCheck {
     modelVersion: check.modelVersion,
     createdAt: check.createdAt.toISOString(),
   };
-  if (!isAdmin && UNDECIDED.includes(check.status)) {
+  if (!isAdmin && !isDecidedAiCheck(check.status)) {
     return {
       ...base,
+      // Used-up attempts would tell that this one waits for a person because the AI failed.
+      attempts: check.status === 'needs_review' ? 1 : check.attempts,
       authenticityPct: null,
       conditionScore: null,
       verdict: null,
@@ -84,17 +90,41 @@ export function toAiCheck(check: AiCheckData, isAdmin: boolean): AiCheck {
     authenticityPct: check.authenticityPct?.toNumber() ?? null,
     conditionScore: check.conditionScore,
     verdict: check.verdict,
-    defects: defectsOf(check),
+    defects: defectsOf(check, isAdmin),
     angleChecks: (details?.angle_checks ?? []).map(({ note_cs, ...angle }) => ({
       ...angle,
-      noteCs: note_cs,
+      // The contract has a string here, so a hidden note is an empty one.
+      noteCs: isAdmin ? note_cs : (publicAiText(note_cs) ?? ''),
     })),
     labelSkuRead: details?.label_sku_read ?? null,
-    summaryCs: details?.summary_cs ?? null,
+    summaryCs: isAdmin ? (details?.summary_cs ?? null) : publicAiText(details?.summary_cs),
     reviewReason: AiReviewReason.nullable().parse(check.reviewReason),
     reviewNote: check.reviewNote,
     reviewedByHuman: check.status === 'reviewed',
     durationMs: check.durationMs,
     completedAt: check.completedAt?.toISOString() ?? null,
   };
+}
+
+/** More than any real listing has; the contract knows no pages here. */
+const MAX_HISTORY = 100;
+
+/** `GET /listings/{id}/ai-checks`, newest first: the seller's own listing, or any for an admin. */
+export async function listAiChecks(
+  tx: Tx,
+  { userId, isAdmin }: { userId: string; isAdmin: boolean },
+  listingId: string,
+): Promise<AiCheck[]> {
+  const listing = await tx.listing.findFirst({
+    where: { id: listingId, ...(isAdmin ? {} : { sellerId: userId }) },
+    select: { id: true },
+  });
+  if (!listing) throw new ApiError(404, 'not_found');
+  const checks = await tx.aiCheck.findMany({
+    where: { listingId },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    omit: { rawOutput: true },
+    take: MAX_HISTORY,
+  });
+  return checks.map((check) => toAiCheck(check, isAdmin));
 }

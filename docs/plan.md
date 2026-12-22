@@ -369,7 +369,7 @@
   `AI_DAILY_CAP` → 429; `unsubmit` только из `queued`.
 - *Тесты:* workerd: очередь (Miniflare), лимиты, переотправка застрявших.
 
-**M3.5 · AI-консьюмер** (1 д)
+[x] **M3.5 · AI-консьюмер** (1 д)
 - *Зависит от:* M3.4, S2
 - *Файлы:* `src/queues/ai-checks.ts`, `server/ai/{prompt.ts,schema.ts,run.ts,models.ts}`,
   `packages/domain/src/ai-rules.ts`, `packages/contracts/src/ai.ts`.

@@ -25,6 +25,11 @@ const ALLOWED_FIELDS = new Set([
   'count',
   'cron',
   'reason',
+  'aiCheckId',
+  'aiMode',
+  'modelVersion',
+  'attempt',
+  'outcome',
 ]);
 const MAX_STRING = 120;
 
