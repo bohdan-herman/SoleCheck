@@ -241,7 +241,7 @@
 
 ## M2. Каталог, фильтр, деталь
 
-**M2.1 · Размерные таблицы и цвета в `domain`** (1 д)
+[x] **M2.1 · Размерные таблицы и цвета в `domain`** (1 д)
 - *Зависит от:* M0.2
 - *Файлы:* `packages/domain/src/sizes/{nike.ts,adidas.ts,new-balance.ts,asics.ts,puma.ts,…,index.ts}`,
   `colors.ts`.

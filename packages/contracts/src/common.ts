@@ -1,3 +1,4 @@
+import { PRIMARY_COLORS, SIZE_SYSTEMS } from '@solecheck/domain';
 import { z } from 'zod';
 
 /**
@@ -29,21 +30,7 @@ export type ProductCategory = z.infer<typeof ProductCategory>;
 export const ProductGender = z.enum(['men', 'women', 'unisex', 'kids']);
 export type ProductGender = z.infer<typeof ProductGender>;
 
-export const PrimaryColor = z.enum([
-  'black',
-  'white',
-  'grey',
-  'beige',
-  'brown',
-  'red',
-  'orange',
-  'yellow',
-  'green',
-  'blue',
-  'purple',
-  'pink',
-  'multi',
-]);
+export const PrimaryColor = z.enum(PRIMARY_COLORS);
 export type PrimaryColor = z.infer<typeof PrimaryColor>;
 
 export const PhotoAngle = z.enum(['side', 'toe', 'heel', 'sole', 'label', 'box']);
@@ -82,6 +69,9 @@ export type ReportStatus = z.infer<typeof ReportStatus>;
 
 export const PayoutStatus = z.enum(['requested', 'approved', 'paid', 'rejected']);
 export type PayoutStatus = z.infer<typeof PayoutStatus>;
+
+export const SizeSystem = z.enum(SIZE_SYSTEMS);
+export type SizeSystem = z.infer<typeof SizeSystem>;
 
 /** EU size, 16–52 in steps of 0.5 (the only size stored, decisions.md #10). */
 export const SizeEu = z
