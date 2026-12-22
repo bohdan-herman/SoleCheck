@@ -1,6 +1,8 @@
 import {
   ChangePasswordInput,
+  ExchangeInput,
   ForgotPasswordInput,
+  GoogleStartQuery,
   LoginInput,
   LogoutInput,
   RegisterInput,
@@ -17,13 +19,39 @@ import {
   resetPassword,
 } from '../server/auth/codes.ts';
 import { authOf, requireAuth } from '../server/auth/context.ts';
+import {
+  completeGoogleSignIn,
+  exchangeCode,
+  startGoogleSignIn,
+  type Redirect,
+} from '../server/auth/google-bridge.ts';
 import { changePassword } from '../server/auth/password-change.ts';
-import { parseJsonBody } from '../server/http/validate.ts';
+import { parseInput, parseJsonBody } from '../server/http/validate.ts';
+import { ApiError } from '../server/security/errors.ts';
 import { clientIp } from '../server/security/client-ip.ts';
 import { authRateLimit } from '../server/security/rate-limit.ts';
 
 function clientOf(c: Context<AppEnv>): ClientInfo {
   return { ip: clientIp(c), userAgent: c.req.header('user-agent') };
+}
+
+/**
+ * The Google steps run in the system browser, not in the app: a failure there
+ * is a small Czech page (api.yaml: «HTML-страница с ошибкой»), not JSON.
+ */
+function browserErrorPage(c: Context<AppEnv>, error: unknown): Response {
+  if (!(error instanceof ApiError) || error.status !== 400) throw error;
+  return c.html(
+    '<!doctype html><html lang="cs"><meta charset="utf-8"><title>SoleCheck</title>' +
+      '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+      '<h1>Přihlášení přes Google se nezdařilo.</h1><p>Vraťte se do aplikace SoleCheck a zkuste to znovu.</p>',
+    400,
+  );
+}
+
+function redirectTo(c: Context<AppEnv>, redirect: Redirect): Response {
+  for (const cookie of redirect.setCookies) c.header('Set-Cookie', cookie, { append: true });
+  return c.redirect(redirect.location, 302);
 }
 
 /** `/api/v1/auth/*` (api.yaml tag `auth`, architecture.md § 10). Thin: parse → limit → service → DTO. */
@@ -63,4 +91,29 @@ export const authRoutes = new Hono<AppEnv>()
     const input = await parseJsonBody(c, ChangePasswordInput);
     await changePassword(c.get('services'), authOf(c), input);
     return c.body(null, 204);
+  })
+  .get('/google/start', authRateLimit, async (c) => {
+    try {
+      const query = parseInput(GoogleStartQuery, c.req.query());
+      return redirectTo(c, await startGoogleSignIn(c.get('services'), query));
+    } catch (error) {
+      return browserErrorPage(c, error);
+    }
+  })
+  .get('/google/complete', async (c) => {
+    try {
+      const state = c.req.query('state') ?? '';
+      const result = await completeGoogleSignIn(
+        c.get('services'),
+        { state, error: c.req.query('error') },
+        c.req.header('cookie'),
+      );
+      return redirectTo(c, result);
+    } catch (error) {
+      return browserErrorPage(c, error);
+    }
+  })
+  .post('/exchange', authRateLimit, async (c) => {
+    const input = await parseJsonBody(c, ExchangeInput);
+    return c.json(await exchangeCode(c.get('services'), input));
   });

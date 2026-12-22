@@ -184,7 +184,7 @@
   integration: `dev:verify-email` отказывает в production.
 - 👤 Аккаунт Resend и `RESEND_API_KEY`.
 
-**M1.3 · Google OAuth (серверный мост + PKCE)** (1 д)
+[x] **M1.3 · Google OAuth (серверный мост + PKCE)** (1 д)
 - *Зависит от:* M1.1, S4
 - *Файлы:* `server/auth/google-bridge.ts`, `routes/auth.ts` (`/auth/google/start`,
   `/auth/google/complete`, `/auth/exchange`).

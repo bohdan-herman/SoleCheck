@@ -8,6 +8,10 @@ export const TEST_BINDINGS = {
   BETTER_AUTH_URL: 'http://localhost:8787',
   AI_MODE: 'mock',
   EMAIL_MODE: 'log-redacted',
+  // The app's two return addresses (architecture.md § 10.3): Android build and an Expo Go dev server.
+  ALLOWED_APP_REDIRECTS: 'solecheck://auth,exp://192.168.1.10:8081/--/auth',
+  // A fictional OAuth client: Google itself is mocked in the tests.
+  GOOGLE_CLIENT_ID: 'test-only-client.apps.googleusercontent.com',
   BETTER_AUTH_SECRET: 'test-only-better-auth-secret-0123456789abcdef',
   REALTIME_TICKET_SECRET: 'test-only-realtime-ticket-secret-0123456789',
   GOOGLE_CLIENT_SECRET: 'test-only-google-client-secret',

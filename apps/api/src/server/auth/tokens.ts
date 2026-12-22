@@ -27,3 +27,17 @@ export async function sha256Base64Url(value: string): Promise<string> {
 export async function signSessionToken(sessionToken: string, secret: string): Promise<string> {
   return `${sessionToken}.${await makeSignature(sessionToken, secret)}`;
 }
+
+/** 256 random bits, base64url (43 characters). */
+export function randomToken(): string {
+  return base64UrlEncode(crypto.getRandomValues(new Uint8Array(32)));
+}
+
+/** Compares two strings without an early exit at the first difference. */
+export function constantTimeEqual(a: string, b: string): boolean {
+  const left = encoder.encode(a);
+  const right = encoder.encode(b);
+  let diff = left.length ^ right.length;
+  for (let i = 0; i < Math.max(left.length, right.length); i += 1) diff |= (left[i] ?? 0) ^ (right[i] ?? 0);
+  return diff === 0;
+}

@@ -298,7 +298,6 @@ paths:
     get:
       tags: [auth]
       operationId: googleStart
-      x-not-implemented-yet: M1.3
       security: []
       summary: Начало Google OAuth (открывается в системном браузере)
       description: |
@@ -328,7 +327,6 @@ paths:
     get:
       tags: [auth]
       operationId: googleComplete
-      x-not-implemented-yet: M1.3
       security: []
       summary: Внутренний шаг после callback Better Auth; выдаёт одноразовый код и редиректит в приложение
       parameters:
@@ -343,7 +341,6 @@ paths:
     post:
       tags: [auth]
       operationId: exchangeCode
-      x-not-implemented-yet: M1.3
       security: []
       summary: Обмен одноразового кода (60 с, одно использование) + PKCE verifier на сессию
       requestBody:

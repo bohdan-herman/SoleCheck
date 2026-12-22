@@ -1,0 +1,260 @@
+import { ApiErrorBody, AuthSession } from '@solecheck/contracts';
+import { TERMS_VERSION } from '@solecheck/domain';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { responseSchemaPointer, validateAgainst } from '../../test/openapi.ts';
+import { withSystemContext } from '../server/db/request-context.ts';
+import { LogRedactedMailer } from '../server/notify/mailer.ts';
+import { apiJson, registerUser, uniqueEmail } from '../test/auth.ts';
+import { testPrisma } from '../test/db.ts';
+import {
+  Browser,
+  locationOf,
+  mockGoogle,
+  pkcePair,
+  runGoogleFlow,
+  type GoogleProfile,
+} from '../test/google.ts';
+
+/** plan.md M1.3: the Google bridge with PKCE against a mocked Google token endpoint. */
+const prisma = testPrisma(2);
+afterAll(() => prisma.$disconnect());
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+function profile(overrides: Partial<GoogleProfile> = {}): GoogleProfile {
+  return {
+    sub: `google-${crypto.randomUUID()}`,
+    email: uniqueEmail(),
+    email_verified: true,
+    name: 'Petr Googlový',
+    ...overrides,
+  };
+}
+
+async function exchange(code: string, codeVerifier: string) {
+  return apiJson('/auth/exchange', { code, codeVerifier });
+}
+
+async function signInWithGoogle(google: GoogleProfile, redirectUri?: string) {
+  mockGoogle(google);
+  const { verifier, challenge } = await pkcePair();
+  const target = await runGoogleFlow(new Browser(), { challenge, ...(redirectUri ? { redirectUri } : {}) });
+  return { target, verifier, code: target.searchParams.get('code') ?? '' };
+}
+
+describe('Google sign-in through the bridge', () => {
+  it('creates the account and hands the app a session for code + verifier', async () => {
+    const google = profile();
+    const { tokenRequests } = mockGoogle(google);
+    const { verifier, challenge } = await pkcePair();
+    const browser = new Browser();
+    const target = await runGoogleFlow(browser, { challenge });
+    expect(`${target.protocol}//${target.host}`).toBe('solecheck://auth');
+    const code = target.searchParams.get('code') ?? '';
+    expect(code).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(tokenRequests).toHaveLength(1);
+    // The system browser keeps no session of ours.
+    expect(browser.has('session_token')).toBe(false);
+
+    const res = await exchange(code, verifier);
+    expect(res.status).toBe(200);
+    const body: unknown = await res.json();
+    expect(validateAgainst(responseSchemaPointer('post', '/auth/exchange', 200), body)).toEqual([]);
+    const session = AuthSession.parse(body);
+    expect(session.user).toMatchObject({
+      email: google.email,
+      name: google.name,
+      emailVerified: true,
+      hasPassword: false,
+      providers: ['google'],
+      role: 'customer',
+    });
+    // The token works on the API.
+    expect((await apiJson('/auth/logout', {}, { token: session.token })).status).toBe(204);
+  });
+
+  it('keeps no Google tokens and records the terms version', async () => {
+    const google = profile();
+    const { code, verifier } = await signInWithGoogle(google);
+    const { user } = AuthSession.parse(await (await exchange(code, verifier)).json());
+    const row = await withSystemContext(prisma, (tx) =>
+      tx.user.findUniqueOrThrow({
+        where: { id: user.id },
+        select: {
+          termsVersion: true,
+          accounts: {
+            select: {
+              providerId: true,
+              accountId: true,
+              accessToken: true,
+              refreshToken: true,
+              idToken: true,
+            },
+          },
+        },
+      }),
+    );
+    expect(row.termsVersion).toBe(TERMS_VERSION);
+    expect(row.accounts).toEqual([
+      { providerId: 'google', accountId: google.sub, accessToken: null, refreshToken: null, idToken: null },
+    ]);
+  });
+
+  it('returns to Expo Go (exp://…/--/auth) when that address is allowed', async () => {
+    const { target, code, verifier } = await signInWithGoogle(profile(), 'exp://192.168.1.10:8081/--/auth');
+    expect(target.href.startsWith('exp://192.168.1.10:8081/--/auth?code=')).toBe(true);
+    expect((await exchange(code, verifier)).status).toBe(200);
+  });
+
+  it('signs a returning Google user in to the same account', async () => {
+    const google = profile();
+    const first = await signInWithGoogle(google);
+    const a = AuthSession.parse(await (await exchange(first.code, first.verifier)).json());
+    const second = await signInWithGoogle(google);
+    const b = AuthSession.parse(await (await exchange(second.code, second.verifier)).json());
+    expect(b.user.id).toBe(a.user.id);
+  });
+});
+
+describe('the one-time code', () => {
+  it('works once: a second exchange is 400 invalid_code', async () => {
+    const { code, verifier } = await signInWithGoogle(profile());
+    expect((await exchange(code, verifier)).status).toBe(200);
+    const again = await exchange(code, verifier);
+    expect(again.status).toBe(400);
+    expect(ApiErrorBody.parse(await again.json()).error.code).toBe('invalid_code');
+  });
+
+  it('is not exchanged without the right verifier, and the wrong one burns it and its session', async () => {
+    const { code, verifier } = await signInWithGoogle(profile());
+    const { verifier: otherVerifier } = await pkcePair();
+    const wrong = await exchange(code, otherVerifier);
+    expect(wrong.status).toBe(400);
+    expect(validateAgainst(responseSchemaPointer('post', '/auth/exchange', 400), await wrong.json())).toEqual(
+      [],
+    );
+    expect((await exchange(code, verifier)).status).toBe(400);
+  });
+
+  it('expires after 60 seconds', async () => {
+    const { code, verifier } = await signInWithGoogle(profile());
+    await withSystemContext(prisma, (tx) =>
+      tx.authVerification.updateMany({
+        where: { identifier: { startsWith: 'google-exchange:' }, expiresAt: { gt: new Date() } },
+        data: { expiresAt: new Date(Date.now() - 1_000) },
+      }),
+    );
+    expect((await exchange(code, verifier)).status).toBe(400);
+  });
+
+  it('is stored only as a hash', async () => {
+    const { code } = await signInWithGoogle(profile());
+    const leaked = await withSystemContext(prisma, (tx) =>
+      tx.authVerification.count({
+        where: { OR: [{ identifier: { contains: code } }, { value: { contains: code } }] },
+      }),
+    );
+    expect(leaked).toBe(0);
+  });
+
+  it('rejects an unknown code', async () => {
+    const { verifier } = await pkcePair();
+    expect((await exchange('x'.repeat(43), verifier)).status).toBe(400);
+  });
+});
+
+describe('redirect_uri allowlist', () => {
+  it('answers 400 with a page for an address outside ALLOWED_APP_REDIRECTS', async () => {
+    const { challenge } = await pkcePair();
+    for (const redirectUri of [
+      'https://evil.example/auth',
+      'solecheck://auth/../x',
+      'solecheck://auth?x=1',
+    ]) {
+      const res = await new Browser().get(
+        `/api/v1/auth/google/start?${new URLSearchParams({
+          redirect_uri: redirectUri,
+          code_challenge: challenge,
+          code_challenge_method: 'S256',
+        }).toString()}`,
+      );
+      expect(res.status).toBe(400);
+      expect(res.headers.get('content-type')).toContain('text/html');
+      expect(await res.text()).toContain('Přihlášení přes Google se nezdařilo');
+    }
+  });
+
+  it('requires an S256 challenge', async () => {
+    const res = await new Browser().get(
+      '/api/v1/auth/google/start?redirect_uri=solecheck%3A%2F%2Fauth&code_challenge=short&code_challenge_method=plain',
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it('refuses a forged state at /complete', async () => {
+    const res = await new Browser().get(
+      '/api/v1/auth/google/complete?state=eyJyIjoiaHR0cHM6Ly9ldmlsIn0.forged',
+    );
+    expect(res.status).toBe(400);
+    expect(res.headers.get('location')).toBeNull();
+  });
+});
+
+describe('failures come back to the app as error=oauth_failed', () => {
+  it('when the user cancels at Google', async () => {
+    mockGoogle(profile());
+    const { challenge } = await pkcePair();
+    const target = await runGoogleFlow(new Browser(), { challenge, googleError: 'access_denied' });
+    expect(target.searchParams.get('error')).toBe('oauth_failed');
+    expect(target.searchParams.get('code')).toBeNull();
+  });
+});
+
+describe('account linking (architecture.md § 10.3)', () => {
+  async function verifiedPasswordUser() {
+    vi.spyOn(LogRedactedMailer.prototype, 'send').mockResolvedValue('sent');
+    const user = await registerUser();
+    await withSystemContext(prisma, (tx) =>
+      tx.user.update({ where: { id: user.session.user.id }, data: { emailVerified: true } }),
+    );
+    return user;
+  }
+
+  it('links Google to the existing account when Google has verified the address', async () => {
+    const user = await verifiedPasswordUser();
+    const { code, verifier } = await signInWithGoogle(profile({ email: user.email }));
+    const session = AuthSession.parse(await (await exchange(code, verifier)).json());
+    expect(session.user.id).toBe(user.session.user.id);
+    expect(session.user.providers).toEqual(['credential', 'google']);
+  });
+
+  it('does not link when Google has not verified the address', async () => {
+    const user = await verifiedPasswordUser();
+    const { target } = await signInWithGoogle(profile({ email: user.email, email_verified: false }));
+    expect(target.searchParams.get('error')).toBe('oauth_failed');
+    const accounts = await withSystemContext(prisma, (tx) =>
+      tx.authAccount.count({ where: { userId: user.session.user.id, providerId: 'google' } }),
+    );
+    expect(accounts).toBe(0);
+  });
+
+  it('does not link to a local account whose address was never verified (pre-registration takeover)', async () => {
+    vi.spyOn(LogRedactedMailer.prototype, 'send').mockResolvedValue('sent');
+    const squatter = await registerUser();
+    const { target } = await signInWithGoogle(profile({ email: squatter.email }));
+    expect(target.searchParams.get('error')).toBe('oauth_failed');
+  });
+});
+
+describe('Better Auth routes', () => {
+  it('exposes only the Google callback, not sign-up or sign-in', async () => {
+    for (const path of ['/api/auth/sign-up/email', '/api/auth/sign-in/email', '/api/auth/get-session']) {
+      const res = await new Browser().get(path);
+      expect(res.status).toBe(404);
+    }
+    const res = await new Browser().get('/api/auth/callback/google');
+    expect(res.status).toBe(302);
+    expect(locationOf(res).searchParams.get('error')).toBe('state_not_found');
+  });
+});

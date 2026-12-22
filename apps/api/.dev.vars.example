@@ -6,7 +6,10 @@ APP_ENV=development
 PUBLIC_API_URL=http://localhost:8787
 BETTER_AUTH_URL=http://localhost:8787
 # Expo Go returns to exp://<this Mac's LAN IP>:8081/--/auth (architecture.md § 10.3).
+# Exact matches only, comma-separated, e.g. solecheck://auth,exp://192.168.1.10:8081/--/auth
 ALLOWED_APP_REDIRECTS=solecheck://auth
+# Web OAuth client of Google (not a secret). Empty: «Pokračovat přes Google» returns error=oauth_failed.
+GOOGLE_CLIENT_ID=
 AI_MODE=mock
 # No mail leaves the machine locally; the log records only that a mail was sent (D2-1).
 EMAIL_MODE=log-redacted

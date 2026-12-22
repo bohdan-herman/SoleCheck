@@ -3,6 +3,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { readConfig } from './config.ts';
 import type { AppEnv } from './env.ts';
 import { authRoutes } from './routes/auth.ts';
+import { betterAuthCallbackRoutes } from './routes/better-auth.ts';
 import { configRoutes } from './routes/config.ts';
 import { healthRoutes } from './routes/health.ts';
 import { errorResponse, notFound, onError } from './server/security/errors.ts';
@@ -10,6 +11,7 @@ import { securityHeaders } from './server/security/headers.ts';
 import { requestLogger } from './server/security/log.ts';
 import { requestId } from './server/security/request-id.ts';
 import { RequestServices } from './server/services.ts';
+import { BETTER_AUTH_BASE_PATH } from './server/auth/better-auth.ts';
 
 export const API_BASE_PATH = '/api/v1';
 
@@ -37,5 +39,6 @@ export const app = new Hono<AppEnv>()
   .route(`${API_BASE_PATH}/health`, healthRoutes)
   .route(`${API_BASE_PATH}/config`, configRoutes)
   .route(`${API_BASE_PATH}/auth`, authRoutes)
+  .route(`${BETTER_AUTH_BASE_PATH}/callback`, betterAuthCallbackRoutes)
   .notFound(notFound)
   .onError(onError);
