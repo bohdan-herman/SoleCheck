@@ -342,6 +342,8 @@ model Product {
 /// SQL CHECKs: size 16–52 in 0.5 steps; price 100–500 000; sale_type = 'fixed';
 /// description ≤ 1000; complete unless draft; active ⇒ current_ai_check_id;
 /// sold ⇒ sold_order_id; reserved_payment_id and reserved_until set together.
+/// SQL: partial indexes (published_at DESC, id) and (price_czk, id) WHERE status = 'active' (0003):
+/// the only ones the catalogue can use under RLS, where enum `=` is not leakproof.
 model Listing {
   id                String            @id @default(dbgenerated("uuidv7()")) @db.Uuid
   productId         String            @map("product_id") @db.Uuid

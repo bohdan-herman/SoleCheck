@@ -578,7 +578,6 @@ paths:
     get:
       tags: [catalog]
       operationId: searchListings
-      x-not-implemented-yet: M2.3
       security: [{ bearer: [] }, {}]
       summary: Публичный каталог объявлений (status active и sold) с фильтрами
       description: |

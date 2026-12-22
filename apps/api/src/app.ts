@@ -7,6 +7,7 @@ import { betterAuthCallbackRoutes } from './routes/better-auth.ts';
 import { catalogRoutes } from './routes/catalog.ts';
 import { configRoutes } from './routes/config.ts';
 import { healthRoutes } from './routes/health.ts';
+import { listingRoutes } from './routes/listings.ts';
 import { meRoutes } from './routes/me.ts';
 import { API_BASE_PATH } from './server/http/paths.ts';
 import { errorResponse, notFound, onError } from './server/security/errors.ts';
@@ -42,6 +43,7 @@ export const app = new Hono<AppEnv>()
   .route(`${API_BASE_PATH}/auth`, authRoutes)
   .route(`${API_BASE_PATH}/me`, meRoutes)
   .route(API_BASE_PATH, catalogRoutes)
+  .route(`${API_BASE_PATH}/listings`, listingRoutes)
   .route(`${BETTER_AUTH_BASE_PATH}/callback`, betterAuthCallbackRoutes)
   .notFound(notFound)
   .onError(onError);

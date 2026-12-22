@@ -5,6 +5,7 @@ import { responseSchemaPointer, validateAgainst } from '../../test/openapi.ts';
 import { getFacets } from '../server/catalog/facets.ts';
 import { withSystemContext } from '../server/db/request-context.ts';
 import { CATALOG_CACHE_CONTROL } from '../server/security/headers.ts';
+import { queryString } from '../test/api.ts';
 import { apiJson, registerUser } from '../test/auth.ts';
 import { testPrisma } from '../test/db.ts';
 import { createActiveListing, createDraft, createProduct, createUser } from '../test/fixtures.ts';
@@ -16,16 +17,8 @@ afterAll(() => prisma.$disconnect());
 /** The database is shared by all tests: a brand of its own keeps each group to its own rows. */
 const uniqueBrand = (name: string) => `${name} ${crypto.randomUUID().slice(0, 8)}`;
 
-const query = (params: Record<string, string | string[]>) => {
-  const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    for (const item of Array.isArray(value) ? value : [value]) search.append(key, item);
-  }
-  return search.toString();
-};
-
 async function products(params: Record<string, string | string[]>, token?: string) {
-  const res = await apiJson(`/products?${query(params)}`, undefined, token ? { token } : {});
+  const res = await apiJson(`/products?${queryString(params)}`, undefined, token ? { token } : {});
   expect(res.status).toBe(200);
   const body: unknown = await res.json();
   expect(validateAgainst(responseSchemaPointer('get', '/products', 200), body)).toEqual([]);
@@ -117,21 +110,21 @@ describe('GET /products', () => {
   it('refuses a cursor of another query, a forged one and garbage', async () => {
     const { nextCursor } = await products({ brand, limit: '1' });
     const valid = encodeURIComponent(nextCursor ?? '');
-    await expectInvalid(`/products?${query({ brand: other, limit: '1' })}&cursor=${valid}`);
-    await expectInvalid(`/products?${query({ brand, limit: '1', sort: 'popular' })}&cursor=${valid}`);
-    await expectInvalid(`/products?${query({ brand })}&cursor=garbage`);
+    await expectInvalid(`/products?${queryString({ brand: other, limit: '1' })}&cursor=${valid}`);
+    await expectInvalid(`/products?${queryString({ brand, limit: '1', sort: 'popular' })}&cursor=${valid}`);
+    await expectInvalid(`/products?${queryString({ brand })}&cursor=garbage`);
     const { f } = JSON.parse(atob((nextCursor ?? '').replaceAll('-', '+').replaceAll('_', '/'))) as {
       f: string;
     };
     const forged = btoa(JSON.stringify({ f, p: { brand: 1, model: null, id: "' or true --" } }));
-    await expectInvalid(`/products?${query({ brand, limit: '1', cursor: forged })}`);
+    await expectInvalid(`/products?${queryString({ brand, limit: '1', cursor: forged })}`);
   });
 
   it('validates lengths, counts and repeated scalars', async () => {
     await expectInvalid('/products?q=a');
     await expectInvalid(`/products?q=${'a'.repeat(81)}`);
     await expectInvalid(`/products?brand=${'a'.repeat(51)}`);
-    await expectInvalid(`/products?${query({ brand: Array.from({ length: 21 }, (_, i) => `b${i}`) })}`);
+    await expectInvalid(`/products?${queryString({ brand: Array.from({ length: 21 }, (_, i) => `b${i}`) })}`);
     await expectInvalid('/products?limit=51');
     await expectInvalid('/products?sort=name&sort=popular');
     await expectInvalid('/products?includeArchived=1');
@@ -153,7 +146,7 @@ describe('GET /products', () => {
   });
 
   it('treats an invalid token as a guest', async () => {
-    const res = await apiJson(`/products?${query({ brand })}`, undefined, { token: 'not-a-token' });
+    const res = await apiJson(`/products?${queryString({ brand })}`, undefined, { token: 'not-a-token' });
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe(CATALOG_CACHE_CONTROL);
   });
