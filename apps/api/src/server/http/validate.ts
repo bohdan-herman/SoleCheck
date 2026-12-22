@@ -63,3 +63,16 @@ export async function parseJsonBody<S extends z.ZodType>(
   }
   return parseInput(schema, body);
 }
+
+/** The version in `If-Match` (api.yaml `IfMatch`), quoted like an ETag or bare; null when absent or `*`. */
+export function ifMatchVersion(c: Context): number | null {
+  const header = c.req.header('if-match')?.trim();
+  if (header === undefined || header === '*') return null;
+  const version = /^(?:"(\d{1,9})"|(\d{1,9}))$/.exec(header);
+  if (!version) {
+    throw new ApiError(400, 'validation_failed', undefined, {
+      issues: [{ path: 'If-Match', message: 'must be the version of the listing' }],
+    });
+  }
+  return Number(version[1] ?? version[2]);
+}

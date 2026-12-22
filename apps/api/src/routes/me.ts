@@ -1,11 +1,12 @@
-import { UpdateMeInput } from '@solecheck/contracts';
+import { MyListingsQuery, UpdateMeInput } from '@solecheck/contracts';
 import { Hono } from 'hono';
 import type { AppEnv } from '../env.ts';
 import { actorOf, authOf, requireAuth } from '../server/auth/context.ts';
 import { getMe, updateMe } from '../server/auth/me.ts';
 import { requirePolicy } from '../server/auth/policies.ts';
 import { withRequestContext } from '../server/db/request-context.ts';
-import { parseJsonBody } from '../server/http/validate.ts';
+import { parseJsonBody, parseQuery } from '../server/http/validate.ts';
+import { listMyListings } from '../server/listings/mine.ts';
 import { apiRateLimit } from '../server/security/rate-limit.ts';
 
 /**
@@ -26,6 +27,15 @@ export const meRoutes = new Hono<AppEnv>()
     return c.json(
       await withRequestContext(c.get('services').prisma, actorOf(ctx), (tx) =>
         updateMe(tx, ctx.userId, input),
+      ),
+    );
+  })
+  .get('/listings', requirePolicy('listing.manage'), async (c) => {
+    const ctx = authOf(c);
+    const query = parseQuery(c, MyListingsQuery, ['status']);
+    return c.json(
+      await withRequestContext(c.get('services').prisma, actorOf(ctx), (tx) =>
+        listMyListings(tx, c.get('config').PUBLIC_API_URL, ctx.userId, query),
       ),
     );
   });

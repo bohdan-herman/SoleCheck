@@ -1,3 +1,4 @@
+import { LISTING_DESCRIPTION_MAX, LISTING_PRICE_MAX_CZK, LISTING_PRICE_MIN_CZK } from '@solecheck/domain';
 import { z } from 'zod';
 import { AiDefectCode, AiDefectSeverity } from './ai.ts';
 import { BrandName, MAX_FILTER_VALUES, Product } from './catalog.ts';
@@ -18,7 +19,7 @@ import {
   SizeSystem,
   Uuid,
 } from './common.ts';
-import { boolParam, halfStepParam, intParam, listParam, SearchText } from './query.ts';
+import { boolParam, freeText, halfStepParam, intParam, listParam, SearchText } from './query.ts';
 
 const IsoDateTime = z.iso.datetime({ offset: true });
 
@@ -201,3 +202,50 @@ export const ListingDetail = z.object({
   createdAt: IsoDateTime,
 });
 export type ListingDetail = z.infer<typeof ListingDetail>;
+
+// ── selling ──
+
+const ListingPrice = z.number().int().min(LISTING_PRICE_MIN_CZK).max(LISTING_PRICE_MAX_CZK);
+
+/** What a seller may fill in; sent one by one, so each may be missing. */
+const EDITABLE_FIELDS = {
+  sizeEu: SizeEu.optional(),
+  condition: ListingCondition.optional(),
+  priceCzk: ListingPrice.optional(),
+  description: freeText(LISTING_DESCRIPTION_MAX).nullable().optional(),
+};
+
+/** `POST /listings`: a draft needs only its model (P1). */
+export const ListingInput = z.strictObject({
+  productId: Uuid,
+  ...EDITABLE_FIELDS,
+  /** The MVP has no auctions (decisions.md #2). */
+  saleType: z.literal('fixed').default('fixed'),
+});
+export type ListingInput = z.output<typeof ListingInput>;
+
+/** `PATCH /listings/{id}`: all of it in a draft, only price and description while on sale. */
+export const ListingPatch = z
+  .strictObject({ productId: Uuid.optional(), ...EDITABLE_FIELDS })
+  .refine((patch) => Object.values(patch).some((value) => value !== undefined), {
+    error: 'at least one field is required',
+  });
+export type ListingPatch = z.output<typeof ListingPatch>;
+
+/** api.yaml `MyListingSummary`: a row of `/me/listings`. */
+export const MyListingSummary = ListingCard.extend({
+  aiCheckStatus: AiCheckStatus.nullable(),
+  createdAt: IsoDateTime,
+});
+export type MyListingSummary = z.infer<typeof MyListingSummary>;
+
+export const MyListingsPage = cursorPage(MyListingSummary);
+export type MyListingsPage = z.infer<typeof MyListingsPage>;
+
+/** `GET /me/listings` (operationId `listMyListings`), parsed from the URL. */
+export const MyListingsQuery = z.object({
+  status: listParam(ListingStatus, ListingStatus.options.length).optional(),
+  cursor: Cursor.optional(),
+  limit: Limit,
+});
+export type MyListingsQuery = z.output<typeof MyListingsQuery>;

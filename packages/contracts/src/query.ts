@@ -36,3 +36,13 @@ export const SearchText = z
   .min(2)
   .max(80)
   .transform((text) => text.replaceAll('\u2019', "'"));
+
+/**
+ * Free text a person typed: trimmed, without NUL characters (Postgres cannot
+ * store them), nothing left means null.
+ */
+export const freeText = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .transform((text) => text.replaceAll('\0', '').trim() || null);

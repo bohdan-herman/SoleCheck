@@ -21,6 +21,8 @@ export const POLICIES = {
   'me.update': { roles: EVERY_USER, verifiedEmail: false },
   // Selling, chat and checkout need a confirmed e-mail (§ 10.2, design.md A6).
   'listing.create': { roles: EVERY_USER, verifiedEmail: true },
+  // Editing, photos, withdrawing and deleting: api.yaml documents no 403 there.
+  'listing.manage': { roles: EVERY_USER, verifiedEmail: false },
   'conversation.create': { roles: EVERY_USER, verifiedEmail: true },
   'message.send': { roles: EVERY_USER, verifiedEmail: true },
   'checkout.create': { roles: EVERY_USER, verifiedEmail: true },

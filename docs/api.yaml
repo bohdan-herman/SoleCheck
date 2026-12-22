@@ -458,7 +458,6 @@ paths:
     get:
       tags: [me, selling]
       operationId: listMyListings
-      x-not-implemented-yet: M3.1
       summary: Мои объявления
       parameters:
         - name: status
@@ -676,7 +675,6 @@ paths:
     post:
       tags: [selling]
       operationId: createListing
-      x-not-implemented-yet: M3.1
       summary: Создать черновик объявления (сразу после выбора модели, P1; остальные поля можно заполнить позже)
       requestBody:
         required: true
@@ -720,7 +718,6 @@ paths:
     patch:
       tags: [selling]
       operationId: updateListing
-      x-not-implemented-yet: M3.1
       summary: Правка. В draft — все поля; в active — только priceCzk и description (без новой проверки)
       parameters:
         - $ref: '#/components/parameters/IfMatch'
@@ -746,7 +743,6 @@ paths:
     delete:
       tags: [selling]
       operationId: deleteListing
-      x-not-implemented-yet: M3.1
       summary: Удалить черновик / отклонённое / снятое объявление без заказов (фото удаляются из R2)
       responses:
         '204': { description: Удалено }

@@ -325,7 +325,7 @@
 - `aiCard = null` у объявления, одобренного вручную после `ai_failed`: проверить, что C5 показывает
   «Ověřeno ručně» (M3.4–M3.6).
 
-**M3.1 · Черновики: `POST/PATCH/DELETE /listings`, `/me/listings`** (1 д)
+[x] **M3.1 · Черновики: `POST/PATCH/DELETE /listings`, `/me/listings`** (1 д)
 - *Зависит от:* M1.2, M2.4
 - *Файлы:* `server/listings/{create.ts,update.ts,delete.ts,mine.ts}`, `packages/domain/src/state-machines.ts`.
 - *Критерии:* черновик создаётся только с `productId` (размер, состояние, цена — `null` до P2);

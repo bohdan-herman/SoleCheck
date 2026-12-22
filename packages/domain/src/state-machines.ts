@@ -1,0 +1,69 @@
+/**
+ * State machines of architecture.md § 6. The services ask here before every
+ * change of status and then make a conditional UPDATE; database triggers
+ * (migration 0002) refuse the same transitions as a second line.
+ */
+
+export const LISTING_STATUSES = ['draft', 'checking', 'active', 'sold', 'rejected', 'withdrawn'] as const;
+export type ListingState = (typeof LISTING_STATUSES)[number];
+
+/** `system` is the Worker without a user: the AI consumer, the Stripe webhook, Cron. */
+export const LISTING_ACTORS = ['seller', 'admin', 'system'] as const;
+export type ListingActor = (typeof LISTING_ACTORS)[number];
+
+type Transitions<State extends string, Actor extends string> = Readonly<
+  Record<State, Partial<Record<State, readonly Actor[]>>>
+>;
+
+const LISTING_TRANSITIONS: Transitions<ListingState, ListingActor> = {
+  draft: { checking: ['seller'] },
+  // The AI itself never rejects: only a person does (§ 6.1).
+  checking: { active: ['system', 'admin'], rejected: ['admin'], draft: ['seller'] },
+  active: { sold: ['system'], withdrawn: ['seller'], draft: ['seller'] },
+  sold: { active: ['system'] },
+  rejected: { draft: ['seller'] },
+  withdrawn: { draft: ['seller'] },
+};
+
+export function canTransitionListing(from: ListingState, to: ListingState, actor: ListingActor): boolean {
+  return LISTING_TRANSITIONS[from][to]?.includes(actor) ?? false;
+}
+
+/** Statuses everyone sees, photos included; leaving them must also clear the photo visibility cache. */
+export function isPublicListing(status: ListingState): boolean {
+  return status === 'active' || status === 'sold';
+}
+
+/** A listing without orders may be deleted by its seller in these statuses (§ 6.1). */
+export function isDeletableListing(status: ListingState): boolean {
+  return status === 'draft' || status === 'rejected' || status === 'withdrawn';
+}
+
+export const AI_CHECK_STATUSES = [
+  'queued',
+  'running',
+  'completed',
+  'needs_review',
+  'reviewed',
+  'failed',
+] as const;
+export type AiCheckState = (typeof AI_CHECK_STATUSES)[number];
+
+/** § 6.4; `queued → needs_review` is the dead-letter queue giving up on a check. */
+const AI_CHECK_TRANSITIONS: Readonly<Record<AiCheckState, readonly AiCheckState[]>> = {
+  queued: ['running', 'failed', 'needs_review'],
+  running: ['completed', 'needs_review', 'queued', 'failed'],
+  completed: [],
+  needs_review: ['reviewed'],
+  reviewed: [],
+  failed: [],
+};
+
+export function canTransitionAiCheck(from: AiCheckState, to: AiCheckState): boolean {
+  return AI_CHECK_TRANSITIONS[from].includes(to);
+}
+
+/** The seller may learn the outcome only now; before it, not even that the check is doubtful (D2-10). */
+export function isDecidedAiCheck(status: AiCheckState): boolean {
+  return status === 'completed' || status === 'reviewed';
+}
