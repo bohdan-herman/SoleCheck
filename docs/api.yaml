@@ -335,7 +335,11 @@ paths:
           required: true
           schema: { type: string }
       responses:
-        '302': { description: 'Редирект на `redirect_uri?code=…` или `redirect_uri?error=oauth_failed`' }
+        '302':
+          description: >-
+            Редирект на `redirect_uri?code=…` или `redirect_uri?error=<код>`. Коды: `email_not_verified` —
+            Google-вход прошёл, но на этот e-mail есть парольный аккаунт с неподтверждённым адресом
+            (аккаунты не связываются); `oauth_failed` — любая другая ошибка.
 
   /auth/exchange:
     post:
