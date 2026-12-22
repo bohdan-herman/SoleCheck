@@ -2,12 +2,14 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { readConfig } from './config.ts';
 import type { AppEnv } from './env.ts';
+import { authRoutes } from './routes/auth.ts';
 import { configRoutes } from './routes/config.ts';
 import { healthRoutes } from './routes/health.ts';
 import { errorResponse, notFound, onError } from './server/security/errors.ts';
 import { securityHeaders } from './server/security/headers.ts';
 import { requestLogger } from './server/security/log.ts';
 import { requestId } from './server/security/request-id.ts';
+import { RequestServices } from './server/services.ts';
 
 export const API_BASE_PATH = '/api/v1';
 
@@ -24,9 +26,16 @@ export const app = new Hono<AppEnv>()
   .use('/api/*', jsonBodyLimit)
   .use('/api/*', async (c, next) => {
     c.set('config', readConfig(c.env));
-    await next();
+    const services = new RequestServices(c.env);
+    c.set('services', services);
+    try {
+      await next();
+    } finally {
+      c.executionCtx.waitUntil(services.dispose());
+    }
   })
   .route(`${API_BASE_PATH}/health`, healthRoutes)
   .route(`${API_BASE_PATH}/config`, configRoutes)
+  .route(`${API_BASE_PATH}/auth`, authRoutes)
   .notFound(notFound)
   .onError(onError);

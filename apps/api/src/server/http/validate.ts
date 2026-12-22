@@ -1,0 +1,38 @@
+import type { Context } from 'hono';
+import type { z } from 'zod';
+import { ApiError } from '../security/errors.ts';
+
+/**
+ * Request input through the shared zod contracts (ADR: every external input is
+ * validated). Failures are 400 `validation_failed` with `details.issues`
+ * (path + zod's message, which never repeats the submitted value); the app
+ * shows its own Czech text per field.
+ */
+export function parseInput<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
+  const result = schema.safeParse(value);
+  if (!result.success) {
+    throw new ApiError(400, 'validation_failed', undefined, {
+      issues: result.error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })),
+    });
+  }
+  return result.data;
+}
+
+/** A JSON body; an empty body counts as `{}` when the operation's body is optional. */
+export async function parseJsonBody<S extends z.ZodType>(
+  c: Context,
+  schema: S,
+  { optional = false }: { optional?: boolean } = {},
+): Promise<z.output<S>> {
+  const text = await c.req.text();
+  if (text.trim() === '' && optional) return parseInput(schema, {});
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    throw new ApiError(400, 'validation_failed', undefined, {
+      issues: [{ path: '', message: 'Request body is not valid JSON' }],
+    });
+  }
+  return parseInput(schema, body);
+}

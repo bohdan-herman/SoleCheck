@@ -1,0 +1,33 @@
+import type { Context } from 'hono';
+import { createMiddleware } from 'hono/factory';
+import type { AppEnv } from '../../env.ts';
+import { clientIp } from './client-ip.ts';
+import { errorResponse } from './errors.ts';
+
+/** Every Workers Rate Limiting binding of this Worker counts per 60 s (wrangler.jsonc). */
+export const RATE_LIMIT_PERIOD_SECONDS = 60;
+
+type LimiterName = 'RL_AUTH' | 'RL_API';
+
+/**
+ * 429 `rate_limited` with `Retry-After` once the binding's budget for the key
+ * is spent (architecture.md § 13.3). The key is namespaced per limiter so the
+ * same IP or user does not share budgets between them.
+ */
+export function rateLimit(name: LimiterName, key: (c: Context<AppEnv>) => string) {
+  return createMiddleware<AppEnv>(async (c, next) => {
+    const { success } = await c.env[name].limit({ key: `${name}:${key(c)}` });
+    if (!success) {
+      c.header('Retry-After', String(RATE_LIMIT_PERIOD_SECONDS));
+      return errorResponse(c, 429, 'rate_limited');
+    }
+    await next();
+    return undefined;
+  });
+}
+
+/** Sign-in, registration, codes and the Google exchange: per client IP. */
+export const authRateLimit = rateLimit('RL_AUTH', (c) => clientIp(c));
+
+/** Signed-in routes: per user, falling back to the IP before authentication. */
+export const apiRateLimit = rateLimit('RL_API', (c) => c.get('auth')?.userId ?? clientIp(c));

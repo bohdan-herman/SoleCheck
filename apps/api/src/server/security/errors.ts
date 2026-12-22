@@ -18,6 +18,8 @@ export class ApiError extends Error {
     readonly code: ApiErrorCode,
     message: string = ERROR_MESSAGES_CS[code],
     readonly details?: ApiErrorDetails,
+    /** Seconds for the `Retry-After` header of a 429. */
+    readonly retryAfterSeconds?: number,
   ) {
     super(message);
   }
@@ -53,7 +55,10 @@ export function errorResponse(
 }
 
 export const onError: ErrorHandler<AppEnv> = (err, c) => {
-  if (err instanceof ApiError) return errorResponse(c, err.status, err.code, err.message, err.details);
+  if (err instanceof ApiError) {
+    if (err.retryAfterSeconds !== undefined) c.header('Retry-After', String(err.retryAfterSeconds));
+    return errorResponse(c, err.status, err.code, err.message, err.details);
+  }
   if (err instanceof HTTPException) {
     const code = CODE_BY_STATUS[err.status];
     if (code) return errorResponse(c, err.status, code);

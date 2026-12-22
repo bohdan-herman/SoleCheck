@@ -152,7 +152,7 @@
 
 ## M1. Авторизация и аккаунт
 
-**M1.1 · Better Auth: email + пароль** (1 д)
+[x] **M1.1 · Better Auth: email + пароль** (1 д)
 - *Зависит от:* M0.5
 - *Файлы:* `apps/api/src/server/auth/{better-auth.ts,context.ts,policies.ts}`,
   `src/routes/auth.ts` (`/auth/register`, `/auth/login`, `/auth/logout`), миграция для

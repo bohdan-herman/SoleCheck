@@ -96,7 +96,6 @@ paths:
     post:
       tags: [auth]
       operationId: register
-      x-not-implemented-yet: M1.1
       security: []
       summary: Регистрация email + пароль; отправляет код подтверждения
       requestBody:
@@ -137,7 +136,6 @@ paths:
     post:
       tags: [auth]
       operationId: login
-      x-not-implemented-yet: M1.1
       summary: Вход по email и паролю
       security: []
       requestBody:
@@ -171,7 +169,6 @@ paths:
     post:
       tags: [auth]
       operationId: logout
-      x-not-implemented-yet: M1.1
       summary: Отзывает текущую сессию, удаляет push-токен устройства, закрывает WS устройства
       requestBody:
         required: false

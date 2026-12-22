@@ -62,5 +62,8 @@ export const requestLogger = createMiddleware<AppEnv>(async (c, next) => {
     route: routePath(c, -1),
     status: c.res.status,
     durationMs: Date.now() - started,
+    // A pseudonymous UUID and the role, once a route has authenticated the caller (§ 13.5).
+    userId: c.get('auth')?.userId,
+    role: c.get('auth')?.role,
   });
 });
