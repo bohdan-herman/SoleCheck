@@ -8,7 +8,7 @@ import { errorResponse } from './errors.ts';
 /** Every Workers Rate Limiting binding of this Worker counts per 60 s (wrangler.jsonc). */
 export const RATE_LIMIT_PERIOD_SECONDS = 60;
 
-type LimiterName = 'RL_AUTH' | 'RL_API' | 'RL_UPLOAD';
+type LimiterName = 'RL_AUTH' | 'RL_API' | 'RL_UPLOAD' | 'RL_AI_SUBMIT';
 
 /**
  * 429 `rate_limited` with `Retry-After` once the binding's budget for the key
@@ -38,3 +38,6 @@ export const mediaRateLimit = rateLimit('RL_API', (c) => `media:${c.get('auth')?
 
 /** Uploading photos: behind `requireAuth`, per user (architecture.md § 13.3). */
 export const uploadRateLimit = rateLimit('RL_UPLOAD', (c) => authOf(c).userId);
+
+/** Every check costs money: a burst stops here, the hourly and daily budgets are in the database (§ 13.3). */
+export const aiSubmitRateLimit = rateLimit('RL_AI_SUBMIT', (c) => authOf(c).userId);

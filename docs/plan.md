@@ -357,7 +357,7 @@
   черновик продолжается после перезапуска приложения.
 - *Тесты:* jest-expo: шаги, валидация, повтор загрузки (мок fetch).
 
-**M3.4 · Submit и Queue `ai-checks`** (0,5 д)
+[x] **M3.4 · Submit и Queue `ai-checks`** (0,5 д)
 - *Зависит от:* M3.2
 - *Файлы:* `server/listings/submit.ts`, `routes/listings.ts` (`submit`, `unsubmit`, `withdraw`,
   `reopen`), `wrangler.jsonc` (queues, DLQ).

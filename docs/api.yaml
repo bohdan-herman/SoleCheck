@@ -810,7 +810,6 @@ paths:
     post:
       tags: [selling]
       operationId: submitListing
-      x-not-implemented-yet: M3.4
       summary: draft → checking; ставит AI-проверку в очередь
       responses:
         '202':
@@ -845,7 +844,6 @@ paths:
     post:
       tags: [selling]
       operationId: unsubmitListing
-      x-not-implemented-yet: M3.4
       summary: checking → draft, только пока проверка в статусе queued
       responses:
         '200':
@@ -863,7 +861,6 @@ paths:
     post:
       tags: [selling]
       operationId: withdrawListing
-      x-not-implemented-yet: M3.4
       summary: active → withdrawn («Stáhnout z prodeje», D2-9). Нельзя во время резерва
       responses:
         '200':
@@ -885,7 +882,6 @@ paths:
     post:
       tags: [selling]
       operationId: reopenListing
-      x-not-implemented-yet: M3.4
       summary: rejected | withdrawn | active → draft (правка фото и повторная проверка; активное скрывается из каталога)
       responses:
         '200':

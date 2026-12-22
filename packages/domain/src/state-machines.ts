@@ -39,6 +39,10 @@ export function isDeletableListing(status: ListingState): boolean {
   return status === 'draft' || status === 'rejected' || status === 'withdrawn';
 }
 
+/** Every listing is checked with one photo of each, in this order (`position` 0–5). */
+export const PHOTO_ANGLES = ['side', 'toe', 'heel', 'sole', 'label', 'box'] as const;
+export type PhotoAngleName = (typeof PHOTO_ANGLES)[number];
+
 export const AI_CHECK_STATUSES = [
   'queued',
   'running',

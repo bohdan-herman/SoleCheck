@@ -15,11 +15,12 @@ import { mediaRateLimit } from '../server/security/rate-limit.ts';
 export const mediaRoutes = new Hono<AppEnv>().get('/:key', optionalAuth, mediaRateLimit, async (c) => {
   const key = parseMediaKey(c.req.param('key'));
   if (!key) throw new ApiError(404, 'not_found');
+  const services = c.get('services');
   const deps = {
-    prisma: c.get('services').prisma,
+    prisma: services.prisma,
     cache: c.env.CACHE,
-    waitUntil: (promise: Promise<unknown>) => {
-      c.executionCtx.waitUntil(promise);
+    defer: (work: Promise<unknown>) => {
+      services.defer(work);
     },
   };
   const visibility = await mediaVisibility(deps, visitorOf(c).actor, key);

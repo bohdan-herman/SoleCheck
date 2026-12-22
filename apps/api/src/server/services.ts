@@ -14,6 +14,7 @@ export class RequestServices {
   #authConfig: AuthConfig | undefined;
   #mailer: Mailer | undefined;
   #auth: Auth | undefined;
+  readonly #deferred: Promise<unknown>[] = [];
   /** Set while Better Auth handles the Google callback of this request. */
   googleIdentity: GoogleIdentity | undefined;
 
@@ -41,7 +42,13 @@ export class RequestServices {
     return this.#auth;
   }
 
+  /** Work the response does not wait for, but which still needs this request's connection. */
+  defer(work: Promise<unknown>): void {
+    this.#deferred.push(work);
+  }
+
   async dispose(): Promise<void> {
+    await Promise.allSettled(this.#deferred);
     await this.#prisma?.$disconnect();
   }
 }

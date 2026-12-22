@@ -1,6 +1,8 @@
 import { ListingInput, ListingPatch, SEARCH_LISTINGS_LISTS, SearchListingsQuery } from '@solecheck/contracts';
 import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../env.ts';
+import { readAiConfig } from '../server/ai/config.ts';
+import { enqueueAiChecks } from '../server/ai/queue-message.ts';
 import { actorOf, authOf, optionalAuth, requireAuth, visitorOf } from '../server/auth/context.ts';
 import { requirePolicy } from '../server/auth/policies.ts';
 import { getListingDetail, type DetailContext } from '../server/catalog/listing-detail.ts';
@@ -9,10 +11,13 @@ import { withRequestContext, type Tx } from '../server/db/request-context.ts';
 import { ifMatchVersion, parseJsonBody, parseQuery, resourceId } from '../server/http/validate.ts';
 import { createListing } from '../server/listings/create.ts';
 import { deleteListing } from '../server/listings/delete.ts';
+import { reopenListing, unsubmitListing, withdrawListing } from '../server/listings/lifecycle.ts';
+import { submitListing } from '../server/listings/submit.ts';
 import { updateListing } from '../server/listings/update.ts';
 import { removeListingObjects } from '../server/media/storage.ts';
+import { forgetVisibility } from '../server/media/visibility.ts';
 import { CATALOG_CACHE_CONTROL } from '../server/security/headers.ts';
-import { apiRateLimit } from '../server/security/rate-limit.ts';
+import { aiSubmitRateLimit, apiRateLimit } from '../server/security/rate-limit.ts';
 
 /** One transaction of the signed-in seller, with what the services need to know about them. */
 function asSeller<T>(
@@ -72,6 +77,29 @@ const sellingRoutes = new Hono<AppEnv>()
     await asSeller(c, (tx, _ctx, sellerId) => deleteListing(tx, sellerId, listingId));
     c.executionCtx.waitUntil(removeListingObjects(c.env.MEDIA, listingId));
     return c.body(null, 204);
+  })
+  .post('/:listingId/submit', requireAuth, aiSubmitRateLimit, requirePolicy('listing.submit'), async (c) => {
+    const listingId = resourceId(c.req.param('listingId'));
+    const config = readAiConfig(c.env);
+    const check = await asSeller(c, (tx, _ctx, sellerId) => submitListing(tx, sellerId, listingId, config));
+    await enqueueAiChecks(c.env.AI_CHECKS_QUEUE, [{ aiCheckId: check.id, listingId }]);
+    return c.json(check, 202);
+  })
+  .post('/:listingId/unsubmit', requireAuth, apiRateLimit, requirePolicy('listing.manage'), async (c) => {
+    const listingId = resourceId(c.req.param('listingId'));
+    return c.json(await asSeller(c, (tx, ctx, sellerId) => unsubmitListing(tx, ctx, sellerId, listingId)));
+  })
+  .post('/:listingId/withdraw', requireAuth, apiRateLimit, requirePolicy('listing.manage'), async (c) => {
+    const listingId = resourceId(c.req.param('listingId'));
+    const listing = await asSeller(c, (tx, ctx, sellerId) => withdrawListing(tx, ctx, sellerId, listingId));
+    await forgetVisibility(c.env.CACHE, listingId);
+    return c.json(listing);
+  })
+  .post('/:listingId/reopen', requireAuth, apiRateLimit, requirePolicy('listing.manage'), async (c) => {
+    const listingId = resourceId(c.req.param('listingId'));
+    const listing = await asSeller(c, (tx, ctx, sellerId) => reopenListing(tx, ctx, sellerId, listingId));
+    await forgetVisibility(c.env.CACHE, listingId);
+    return c.json(listing);
   });
 
 export const listingRoutes = new Hono<AppEnv>().route('/', catalogListingRoutes).route('/', sellingRoutes);

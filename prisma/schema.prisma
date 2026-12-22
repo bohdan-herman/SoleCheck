@@ -732,6 +732,7 @@ model IdempotencyKey {
 }
 
 /// Append-only (trigger in 0002). `data` never holds personal data.
+/// SQL: partial index (created_at) WHERE action = 'ai_check.submit' (0005), behind app.ai_submit_usage.
 model AuditLog {
   id         String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
   actorId    String?  @map("actor_id") @db.Uuid

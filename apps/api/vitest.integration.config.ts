@@ -1,6 +1,6 @@
 import { cloudflareTest } from '@cloudflare/vitest-plugin';
 import { defineProject } from 'vitest/config';
-import { TEST_BINDINGS } from './vitest.shared.ts';
+import { TEST_BINDINGS, TEST_QUEUE_CONSUMERS } from './vitest.shared.ts';
 
 /**
  * API tests inside workerd against the local Docker Postgres as solecheck_app
@@ -13,7 +13,7 @@ export default defineProject({
     cloudflareTest({
       wrangler: { configPath: './wrangler.jsonc' },
       remoteBindings: false,
-      miniflare: { bindings: TEST_BINDINGS },
+      miniflare: { bindings: TEST_BINDINGS, queueConsumers: TEST_QUEUE_CONSUMERS },
     }),
   ],
   test: {

@@ -2,7 +2,8 @@ import { ApiErrorBody } from '@solecheck/contracts';
 import { env } from 'cloudflare:workers';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { withSystemContext } from '../server/db/request-context.ts';
-import { visibilityCacheKey } from '../server/media/visibility.ts';
+import { parseMediaKey } from '../server/media/keys.ts';
+import { mediaVisibility, visibilityCacheKey } from '../server/media/visibility.ts';
 import { DEFAULT_CACHE_CONTROL } from '../server/security/headers.ts';
 import { callApi } from '../test/api.ts';
 import { randomIp, registerUser } from '../test/auth.ts';
@@ -128,6 +129,28 @@ describe('GET /media/{key}', () => {
     await expectNotFound(await getMedia(key));
     await (await getMedia(key, { token: seller.token })).arrayBuffer();
     expect(await env.CACHE.get(visibilityCacheKey(draft.id))).toBeNull();
+  });
+
+  it('does not remember «public» when the listing is withdrawn while it is being cached', async () => {
+    const { listing } = await createActiveListing(prisma, seller.id);
+    const key = parseMediaKey(await photoKeyOf(listing.id));
+    if (!key) throw new Error('not a media key');
+    // The seller's withdrawal, cache delete included, slips in between our read and our write.
+    const cache = {
+      get: (name: string) => env.CACHE.get(name),
+      delete: (name: string) => env.CACHE.delete(name),
+      put: async (name: string, value: string, options: KVNamespacePutOptions) => {
+        await withSystemContext(prisma, (tx) =>
+          tx.listing.update({ where: { id: listing.id }, data: { status: 'withdrawn' } }),
+        );
+        await env.CACHE.put(name, value, options);
+      },
+    } as unknown as KVNamespace;
+    const deferred: Promise<unknown>[] = [];
+    const deps = { prisma, cache, defer: (work: Promise<unknown>) => void deferred.push(work) };
+    await mediaVisibility(deps, { kind: 'anonymous' }, key);
+    await Promise.all(deferred);
+    expect(await env.CACHE.get(visibilityCacheKey(listing.id))).toBeNull();
   });
 
   it('answers 404 when R2 has no object, as for the seed listings', async () => {

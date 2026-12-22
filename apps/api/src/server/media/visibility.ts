@@ -1,3 +1,4 @@
+import { isPublicListing } from '@solecheck/domain';
 import type { AppPrismaClient } from '../db/client.ts';
 import { withRequestContext, type RequestActor } from '../db/request-context.ts';
 import { log } from '../security/log.ts';
@@ -17,8 +18,21 @@ export function visibilityCacheKey(listingId: string): string {
 type Deps = {
   prisma: AppPrismaClient;
   cache: KVNamespace;
-  waitUntil: (promise: Promise<unknown>) => void;
+  /** Keeps work going after the response, while `prisma` still works. */
+  defer: (work: Promise<unknown>) => void;
 };
+
+/**
+ * After the commit of any transition out of the public statuses (withdraw,
+ * reopen, …): without it, photos stay open to everyone for up to the TTL.
+ */
+export async function forgetVisibility(cache: KVNamespace, listingId: string): Promise<void> {
+  try {
+    await cache.delete(visibilityCacheKey(listingId));
+  } catch {
+    log('error', { event: 'cache_delete_failed', reason: 'lv' });
+  }
+}
 
 async function isCachedPublic(cache: KVNamespace, listingId: string): Promise<boolean> {
   try {
@@ -29,29 +43,43 @@ async function isCachedPublic(cache: KVNamespace, listingId: string): Promise<bo
   }
 }
 
+function readListing(prisma: AppPrismaClient, actor: RequestActor, listingId: string) {
+  return withRequestContext(prisma, actor, (tx) =>
+    tx.listing.findUnique({ where: { id: listingId }, select: { status: true, sellerId: true } }),
+  );
+}
+
+/**
+ * The listing may be withdrawn between our read and this write, and then
+ * `forgetVisibility` has already run. So the status is read once more after
+ * the write: either we see the change here, or the seller's delete comes last.
+ */
+async function rememberPublic({ prisma, cache }: Deps, actor: RequestActor, listingId: string) {
+  try {
+    await cache.put(visibilityCacheKey(listingId), PUBLIC, { expirationTtl: VISIBILITY_TTL_SECONDS });
+  } catch {
+    log('warn', { event: 'cache_write_failed', reason: 'lv' });
+    return;
+  }
+  const listing = await readListing(prisma, actor, listingId).catch(() => null);
+  if (!listing || !isPublicListing(listing.status)) await forgetVisibility(cache, listingId);
+}
+
 /**
  * Only «public» is cached. Everything else asks the database again, so a
  * listing shows its photos the moment it is published, and made-up ids cannot
  * fill the cache.
  */
 async function listingVisibility(
-  { prisma, cache, waitUntil }: Deps,
+  deps: Deps,
   actor: RequestActor,
   listingId: string,
 ): Promise<MediaVisibility> {
-  if (await isCachedPublic(cache, listingId)) return 'public';
-  const listing = await withRequestContext(prisma, actor, (tx) =>
-    tx.listing.findUnique({ where: { id: listingId }, select: { status: true, sellerId: true } }),
-  );
+  if (await isCachedPublic(deps.cache, listingId)) return 'public';
+  const listing = await readListing(deps.prisma, actor, listingId);
   if (!listing) return 'none';
-  if (listing.status === 'active' || listing.status === 'sold') {
-    waitUntil(
-      cache
-        .put(visibilityCacheKey(listingId), PUBLIC, { expirationTtl: VISIBILITY_TTL_SECONDS })
-        .catch(() => {
-          log('warn', { event: 'cache_write_failed', reason: 'lv' });
-        }),
-    );
+  if (isPublicListing(listing.status)) {
+    deps.defer(rememberPublic(deps, actor, listingId));
     return 'public';
   }
   // RLS already hides the row from others; the service decides by itself anyway (§ 10.4).

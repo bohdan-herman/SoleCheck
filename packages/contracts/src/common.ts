@@ -1,4 +1,4 @@
-import { PRIMARY_COLORS, SIZE_SYSTEMS } from '@solecheck/domain';
+import { PHOTO_ANGLES, PRIMARY_COLORS, SIZE_SYSTEMS } from '@solecheck/domain';
 import { z } from 'zod';
 
 /**
@@ -33,7 +33,7 @@ export type ProductGender = z.infer<typeof ProductGender>;
 export const PrimaryColor = z.enum(PRIMARY_COLORS);
 export type PrimaryColor = z.infer<typeof PrimaryColor>;
 
-export const PhotoAngle = z.enum(['side', 'toe', 'heel', 'sole', 'label', 'box']);
+export const PhotoAngle = z.enum(PHOTO_ANGLES);
 export type PhotoAngle = z.infer<typeof PhotoAngle>;
 
 export const AiVerdict = z.enum(['ok', 'suspicious', 'fake']);
