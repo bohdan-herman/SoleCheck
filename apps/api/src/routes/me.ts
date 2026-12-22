@@ -1,0 +1,31 @@
+import { UpdateMeInput } from '@solecheck/contracts';
+import { Hono } from 'hono';
+import type { AppEnv } from '../env.ts';
+import { actorOf, authOf, requireAuth } from '../server/auth/context.ts';
+import { getMe, updateMe } from '../server/auth/me.ts';
+import { requirePolicy } from '../server/auth/policies.ts';
+import { withRequestContext } from '../server/db/request-context.ts';
+import { parseJsonBody } from '../server/http/validate.ts';
+import { apiRateLimit } from '../server/security/rate-limit.ts';
+
+/**
+ * `/api/v1/me` (api.yaml tag `me`). There is no user id in the path: the row
+ * is always the caller's, read and written under their RLS context.
+ */
+export const meRoutes = new Hono<AppEnv>()
+  .use(requireAuth, apiRateLimit)
+  .get('/', requirePolicy('me.read'), async (c) => {
+    const ctx = authOf(c);
+    return c.json(
+      await withRequestContext(c.get('services').prisma, actorOf(ctx), (tx) => getMe(tx, ctx.userId)),
+    );
+  })
+  .patch('/', requirePolicy('me.update'), async (c) => {
+    const ctx = authOf(c);
+    const input = await parseJsonBody(c, UpdateMeInput);
+    return c.json(
+      await withRequestContext(c.get('services').prisma, actorOf(ctx), (tx) =>
+        updateMe(tx, ctx.userId, input),
+      ),
+    );
+  });

@@ -372,7 +372,6 @@ paths:
     get:
       tags: [me]
       operationId: getMe
-      x-not-implemented-yet: M1.6
       summary: Мой профиль
       responses:
         '200':
@@ -384,7 +383,6 @@ paths:
     patch:
       tags: [me]
       operationId: updateMe
-      x-not-implemented-yet: M1.6
       summary: Изменить имя или телефон
       requestBody:
         required: true
