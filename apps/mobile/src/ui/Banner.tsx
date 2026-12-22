@@ -14,14 +14,21 @@ const ICONS: Record<BannerTone, LucideIcon> = {
   danger: CircleAlertIcon,
 };
 
-type Props = { tone: BannerTone; text: string; children?: ReactNode; testID?: string };
+type Props = {
+  tone: BannerTone;
+  text: string;
+  /** A line of its own under the text, e.g. «Kód chyby: …» (design.md § 6.9). */
+  footnote?: string | undefined;
+  children?: ReactNode;
+  testID?: string;
+};
 
 /**
  * design.md § 8.10: an in-flow notice, `*.subtle` background with icon and
  * text in `*.text`; meaning is never in the colour alone (icon + words).
  * Errors are announced to screen readers as they appear.
  */
-export function Banner({ tone, text, children, testID }: Props) {
+export function Banner({ tone, text, footnote, children, testID }: Props) {
   const colors = useColors();
   const palette = colors[tone];
   const Icon = ICONS[tone];
@@ -43,6 +50,11 @@ export function Banner({ tone, text, children, testID }: Props) {
           <Text variant="callout" color={palette.text}>
             {text}
           </Text>
+          {footnote ? (
+            <Text variant="footnote" color={palette.text}>
+              {footnote}
+            </Text>
+          ) : null}
         </View>
       </View>
       {children}

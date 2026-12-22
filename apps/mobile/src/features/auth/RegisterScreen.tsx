@@ -16,7 +16,15 @@ import { Input } from '../../ui/Input';
 import { Text } from '../../ui/Text';
 import { TextButton } from '../../ui/TextButton';
 import { useColors } from '../../ui/theme';
-import { AUTH_TEXTS, genericErrorText, serverFieldErrors, validateForm, type FieldErrors } from './messages';
+import { LegalLink } from './LegalLink';
+import {
+  AUTH_TEXTS,
+  errorNotice,
+  serverFieldErrors,
+  validateForm,
+  type FieldErrors,
+  type Notice,
+} from './messages';
 
 /** «Alespoň 10 znaků» with a live check (design.md A2). */
 function PasswordLength({ length }: { length: number }) {
@@ -47,7 +55,7 @@ export function RegisterScreen() {
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<FieldErrors>({});
   const [emailTaken, setEmailTaken] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   async function submit() {
@@ -77,7 +85,7 @@ export function RegisterScreen() {
       } else {
         const fields = serverFieldErrors(error);
         if (fields) setErrors(fields);
-        else setNotice(genericErrorText(error));
+        else setNotice(errorNotice(error));
       }
     } finally {
       setSubmitting(false);
@@ -142,7 +150,7 @@ export function RegisterScreen() {
         testID="register-password"
       />
       <PasswordLength length={password.length} />
-      {notice ? <Banner tone="danger" text={notice} testID="register-error" /> : null}
+      {notice ? <Banner tone="danger" {...notice} testID="register-error" /> : null}
       <Button
         label="Vytvořit účet"
         onPress={() => void submit()}
@@ -156,29 +164,7 @@ export function RegisterScreen() {
         </Text>
       )}
       <Text variant="footnote" tone="secondary">
-        Registrací souhlasíte s{' '}
-        <Text
-          variant="footnote"
-          tone="link"
-          accessibilityRole="link"
-          onPress={() => {
-            router.push('/legal/terms');
-          }}
-        >
-          Obchodními podmínkami
-        </Text>{' '}
-        a{' '}
-        <Text
-          variant="footnote"
-          tone="link"
-          accessibilityRole="link"
-          onPress={() => {
-            router.push('/legal/privacy');
-          }}
-        >
-          Zásadami ochrany osobních údajů
-        </Text>
-        .
+        Registrací souhlasíte s <LegalLink doc="terms" /> a <LegalLink doc="privacy" />.
       </Text>
     </FormScreen>
   );

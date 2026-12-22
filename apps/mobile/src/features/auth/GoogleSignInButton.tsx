@@ -9,25 +9,42 @@ import { useOnline } from '../../net/online';
 import { Banner } from '../../ui/Banner';
 import { GoogleLogo } from '../../ui/GoogleLogo';
 import { Text } from '../../ui/Text';
+import { TextButton } from '../../ui/TextButton';
 import { useToast } from '../../ui/Toast';
 import { useColors } from '../../ui/theme';
-import { AUTH_TEXTS, genericErrorText } from './messages';
+import { LegalLink } from './LegalLink';
+import { AUTH_TEXTS, errorNotice, type Notice } from './messages';
 
-const GOOGLE_FAILED = new GoogleSignInFailed().message;
+type Failure = Notice & { offerNewPassword?: boolean };
+
+function failureOf(error: unknown): Failure {
+  if (!(error instanceof GoogleSignInFailed)) return errorNotice(error);
+  return error.reason === 'email_not_verified'
+    ? { text: AUTH_TEXTS.googleUnverified, offerNewPassword: true }
+    : { text: AUTH_TEXTS.googleFailed };
+}
+
+type Props = {
+  /**
+   * The consent line. The server records the terms as accepted when Google
+   * creates an account, so the text has to be there before the tap; only
+   * «this account uses Google» in A1 leaves it out.
+   */
+  showConsent?: boolean;
+};
 
 /**
- * «Pokračovat přes Google» (design.md § 8.1 `google`, A0, A1, U1). Closing
- * the browser is not an error; a failure shows a danger banner under the
- * button. While the code is exchanged the button shows a spinner.
+ * The Google block (design.md § 6.1 A0), the same in A0, A1, U1 and the guest
+ * tabs: button, failure banner, consent. Closing the browser is not an error.
  */
-export function GoogleSignInButton() {
+export function GoogleSignInButton({ showConsent = true }: Props) {
   const router = useRouter();
   const session = useSession();
   const toast = useToast();
   const colors = useColors();
   const online = useOnline();
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
 
   async function start() {
     setFailure(null);
@@ -39,7 +56,7 @@ export function GoogleSignInButton() {
       if (!result.user.emailVerified) toast(AUTH_TEXTS.verifyLater);
       continueAfterAuth(router, result.user);
     } catch (error) {
-      setFailure(error instanceof GoogleSignInFailed ? GOOGLE_FAILED : genericErrorText(error));
+      setFailure(failureOf(error));
     } finally {
       setBusy(false);
     }
@@ -58,10 +75,9 @@ export function GoogleSignInButton() {
         style={({ pressed }) => ({
           minHeight: layout.buttonHeight.lg,
           borderRadius: radius.lg,
-          // Tokens have no Google pair yet (design.md § 8.1 asks for white / #131314): raised surface + outline.
-          backgroundColor: pressed ? colors.bg.controlPressed : colors.bg.raised,
+          backgroundColor: pressed ? colors.google.bgPressed : colors.google.bg,
           borderWidth: 1,
-          borderColor: colors.border.default,
+          borderColor: colors.google.border,
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
@@ -70,15 +86,37 @@ export function GoogleSignInButton() {
         })}
       >
         {busy ? (
-          <ActivityIndicator color={colors.text.primary} />
+          <ActivityIndicator color={colors.google.fg} />
         ) : (
           <>
             <GoogleLogo size={layout.iconSize.md} />
-            <Text variant="button">Pokračovat přes Google</Text>
+            <Text variant="button" color={colors.google.fg}>
+              Pokračovat přes Google
+            </Text>
           </>
         )}
       </Pressable>
-      {failure ? <Banner tone="danger" text={failure} testID="google-error" /> : null}
+      {failure ? (
+        <Banner tone="danger" text={failure.text} footnote={failure.footnote} testID="google-error">
+          {failure.offerNewPassword ? (
+            <View style={{ alignItems: 'flex-start' }}>
+              <TextButton
+                label="Nastavit nové heslo"
+                onPress={() => {
+                  router.push('/auth/forgot');
+                }}
+                testID="google-new-password"
+              />
+            </View>
+          ) : null}
+        </Banner>
+      ) : null}
+      {showConsent ? (
+        <Text variant="footnote" tone="secondary" testID="google-consent">
+          Pokud ještě nemáte účet, přihlášením přes Google ho vytvoříte a souhlasíte s{' '}
+          <LegalLink doc="terms" /> a <LegalLink doc="privacy" />.
+        </Text>
+      ) : null}
     </View>
   );
 }

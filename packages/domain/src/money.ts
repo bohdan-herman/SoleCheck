@@ -1,3 +1,5 @@
+import { formatCount } from './plural.ts';
+
 /**
  * Money is whole Czech crowns (Kč) everywhere in the database and the API
  * (architecture.md § 5). Stripe counts CZK in hellers, so the boundary to
@@ -7,7 +9,7 @@
 /** Stripe's minor units per crown (CZK is a two-decimal currency for Stripe). */
 export const STRIPE_MINOR_UNITS_PER_CZK = 100;
 
-/** Non-breaking space: Czech thousands separator and the space before «Kč» (design.md § 11.1). */
+/** Non-breaking space before «Kč» (design.md § 11.1). */
 const NBSP = ' ';
 /** A real minus sign (U+2212) for negative amounts (design.md § 11.1). */
 const MINUS = '−';
@@ -30,10 +32,6 @@ export function stripeAmountToCzk(amount: number): number {
   return amount / STRIPE_MINOR_UNITS_PER_CZK;
 }
 
-function groupThousands(value: number): string {
-  return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, NBSP);
-}
-
 /**
  * «5 890 Kč». Formatted by hand rather than with Intl so the Worker (V8 ICU)
  * and the app (Hermes) produce byte-identical strings.
@@ -41,7 +39,7 @@ function groupThousands(value: number): string {
 export function formatCzk(czk: number): string {
   assertWholeCrowns(czk);
   const sign = czk < 0 ? MINUS : '';
-  return `${sign}${groupThousands(Math.abs(czk))}${NBSP}Kč`;
+  return `${sign}${formatCount(Math.abs(czk))}${NBSP}Kč`;
 }
 
 /** Balance changes in the wallet: «+5 990 Kč» / «−2 000 Kč»; zero has no sign. */

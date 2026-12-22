@@ -1,4 +1,5 @@
 import { LoginInput } from '@solecheck/contracts';
+import { spacing } from '@solecheck/design/tokens';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { View, type TextInputInstance } from 'react-native';
@@ -17,23 +18,23 @@ import { GoogleSignInButton } from './GoogleSignInButton';
 import { useToast } from '../../ui/Toast';
 import {
   AUTH_TEXTS,
-  genericErrorText,
+  errorNotice,
   serverFieldErrors,
   tooManyAttemptsText,
   validateForm,
   type FieldErrors,
+  type Notice,
 } from './messages';
 
-type Notice = { text: string; googleHint: boolean };
+type LoginNotice = Notice & { googleHint?: boolean };
 
-function noticeFor(error: unknown): Notice {
+function noticeFor(error: unknown): LoginNotice {
   if (error instanceof ApiError) {
-    if (error.code === 'invalid_credentials')
-      return { text: AUTH_TEXTS.invalidCredentials, googleHint: false };
+    if (error.code === 'invalid_credentials') return { text: AUTH_TEXTS.invalidCredentials };
     if (error.code === 'google_account') return { text: AUTH_TEXTS.googleAccount, googleHint: true };
-    if (error.code === 'rate_limited') return { text: tooManyAttemptsText(error), googleHint: false };
+    if (error.code === 'rate_limited') return { text: tooManyAttemptsText(error) };
   }
-  return { text: genericErrorText(error), googleHint: false };
+  return errorNotice(error);
 }
 
 /** A1 Přihlášení (design.md § 6.1): Google or e-mail + password. */
@@ -46,7 +47,7 @@ export function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [notice, setNotice] = useState<Notice | null>(null);
+  const [notice, setNotice] = useState<LoginNotice | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   async function submit() {
@@ -124,8 +125,9 @@ export function LoginScreen() {
         />
       </View>
       {notice ? (
-        <Banner tone="danger" text={notice.text} testID="login-error">
-          {notice.googleHint ? <GoogleSignInButton /> : null}
+        <Banner tone="danger" text={notice.text} footnote={notice.footnote} testID="login-error">
+          {/* The account exists already: nothing to agree to. */}
+          {notice.googleHint ? <GoogleSignInButton showConsent={false} /> : null}
         </Banner>
       ) : null}
       <Button
@@ -140,7 +142,7 @@ export function LoginScreen() {
           {OFFLINE_HINT}
         </Text>
       )}
-      <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 4 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: spacing[1] }}>
         <Text variant="subhead" tone="secondary">
           Nemáte účet?
         </Text>

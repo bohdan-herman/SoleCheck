@@ -84,10 +84,15 @@ describe('signInWithGoogle', () => {
     },
   );
 
-  it('reports error=oauth_failed from the bridge', async () => {
-    await expect(
-      signInWithGoogle(deps({ type: 'success', url: 'solecheck://auth?error=oauth_failed' })),
-    ).rejects.toBeInstanceOf(GoogleSignInFailed);
+  it.each([
+    ['error=email_not_verified', 'email_not_verified'],
+    ['error=oauth_failed', 'failed'],
+    ['error=something_new', 'failed'],
+    ['', 'failed'],
+  ])('reports «?%s» from the bridge as %s', async (query, reason) => {
+    const failure = signInWithGoogle(deps({ type: 'success', url: `solecheck://auth?${query}` }));
+    await expect(failure).rejects.toBeInstanceOf(GoogleSignInFailed);
+    await expect(failure).rejects.toMatchObject({ reason });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

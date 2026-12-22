@@ -53,6 +53,7 @@ describe('U9 Osobní údaje', () => {
     expect(urlOf(fetchMock, 1)).toBe('https://api.example.test/api/v1/me');
     expect(fetchMock.mock.calls[1]?.[1]?.method).toBe('PATCH');
     expect(bodyOf(fetchMock, 1)).toEqual({ phone: '+420605111222' });
+    expect(screen.getByTestId('toast')).toHaveTextContent('Změny uloženy');
   });
 
   it('clears the phone with an empty field', async () => {
@@ -69,7 +70,7 @@ describe('U9 Osobní údaje', () => {
     await renderProfile();
     await fireEvent.changeText(screen.getByTestId('profile-phone'), '12 34');
     await fireEvent.press(screen.getByTestId('profile-save'));
-    expect(screen.getByText('Zadejte telefon, např. 777 123 456.')).toBeOnTheScreen();
+    expect(screen.getByText('Zadejte platné telefonní číslo, např. 777 123 456.')).toBeOnTheScreen();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 

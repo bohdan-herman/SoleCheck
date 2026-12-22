@@ -75,13 +75,21 @@ describe('A3 / A6 e-mail code', () => {
     });
   });
 
-  it('resends from the A6 gate right away', async () => {
+  it('promises no code in A6 until one is sent, then reads like A3', async () => {
     await renderForm('gate');
+    expect(screen.getByText(/Nemáte ho, nebo už neplatí\? Pošlete si nový\./)).toBeOnTheScreen();
+    expect(screen.queryByText(/Poslali jsme/)).toBeNull();
+    expect(screen.getByTestId('verify-resend')).toHaveTextContent('Poslat kód');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     fetchMock.mockResolvedValueOnce(noContent(202));
     await fireEvent.press(screen.getByTestId('verify-resend'));
     await waitFor(() => {
-      expect(urlOf(fetchMock, 1)).toContain('/auth/email/verify/request');
+      expect(
+        screen.getByText(/Poslali jsme 6místný kód na jana@example\.test\. Platí 15 minut\./),
+      ).toBeOnTheScreen();
     });
+    expect(urlOf(fetchMock, 1)).toContain('/auth/email/verify/request');
+    expect(screen.getByTestId('verify-resend')).toHaveTextContent('Poslat znovu za 1:00');
     expect(screen.queryByTestId('verify-later')).toBeNull();
   });
 

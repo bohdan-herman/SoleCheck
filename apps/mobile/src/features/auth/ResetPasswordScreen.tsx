@@ -1,8 +1,9 @@
 import { ResetPasswordInput } from '@solecheck/contracts';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
+import { View } from 'react-native';
 import { ApiError } from '../../api/client';
-import { resetPasswordWithCode } from '../../auth/api';
+import { requestPasswordReset, resetPasswordWithCode } from '../../auth/api';
 import { useSession } from '../../auth/session';
 import { OFFLINE_HINT, useOnline } from '../../net/online';
 import { Banner } from '../../ui/Banner';
@@ -12,20 +13,36 @@ import { FormScreen } from '../../ui/FormScreen';
 import { Input } from '../../ui/Input';
 import { Text } from '../../ui/Text';
 import { useToast } from '../../ui/Toast';
-import { AUTH_TEXTS, codeErrorText, genericErrorText, validateForm, type FieldErrors } from './messages';
+import {
+  AUTH_TEXTS,
+  codeErrorText,
+  errorNotice,
+  validateForm,
+  type FieldErrors,
+  type Notice,
+} from './messages';
+import { ResendCodeButton } from './ResendCodeButton';
 
-/** A5 Nové heslo: code + new password; the server signs every device out (design.md § 6.1). */
+/** A5 Nové heslo (design.md § 6.1). Opened without an address there is nothing to reset: back to A4. */
 export function ResetPasswordScreen() {
+  const { email } = useLocalSearchParams<{ email?: string }>();
+  return typeof email === 'string' && email !== '' ? (
+    <ResetPasswordForm email={email} />
+  ) : (
+    <Redirect href="/auth/forgot" />
+  );
+}
+
+/** Code + new password; the server signs every device out. */
+function ResetPasswordForm({ email }: { email: string }) {
   const router = useRouter();
   const session = useSession();
   const toast = useToast();
   const online = useOnline();
-  const params = useLocalSearchParams<{ email?: string }>();
-  const email = typeof params.email === 'string' ? params.email : '';
   const [code, setCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   async function submit() {
@@ -48,7 +65,7 @@ export function ResetPasswordScreen() {
       if (codeText) setErrors({ code: codeText });
       else if (error instanceof ApiError && error.code === 'weak_password')
         setErrors({ newPassword: AUTH_TEXTS.weakPassword });
-      else setNotice(genericErrorText(error));
+      else setNotice(errorNotice(error));
     } finally {
       setSubmitting(false);
     }
@@ -65,7 +82,7 @@ export function ResetPasswordScreen() {
         Nové heslo
       </Text>
       <Text variant="callout" tone="secondary">
-        Zadejte kód z e-mailu {email} a nové heslo.
+        Zadejte kód, který přišel na <Text variant="callout">{email}</Text>, a zvolte nové heslo.
       </Text>
       <CodeInput
         value={code}
@@ -80,6 +97,20 @@ export function ResetPasswordScreen() {
           {errors.code}
         </Text>
       ) : null}
+      <View style={{ alignItems: 'flex-start' }}>
+        <ResendCodeButton
+          send={() => requestPasswordReset({ email })}
+          justSent
+          label="Poslat kód znovu"
+          onNotice={setNotice}
+          onSent={() => {
+            // The old code stopped working with the new one on its way.
+            setCode('');
+            setErrors({});
+          }}
+          testID="reset-resend"
+        />
+      </View>
       <Input
         label="Nové heslo"
         value={newPassword}
@@ -92,7 +123,7 @@ export function ResetPasswordScreen() {
         editable={!submitting}
         testID="reset-password"
       />
-      {notice ? <Banner tone="danger" text={notice} testID="reset-error" /> : null}
+      {notice ? <Banner tone="danger" {...notice} testID="reset-error" /> : null}
       <Button
         label="Nastavit heslo"
         onPress={() => void submit()}

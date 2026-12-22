@@ -13,10 +13,11 @@ import { Text } from '../../ui/Text';
 import { useToast } from '../../ui/Toast';
 import {
   AUTH_TEXTS,
-  genericErrorText,
+  errorNotice,
   serverFieldErrors,
   validateForm,
   type FieldErrors,
+  type Notice,
 } from '../auth/messages';
 
 /** U9a Změna hesla (design.md § 6.6): only for accounts with a password; other devices are signed out. */
@@ -28,7 +29,7 @@ export function ChangePasswordScreen() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
   const [saving, setSaving] = useState(false);
 
   async function submit() {
@@ -50,11 +51,11 @@ export function ChangePasswordScreen() {
       } else if (error instanceof ApiError && error.code === 'weak_password') {
         setErrors({ newPassword: AUTH_TEXTS.weakPassword });
       } else if (error instanceof ApiError && error.code === 'no_password') {
-        setNotice(ERROR_MESSAGES_CS.no_password);
+        setNotice({ text: ERROR_MESSAGES_CS.no_password });
       } else if (!(error instanceof ApiError && error.status === 401)) {
         const fields = serverFieldErrors(error);
         if (fields) setErrors(fields);
-        else setNotice(genericErrorText(error));
+        else setNotice(errorNotice(error));
       }
     } finally {
       setSaving(false);
@@ -97,7 +98,7 @@ export function ChangePasswordScreen() {
             editable={!saving}
             testID="password-new"
           />
-          {notice ? <Banner tone="danger" text={notice} testID="password-error" /> : null}
+          {notice ? <Banner tone="danger" {...notice} testID="password-error" /> : null}
           <Button
             label="Změnit heslo"
             onPress={() => void submit()}

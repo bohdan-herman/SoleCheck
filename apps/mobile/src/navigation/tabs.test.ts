@@ -25,9 +25,13 @@ describe('tabs (D2-12, design.md § 3.2)', () => {
   });
 
   it('announces the badge to screen readers', () => {
-    expect(tabAccessibilityLabel('Zprávy', 'messages', { kind: 'count', count: 3 })).toBe(
-      'Zprávy, 3 nepřečtené',
-    );
+    const count = (n: number) => ({ kind: 'count', count: n }) as const;
+    expect(tabAccessibilityLabel('Zprávy', 'messages', count(1))).toBe('Zprávy, 1 nepřečtená');
+    expect(tabAccessibilityLabel('Zprávy', 'messages', count(3))).toBe('Zprávy, 3 nepřečtené');
+    expect(tabAccessibilityLabel('Zprávy', 'messages', count(12))).toBe('Zprávy, 12 nepřečtených');
+    expect(tabAccessibilityLabel('Košík', 'cart', count(2))).toBe('Košík, 2 páry');
+    expect(tabAccessibilityLabel('Prodat', 'sell', count(2))).toBe('Prodat, probíhající kontroly: 2');
+    expect(tabAccessibilityLabel('Účet', 'account', { kind: 'dot' })).toBe('Účet, vyžaduje pozornost');
     expect(tabAccessibilityLabel('Katalog', 'index', null)).toBe('Katalog');
   });
 });

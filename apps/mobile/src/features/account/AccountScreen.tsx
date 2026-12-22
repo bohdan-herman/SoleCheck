@@ -24,7 +24,7 @@ export function AccountScreen() {
   const { state, user } = session;
 
   function confirmSignOut() {
-    Alert.alert('Odhlásit se?', 'Na tomto zařízení budete odhlášeni.', [
+    Alert.alert('Odhlásit se?', 'Pro nákup, prodej a zprávy se budete muset znovu přihlásit.', [
       { text: 'Zrušit', style: 'cancel' },
       { text: 'Odhlásit se', style: 'destructive', onPress: () => void session.signOut() },
     ]);

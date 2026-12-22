@@ -1,3 +1,4 @@
+import { countCs } from '@solecheck/domain';
 import {
   CirclePlusIcon,
   MessageCircleIcon,
@@ -66,6 +67,15 @@ export function badgeText(badge: TabBadge): string | null {
 /** The tab's screen-reader label, e.g. «Zprávy, 3 nepřečtené» (design.md § 8.12). */
 export function tabAccessibilityLabel(label: string, tab: TabName, badge: TabBadge): string {
   if (badge === null) return label;
-  if (badge.kind === 'dot') return `${label}, nové`;
-  return tab === 'messages' ? `${label}, ${badge.count} nepřečtené` : `${label}, ${badge.count}`;
+  if (badge.kind === 'dot') return `${label}, vyžaduje pozornost`;
+  switch (tab) {
+    case 'messages':
+      return `${label}, ${countCs(badge.count, 'unread')}`;
+    case 'cart':
+      return `${label}, ${countCs(badge.count, 'pair')}`;
+    case 'sell':
+      return `${label}, probíhající kontroly: ${badge.count}`;
+    default:
+      return `${label}, ${badge.count}`;
+  }
 }

@@ -10,7 +10,14 @@ import { FormScreen } from '../../ui/FormScreen';
 import { Input } from '../../ui/Input';
 import { Text } from '../../ui/Text';
 import { useToast } from '../../ui/Toast';
-import { AUTH_TEXTS, genericErrorText, resendLimitText, validateForm, type FieldErrors } from './messages';
+import {
+  AUTH_TEXTS,
+  errorNotice,
+  resendLimitText,
+  validateForm,
+  type FieldErrors,
+  type Notice,
+} from './messages';
 
 /** A4 Zapomenuté heslo: always the same answer, whether the address has an account or not. */
 export function ForgotPasswordScreen() {
@@ -19,7 +26,7 @@ export function ForgotPasswordScreen() {
   const online = useOnline();
   const [email, setEmail] = useState('');
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   async function submit() {
@@ -38,8 +45,8 @@ export function ForgotPasswordScreen() {
     } catch (error) {
       setNotice(
         error instanceof ApiError && error.code === 'rate_limited'
-          ? resendLimitText(error)
-          : genericErrorText(error),
+          ? { text: resendLimitText(error) }
+          : errorNotice(error),
       );
     } finally {
       setSubmitting(false);
@@ -73,7 +80,7 @@ export function ForgotPasswordScreen() {
         editable={!submitting}
         testID="forgot-email"
       />
-      {notice ? <Banner tone="danger" text={notice} testID="forgot-error" /> : null}
+      {notice ? <Banner tone="danger" {...notice} testID="forgot-error" /> : null}
       <Button
         label="Poslat kód"
         onPress={() => void submit()}

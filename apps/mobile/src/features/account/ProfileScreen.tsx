@@ -15,10 +15,16 @@ import { ListRow } from '../../ui/ListRow';
 import { Text } from '../../ui/Text';
 import { useToast } from '../../ui/Toast';
 import { useColors } from '../../ui/theme';
-import { genericErrorText, serverFieldErrors, validateForm, type FieldErrors } from '../auth/messages';
+import {
+  AUTH_TEXTS,
+  errorNotice,
+  serverFieldErrors,
+  validateForm,
+  type FieldErrors,
+  type Notice,
+} from '../auth/messages';
 
 const PROVIDER_LABELS: Record<AuthProvider, string> = { google: 'Google', credential: 'E-mail a heslo' };
-const PHONE_TEXT = 'Zadejte telefon, např. 777 123 456.';
 const CZECH_PREFIX = '+420';
 
 /** «+420777123456» → «777 123 456» in the field; other countries keep their prefix. */
@@ -71,7 +77,7 @@ function ProfileForm({ current }: { current: Me }) {
   const [name, setName] = useState(current.name);
   const [phone, setPhone] = useState(phoneForField(current.phone));
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
   const [saving, setSaving] = useState(false);
   const pending = changes(current, name, phone);
   const dirty = pending === null || Object.keys(pending).length > 0;
@@ -80,7 +86,7 @@ function ProfileForm({ current }: { current: Me }) {
     setNotice(null);
     const body = changes(current, name, phone);
     if (body === null) {
-      setErrors({ phone: PHONE_TEXT });
+      setErrors({ phone: AUTH_TEXTS.phoneInvalid });
       return;
     }
     const form = validateForm(UpdateMeInput, body);
@@ -93,13 +99,13 @@ function ProfileForm({ current }: { current: Me }) {
     try {
       const updated = await session.withToken((token) => updateProfile(token, form.data));
       session.setUser(updated);
-      toast('Změny jsme uložili.');
+      toast('Změny uloženy');
       router.back();
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return;
       const fields = serverFieldErrors(error);
       if (fields) setErrors(fields);
-      else setNotice(genericErrorText(error));
+      else setNotice(errorNotice(error));
     } finally {
       setSaving(false);
     }
@@ -141,7 +147,7 @@ function ProfileForm({ current }: { current: Me }) {
         value={phone}
         onChangeText={setPhone}
         error={errors.phone}
-        helper="Například 777 123 456; předvolbu +420 doplníme."
+        helper="Např. 777 123 456. Zahraniční číslo zadejte i s předvolbou."
         prefix={phone.trim().startsWith('+') || phone.trim().startsWith('00') ? undefined : CZECH_PREFIX}
         keyboardType="phone-pad"
         autoComplete="tel"
@@ -169,7 +175,7 @@ function ProfileForm({ current }: { current: Me }) {
           testID="profile-password"
         />
       ) : null}
-      {notice ? <Banner tone="danger" text={notice} testID="profile-error" /> : null}
+      {notice ? <Banner tone="danger" {...notice} testID="profile-error" /> : null}
       {saving ? <ActivityIndicator color={colors.text.primary} /> : null}
       {online ? null : (
         <Text variant="footnote" tone="secondary">

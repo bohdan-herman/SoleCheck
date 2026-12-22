@@ -16,8 +16,11 @@ import { readApiBaseUrl } from '../api/config';
  */
 export class GoogleSignInFailed extends Error {
   override readonly name = 'GoogleSignInFailed';
-  constructor() {
-    super('Přihlášení přes Google se nezdařilo. Zkuste to znovu.');
+  /** `email_not_verified`: a password account with this address exists but its e-mail was never confirmed. */
+  readonly reason: 'email_not_verified' | 'failed';
+  constructor(reason: 'email_not_verified' | 'failed' = 'failed') {
+    super(`Google sign-in failed: ${reason}`);
+    this.reason = reason;
   }
 }
 
@@ -64,6 +67,7 @@ export async function signInWithGoogle(deps: GoogleDeps = expoDeps): Promise<Aut
   );
   if (result.type !== 'success') return null;
   const { code, error } = deps.queryOf(result.url);
+  if (error === 'email_not_verified') throw new GoogleSignInFailed('email_not_verified');
   if (error !== undefined || typeof code !== 'string') throw new GoogleSignInFailed();
   return requestJson('/auth/exchange', AuthSession, {
     method: 'POST',

@@ -11,6 +11,8 @@ type Props = Omit<TextProps, 'style'> & {
   align?: TextStyle['textAlign'];
   /** A colour role the tones do not cover (e.g. a button label); always from the tokens. */
   color?: string;
+  /** Links inside running text: colour alone would not tell them apart (design.md § 6.1). */
+  underline?: boolean;
   children: ReactNode;
 };
 
@@ -25,7 +27,14 @@ function toneColor(colors: ThemeColors, tone: TextTone): string {
  * Text in a type role of the design tokens with the role's Dynamic Type cap.
  * Until Inter has loaded (or if it fails) the system font carries the text.
  */
-export function Text({ variant = 'body', tone = 'primary', align, color, ...props }: Props) {
+export function Text({
+  variant = 'body',
+  tone = 'primary',
+  align,
+  color,
+  underline = false,
+  ...props
+}: Props) {
   const { colors, fontsLoaded } = useUiTheme();
   const role = typography[variant];
   return (
@@ -39,6 +48,7 @@ export function Text({ variant = 'body', tone = 'primary', align, color, ...prop
         color: color ?? toneColor(colors, tone),
         ...(fontsLoaded ? { fontFamily: role.fontFamily } : {}),
         ...('tabular' in role ? { fontVariant: ['tabular-nums'] } : {}),
+        ...(underline ? { textDecorationLine: 'underline' } : {}),
         ...(align === undefined ? {} : { textAlign: align }),
       }}
     />

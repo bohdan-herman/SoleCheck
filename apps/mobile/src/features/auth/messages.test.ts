@@ -3,7 +3,7 @@ import { RegisterInput, UpdateMeInput } from '@solecheck/contracts';
 import { ApiError } from '../../api/client';
 import {
   codeErrorText,
-  genericErrorText,
+  errorNotice,
   resendLimitText,
   serverFieldErrors,
   tooManyAttemptsText,
@@ -21,11 +21,20 @@ describe('validateForm with the shared contract', () => {
     expect(result).toEqual({
       ok: false,
       errors: {
-        name: 'Zadejte jméno a příjmení (2–100 znaků).',
+        name: 'Zadejte jméno a příjmení.',
         email: 'Zadejte platný e-mail.',
         password: 'Heslo musí mít alespoň 10 znaků.',
       },
     });
+  });
+
+  it('tells an empty name from one that is too long', () => {
+    const nameError = (name: string) => {
+      const result = validateForm(UpdateMeInput, { name });
+      return result.ok ? null : result.errors.name;
+    };
+    expect(nameError('')).toBe('Zadejte jméno a příjmení.');
+    expect(nameError('a'.repeat(101))).toBe('Jméno a příjmení mohou mít nejvýš 100 znaků.');
   });
 
   it('passes valid input through', () => {
@@ -53,15 +62,27 @@ describe('error texts (design.md § 6.1, § 6.9)', () => {
   });
 
   it('adds the request id to server errors for support', () => {
-    expect(genericErrorText(new ApiError(500, 'internal_error', 'x', 'req-9'))).toBe(
-      'Něco se pokazilo. Zkuste to znovu. (req-9)',
-    );
+    expect(errorNotice(new ApiError(500, 'internal_error', 'x', 'req-9'))).toEqual({
+      text: 'Něco se pokazilo. Zkuste to znovu.',
+      footnote: 'Kód chyby: req-9',
+    });
+    expect(errorNotice(new Error('boom'))).toEqual({ text: 'Něco se pokazilo. Zkuste to znovu.' });
+  });
+
+  it.each([
+    [42, 'Moc rychle. Zkuste to za 42 s.'],
+    [90, 'Moc rychle. Zkuste to za 90 s.'],
+    [91, 'Moc rychle. Zkuste to za 2 min.'],
+    [900, 'Moc rychle. Zkuste to za 15 min.'],
+    [null, 'Moc rychle. Zkuste to za chvíli.'],
+  ])('says how long a rate limit lasts (%s s)', (seconds, text) => {
+    expect(errorNotice(new ApiError(429, 'rate_limited', 'x', null, undefined, seconds))).toEqual({ text });
   });
 
   it('maps validation details of the server to fields', () => {
     const error = new ApiError(400, 'validation_failed', 'x', null, {
       issues: [{ path: 'phone', message: 'Invalid' }],
     });
-    expect(serverFieldErrors(error)).toEqual({ phone: 'Zadejte telefon, např. 777 123 456.' });
+    expect(serverFieldErrors(error)).toEqual({ phone: 'Zadejte platné telefonní číslo, např. 777 123 456.' });
   });
 });

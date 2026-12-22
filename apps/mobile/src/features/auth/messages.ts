@@ -18,6 +18,10 @@ export const AUTH_TEXTS = {
   passwordChanged: 'Heslo změněno. Přihlaste se.',
   resetSent: 'Pokud účet existuje, kód je na cestě.',
   sessionExpired: 'Přihlášení vypršelo. Přihlaste se znovu.',
+  googleFailed: 'Přihlášení přes Google se nezdařilo. Zkuste to znovu.',
+  googleUnverified:
+    'Účet s tímto e-mailem už existuje, ale e-mail není ověřený. Přihlaste se e-mailem a heslem, nebo si nastavte nové heslo.',
+  phoneInvalid: 'Zadejte platné telefonní číslo, např. 777 123 456.',
 } as const;
 
 function minutes(seconds: number | null): number {
@@ -45,23 +49,37 @@ export function codeErrorText(error: unknown): string | null {
   return error instanceof ApiError ? (CODE_TEXTS[error.code] ?? null) : null;
 }
 
-/** Any other failure: design.md § 6.9 (generic text plus the request id for support). */
-export function genericErrorText(error: unknown): string {
-  if (error instanceof NetworkError) return error.message;
-  if (error instanceof ApiError) {
-    if (error.code === 'rate_limited') return `Moc rychle. Zkuste to za ${error.retryAfterSeconds ?? 60} s.`;
-    if (error.code === 'internal_error' || error.status >= 500) {
-      return error.requestId ? `${GENERIC_ERROR_CS} (${error.requestId})` : GENERIC_ERROR_CS;
-    }
-    return ERROR_MESSAGES_CS[error.code];
+/** Seconds are readable up to here; a longer wait is given in minutes. */
+const MAX_WAIT_IN_SECONDS = 90;
+
+function rateLimitText(retryAfterSeconds: number | null): string {
+  if (retryAfterSeconds === null) return ERROR_MESSAGES_CS.rate_limited;
+  return retryAfterSeconds > MAX_WAIT_IN_SECONDS
+    ? `Moc rychle. Zkuste to za ${minutes(retryAfterSeconds)} min.`
+    : `Moc rychle. Zkuste to za ${retryAfterSeconds} s.`;
+}
+
+/** What a `Banner` shows about a failure; the footnote carries the request id for support. */
+export type Notice = { text: string; footnote?: string };
+
+/** Any other failure: design.md § 6.9. */
+export function errorNotice(error: unknown): Notice {
+  if (error instanceof NetworkError) return { text: error.message };
+  if (!(error instanceof ApiError)) return { text: GENERIC_ERROR_CS };
+  if (error.code === 'rate_limited') return { text: rateLimitText(error.retryAfterSeconds) };
+  if (error.code === 'internal_error' || error.status >= 500) {
+    return {
+      text: GENERIC_ERROR_CS,
+      ...(error.requestId ? { footnote: `Kód chyby: ${error.requestId}` } : {}),
+    };
   }
-  return GENERIC_ERROR_CS;
+  return { text: ERROR_MESSAGES_CS[error.code] };
 }
 
 /** Field texts of the forms, by field name (zod issue path or the server's `details.issues`). */
 const FIELD_TEXTS: Record<string, { tooShort?: string; tooLong?: string; invalid: string }> = {
   email: { invalid: 'Zadejte platný e-mail.' },
-  name: { invalid: 'Zadejte jméno a příjmení (2–100 znaků).' },
+  name: { tooLong: 'Jméno a příjmení mohou mít nejvýš 100 znaků.', invalid: 'Zadejte jméno a příjmení.' },
   password: {
     tooShort: 'Heslo musí mít alespoň 10 znaků.',
     tooLong: 'Heslo může mít nejvýš 128 znaků.',
@@ -74,7 +92,7 @@ const FIELD_TEXTS: Record<string, { tooShort?: string; tooLong?: string; invalid
   },
   currentPassword: { invalid: 'Zadejte současné heslo.' },
   code: { invalid: 'Zadejte 6místný kód.' },
-  phone: { invalid: 'Zadejte telefon, např. 777 123 456.' },
+  phone: { invalid: AUTH_TEXTS.phoneInvalid },
 };
 
 export type FieldErrors = Record<string, string>;

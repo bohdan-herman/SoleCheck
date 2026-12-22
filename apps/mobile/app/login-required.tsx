@@ -1,6 +1,6 @@
 import { layout, spacing } from '@solecheck/design/tokens';
 import { useLocalSearchParams } from 'expo-router';
-import { View } from 'react-native';
+import { ScrollView } from 'react-native';
 import { SignInOptions } from '../src/features/auth/SignInOptions';
 import type { GateReason } from '../src/auth/pending-intent';
 
@@ -11,8 +11,8 @@ export default function LoginRequiredSheet() {
   const { reason } = useLocalSearchParams<{ reason?: string }>();
   const gateReason = typeof reason === 'string' && REASONS.has(reason) ? (reason as GateReason) : null;
   return (
-    <View style={{ padding: layout.gutter, paddingTop: spacing[6] }}>
+    <ScrollView contentContainerStyle={{ padding: layout.gutter, paddingTop: spacing[6] }}>
       <SignInOptions title="Přihlaste se" reason={gateReason} testID="login-required" />
-    </View>
+    </ScrollView>
   );
 }

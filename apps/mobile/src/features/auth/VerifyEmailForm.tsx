@@ -1,3 +1,4 @@
+import { spacing } from '@solecheck/design/tokens';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -12,26 +13,25 @@ import { Banner } from '../../ui/Banner';
 import { CodeInput } from '../../ui/CodeInput';
 import { Text } from '../../ui/Text';
 import { TextButton } from '../../ui/TextButton';
-import { codeErrorText, genericErrorText, resendLimitText } from './messages';
-import { formatCountdown, useCooldown } from './useCooldown';
-
-const RESEND_SECONDS = 60;
+import { codeErrorText, errorNotice, type Notice } from './messages';
+import { ResendCodeButton } from './ResendCodeButton';
 
 type Props = {
   /** A3 right after registration (a code was just sent, «Ověřím později» shown) or the A6 gate. */
   mode: 'screen' | 'gate';
 };
 
-/** A3 Ověření e-mailu / A6 Ověřte e-mail (design.md § 6.1, § 3.3): the same content. */
+/** A3 Ověření e-mailu / A6 Ověřte e-mail (design.md § 6.1, § 3.3): one form, two openings. */
 export function VerifyEmailForm({ mode }: Props) {
   const router = useRouter();
   const session = useSession();
   const online = useOnline();
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState(false);
-  const cooldown = useCooldown(mode === 'screen' ? RESEND_SECONDS : 0);
+  // A6 opens any time after registration and sends nothing by itself: the old code may be gone.
+  const [sent, setSent] = useState(mode === 'screen');
   const email = session.user?.email ?? '';
 
   async function confirm(value: string) {
@@ -49,36 +49,22 @@ export function VerifyEmailForm({ mode }: Props) {
         setCode('');
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       } else if (!(error instanceof ApiError && error.status === 401)) {
-        setNotice(genericErrorText(error));
+        setNotice(errorNotice(error));
       }
     } finally {
       setBusy(false);
     }
   }
 
-  async function resend() {
-    setNotice(null);
-    setCodeError(null);
-    try {
-      await session.withToken((token) => requestVerificationCode(token));
-      cooldown.restart(RESEND_SECONDS);
-    } catch (error) {
-      if (error instanceof ApiError && error.code === 'rate_limited') {
-        setNotice(resendLimitText(error));
-        cooldown.restart(error.retryAfterSeconds ?? RESEND_SECONDS);
-      } else if (!(error instanceof ApiError && error.status === 401)) {
-        setNotice(genericErrorText(error));
-      }
-    }
-  }
-
   return (
-    <View style={{ gap: 16 }} testID="verify-email">
+    <View style={{ gap: spacing[4] }} testID="verify-email">
       <Text variant={mode === 'screen' ? 'title1' : 'title2'} accessibilityRole="header">
         {mode === 'screen' ? 'Zkontrolujte e-mail' : 'Nejdřív ověřte e-mail'}
       </Text>
       <Text variant="callout" tone="secondary">
-        Poslali jsme 6místný kód na <Text variant="callout">{email}</Text>. Platí 15 minut.
+        {sent ? 'Poslali jsme 6místný kód na ' : 'Zadejte 6místný kód, který přišel na '}
+        <Text variant="callout">{email}</Text>
+        {sent ? '. Platí 15 minut.' : '. Nemáte ho, nebo už neplatí? Pošlete si nový.'}
       </Text>
       <CodeInput
         value={code}
@@ -96,16 +82,19 @@ export function VerifyEmailForm({ mode }: Props) {
           {codeError}
         </Text>
       ) : null}
-      {notice ? <Banner tone="danger" text={notice} testID="verify-error" /> : null}
+      {notice ? <Banner tone="danger" {...notice} testID="verify-error" /> : null}
       <View style={{ alignItems: 'flex-start' }}>
-        <TextButton
-          label={
-            cooldown.secondsLeft > 0
-              ? `Poslat znovu za ${formatCountdown(cooldown.secondsLeft)}`
-              : 'Poslat kód znovu'
-          }
-          onPress={() => void resend()}
-          disabled={cooldown.secondsLeft > 0 || !online}
+        <ResendCodeButton
+          send={() => session.withToken((token) => requestVerificationCode(token))}
+          justSent={mode === 'screen'}
+          label={sent ? 'Poslat kód znovu' : 'Poslat kód'}
+          onNotice={(value) => {
+            setNotice(value);
+            if (value === null) setCodeError(null);
+          }}
+          onSent={() => {
+            setSent(true);
+          }}
           testID="verify-resend"
         />
         {online ? null : (

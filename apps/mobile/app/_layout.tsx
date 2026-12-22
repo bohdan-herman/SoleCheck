@@ -21,7 +21,7 @@ function Navigator() {
           name="login-required"
           options={{
             presentation: 'formSheet',
-            sheetAllowedDetents: [0.5, 1],
+            sheetAllowedDetents: [0.6, 1],
             sheetGrabberVisible: true,
             contentStyle: { backgroundColor: colors.bg.raised },
           }}
