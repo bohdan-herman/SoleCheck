@@ -17,6 +17,8 @@ type Props = {
   icon?: LucideIcon;
   /** A spinner beside the label; unlike `loading`, the button still works. */
   busy?: boolean;
+  /** Tells why the button is off, e.g. by showing the field that is missing. */
+  onPressDisabled?: () => void;
   testID?: string;
 };
 
@@ -55,6 +57,7 @@ export function Button({
   loading = false,
   icon: Icon,
   busy = false,
+  onPressDisabled,
   testID,
 }: Props) {
   const colors = useColors();
@@ -62,8 +65,8 @@ export function Button({
   return (
     <Pressable
       testID={testID}
-      onPress={onPress}
-      disabled={inactive}
+      onPress={disabled ? onPressDisabled : onPress}
+      disabled={loading || (disabled && !onPressDisabled)}
       accessibilityRole="button"
       accessibilityLabel={loading ? `${label}, načítání` : label}
       accessibilityState={{ disabled: inactive, busy: loading || busy }}

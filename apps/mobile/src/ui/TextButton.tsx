@@ -7,6 +7,8 @@ import { useColors } from './theme';
 type Props = {
   label: string;
   onPress: () => void;
+  /** For a screen reader, when the label alone does not say what it acts on. */
+  spokenLabel?: string;
   disabled?: boolean;
   /** 16 px after the label, e.g. the chevron of «Řadit». */
   trailingIcon?: LucideIcon;
@@ -19,6 +21,7 @@ type Props = {
 export function TextButton({
   label,
   onPress,
+  spokenLabel = label,
   disabled = false,
   trailingIcon: Icon,
   color: ownColor,
@@ -32,7 +35,7 @@ export function TextButton({
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={spokenLabel}
       accessibilityState={{ disabled }}
       hitSlop={8}
       style={{

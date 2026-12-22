@@ -344,7 +344,7 @@
 - *Тесты:* unit: парсер JPEG на фикстурах (с EXIF/GPS, без, PNG под видом JPEG); workerd: R2
   (Miniflare), лимиты.
 
-**M3.3 · Мобильное: P0 Prodat и мастер P1–P4** (1 д)
+[x] **M3.3 · Мобильное: P0 Prodat и мастер P1–P4** (1 д)
 - *Зависит от:* M3.1, M3.2
 - *Файлы:* `app/(tabs)/sell.tsx` (P0), `app/sell/{_layout,model,details,photos,summary}.tsx`,
   `src/features/sell/`, `src/media/{capture.ts,compress.ts,upload.ts}`.

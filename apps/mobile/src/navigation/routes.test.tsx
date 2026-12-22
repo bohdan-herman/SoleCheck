@@ -2,12 +2,16 @@ import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
+import { resetMock } from '../../__mocks__/expo-secure-store';
+import { saveToken } from '../auth/token-store';
 import { installFetch, json, type FetchMock } from '../test/api';
 import { listingCard, listingDetail, listingPage } from '../test/listings';
+import { draft, sellingServer } from '../test/selling';
 
 let fetchMock: FetchMock;
 
 beforeEach(() => {
+  resetMock();
   fetchMock = installFetch();
   fetchMock.mockImplementation((input) => {
     const { pathname } = new URL(input as string);
@@ -47,5 +51,47 @@ describe('catalogue routes with the real layouts', () => {
     });
     expect(app.getPathname()).toBe(path);
     expect(screen.queryByText(/Unmatched/)).toBeNull();
+  });
+});
+
+describe('the selling wizard with the real layouts', () => {
+  const { photos, id } = listingDetail();
+  const FILLED = { sizeEu: 43, condition: 'used', priceCzk: 5890 } as const;
+  const shows = (testID: string) =>
+    waitFor(() => {
+      expect(screen.getByTestId(testID)).toBeOnTheScreen();
+    });
+
+  it('goes model → details → photos → summary, back a step, and closes to P0', async () => {
+    await saveToken('token-1');
+    sellingServer(fetchMock, draft({ ...FILLED, photos }));
+    const app = await renderRouter('./app', { initialUrl: '/sell' });
+    await shows('new-listing');
+    await fireEvent.press(screen.getByTestId('new-listing'));
+    await shows(`model-${listingDetail().product.id}`);
+    await fireEvent.press(screen.getByTestId(`model-${listingDetail().product.id}`));
+    await shows('sell-details');
+    expect(app.getSearchParams()).toEqual({ listingId: id });
+    await fireEvent.press(screen.getByTestId('details-continue'));
+    await shows('sell-photos');
+    await fireEvent.press(screen.getByTestId('photos-continue'));
+    await shows('sell-summary');
+    expect(app.getPathname()).toBe('/sell/summary');
+    await fireEvent.press(screen.getByTestId('wizard-back'));
+    expect(app.getPathname()).toBe('/sell/photos');
+    await fireEvent.press(screen.getByTestId('wizard-close'));
+    await waitFor(() => {
+      expect(app.getPathname()).toBe('/sell');
+    });
+    expect(screen.getByTestId('sell-screen')).toBeOnTheScreen();
+  });
+
+  it('has nothing to show without a draft', async () => {
+    await saveToken('token-1');
+    sellingServer(fetchMock, draft());
+    const app = await renderRouter('./app', { initialUrl: '/sell/photos' });
+    await waitFor(() => {
+      expect(app.getPathname()).toBe('/sell');
+    });
   });
 });

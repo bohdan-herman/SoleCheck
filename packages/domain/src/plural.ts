@@ -4,6 +4,7 @@ type PluralForms = readonly [one: string, few: string, many: string];
 const FORMS = {
   pair: ['pár', 'páry', 'párů'],
   unread: ['nepřečtená', 'nepřečtené', 'nepřečtených'],
+  photo: ['fotka', 'fotky', 'fotek'],
   active: ['aktivní', 'aktivní', 'aktivních'],
 } as const satisfies Record<string, PluralForms>;
 

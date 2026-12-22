@@ -30,7 +30,7 @@ export type Session = {
   /** Reloads the profile; a 401 expires the session. */
   refresh(): Promise<void>;
   /** Runs a request with the token; a 401 expires the session and rethrows. */
-  withToken<T>(request: (token: string) => Promise<T>): Promise<T>;
+  withToken: <T>(request: (token: string) => Promise<T>) => Promise<T>;
 };
 
 const SessionContext = createContext<Session | null>(null);

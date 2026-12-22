@@ -25,7 +25,19 @@ const config: ExpoConfig = {
     // Session tokens and drafts must not leave the device through Android backups.
     allowBackup: false,
   },
-  plugins: ['expo-router', 'expo-font'],
+  plugins: [
+    'expo-router',
+    'expo-font',
+    [
+      'expo-image-picker',
+      {
+        cameraPermission: 'SoleCheck potřebuje fotoaparát k nafocení bot do inzerátu.',
+        photosPermission: 'SoleCheck potřebuje přístup k fotkám, které vyberete do inzerátu.',
+        // No video is ever recorded.
+        microphonePermission: false,
+      },
+    ],
+  ],
 };
 
 export default config;

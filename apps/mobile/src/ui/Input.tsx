@@ -18,10 +18,11 @@ type Props = Pick<
   | 'editable'
   | 'placeholder'
   | 'maxLength'
+  | 'multiline'
 > & {
   label: string;
   error?: string | null | undefined;
-  helper?: string;
+  helper?: string | undefined;
   /** A password: hidden, with «Zobrazit heslo». */
   secure?: boolean;
   /** Text before the value, e.g. «+420». */
@@ -33,6 +34,9 @@ type Props = Pick<
   testID?: string;
 };
 
+/** About four lines of a `TextArea`; it grows with the text. */
+const MULTILINE_HEIGHT = 112;
+
 /**
  * design.md § 8.4 `Input`: label above, 52 high, `bg.raised`, 1 px
  * `border.strong` (2 px `border.focus` when focused); an error turns the
@@ -43,6 +47,7 @@ export function Input({
   error,
   helper,
   secure = false,
+  multiline = false,
   prefix,
   suffix,
   onBlur,
@@ -73,6 +78,7 @@ export function Input({
         {prefix ? <Text tone="secondary">{prefix}</Text> : null}
         <TextInput
           {...props}
+          multiline={multiline}
           ref={inputRef}
           testID={testID}
           accessibilityLabel={label}
@@ -91,6 +97,7 @@ export function Input({
             color: colors.text.primary,
             fontSize: typography.body.fontSize,
             paddingVertical: spacing[3],
+            ...(multiline ? { minHeight: MULTILINE_HEIGHT, textAlignVertical: 'top' } : {}),
             ...(fontsLoaded ? { fontFamily: typography.body.fontFamily } : {}),
           }}
         />

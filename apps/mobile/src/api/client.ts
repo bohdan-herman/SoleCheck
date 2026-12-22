@@ -81,7 +81,15 @@ export type RequestOptions = {
   timeoutMs?: number;
   /** Session token from SecureStore; sent as `Authorization: Bearer`. */
   token?: string | null;
+  headers?: Record<string, string>;
 };
+
+/** A form goes out as it is, with the content type and boundary set by fetch; anything else as JSON. */
+function encodeBody(body: unknown): { headers: Record<string, string>; body?: BodyInit } {
+  if (body === undefined) return { headers: {} };
+  if (body instanceof FormData) return { headers: {}, body };
+  return { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
+}
 
 /** The raw response of a successful request; every failure is thrown as a typed error. */
 async function send(path: string, options: RequestOptions): Promise<Response> {
@@ -90,17 +98,19 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
   const timer = setTimeout(() => {
     controller.abort();
   }, options.timeoutMs ?? REQUEST_TIMEOUT_MS);
+  const { headers, ...payload } = encodeBody(options.body);
   let response: Response;
   try {
     response = await fetch(`${baseUrl}${API_PREFIX}${path}`, {
       method: options.method ?? 'GET',
       headers: {
         accept: 'application/json',
-        ...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...headers,
+        ...options.headers,
         ...(options.token ? { authorization: `Bearer ${options.token}` } : {}),
       },
       signal: controller.signal,
-      ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+      ...payload,
     });
   } catch {
     throw new NetworkError();

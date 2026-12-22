@@ -8,7 +8,8 @@ const HEIGHT = 40;
 
 type Props<T extends string> = {
   options: readonly { value: T; label: string }[];
-  value: T;
+  /** Null until somebody chooses. */
+  value: T | null;
   onChange: (value: T) => void;
   /** What the choice is about, for screen readers. */
   label: string;

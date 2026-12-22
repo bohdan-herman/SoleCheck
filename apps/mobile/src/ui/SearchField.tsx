@@ -13,11 +13,20 @@ type Props = {
   onClear: () => void;
   onSubmit?: () => void;
   placeholder: string;
+  autoFocus?: boolean;
   testID?: string;
 };
 
 /** design.md § 8.4 `SearchField`: 44 high, `bg.subtle`, no outline, «×» clears it. */
-export function SearchField({ value, onChangeText, onClear, onSubmit, placeholder, testID }: Props) {
+export function SearchField({
+  value,
+  onChangeText,
+  onClear,
+  onSubmit,
+  placeholder,
+  autoFocus = false,
+  testID,
+}: Props) {
   const { colors, fontsLoaded } = useUiTheme();
   return (
     <View
@@ -38,6 +47,7 @@ export function SearchField({ value, onChangeText, onClear, onSubmit, placeholde
         onChangeText={onChangeText}
         onSubmitEditing={onSubmit}
         placeholder={placeholder}
+        autoFocus={autoFocus}
         placeholderTextColor={colors.text.tertiary}
         accessibilityLabel={placeholder}
         accessibilityRole="search"

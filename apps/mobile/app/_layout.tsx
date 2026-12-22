@@ -1,6 +1,7 @@
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryProvider } from '../src/api/query';
@@ -34,6 +35,10 @@ function Navigator() {
         <Stack.Screen name="saved-filters" options={sheet([0.5, 1])} />
         <Stack.Screen name="listing/[id]" />
         <Stack.Screen name="listing/[id]/photos" options={{ presentation: 'fullScreenModal' }} />
+        <Stack.Screen
+          name="sell"
+          options={{ presentation: Platform.OS === 'ios' ? 'fullScreenModal' : 'card' }}
+        />
         <Stack.Screen name="ai-info" options={sheet([0.5, 1])} />
         <Stack.Screen name="legal/[doc]" options={{ presentation: 'modal' }} />
       </Stack>
