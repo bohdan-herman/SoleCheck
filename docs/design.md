@@ -1,6 +1,8 @@
 # SoleCheck — дизайн: потоки, экраны, дизайн-система
 
 > Этап 2, режим DESIGN, ревизия 3 (после ответов заказчика и финальной сверки с architecture.md § 0 и api.yaml, ветка stage/1-architecture).
+> Ревизия 4 (2026-12-22, после блока M1): согласие и ошибка `email_not_verified` при входе через Google, токены
+> кнопки Google и цветов обуви, утверждённые тексты M1, уточнения C1–C6 и § 8.5–8.6 для M2.
 > Документ на русском, все тексты интерфейса на чешском.
 > Источники по приоритету: `docs/decisions.md` (включая «Решения второго раунда»), `docs/architecture.md`
 > и `docs/api.yaml`, затем `SoleCheck - projektovy navrh.pdf` (ТЗ), `mockups/` (лишь пример).
@@ -38,7 +40,7 @@
 | # | Тема | Решение | Источник |
 |---|---|---|---|
 | D1 | Избранное, «поделиться», рейтинг продавца, «odpovídá do 1 h», «online», «píše…», таб «Domů» | **Не делаем.** Галочки прочтения ✓✓ в чате остаются (`readAt`) | R2-12 |
-| D2 | Вердикт AI | Бейдж **«Ověřeno AI»**, плитка процента **«AI odhad pravosti»**, дисклеймер. После ручной проверки — **«Zkontrolováno týmem SoleCheck»**. Юридический текст дисклеймера, Obchodní podmínky и Zásady ochrany osobních údajů — **заглушки** до текстов заказчика | R2-3, arch § 9.1, 9.5 |
+| D2 | Вердикт AI | Бейдж **«Ověřeno AI»**, плитка процента **«AI odhad pravosti»**, дисклеймер. После ручной проверки — бейдж **«Ověřeno ručně»** (arch § 9.1), в подвале карты «Zkontrolováno týmem SoleCheck». Юридический текст дисклеймера, Obchodní podmínky и Zásady ochrany osobních údajů — **заглушки** до текстов заказчика | R2-3, arch § 9.1, 9.5 |
 | D3 | Публикация после AI | Автоматически (`checking → active`) | R2-10 |
 | D4 | Спорный случай | Продавец видит только «Čeká na ruční kontrolu», без чисел и причин; срок не обещаем | R2-10, Q5, Q6 |
 | D5 | Отказ | Причину (`reviewNote`) показываем продавцу; повтор без лимита в UI (дневной лимит сервера `ai_daily_cap`) | R2-10, Q7 |
@@ -148,6 +150,7 @@ app/
     account.tsx                    U1  Účet
   listing/[id].tsx                 C5  Detail inzerátu                 push
   listing/[id]/photos.tsx          C6  Galerie                         fullScreenModal
+  ai-info.tsx                      Лист «Jak funguje AI kontrola» (§ 8.6)  formSheet (medium)
   filter.tsx                       C2  Filtr                           formSheet (large)
   sort.tsx                         C3  Řazení                          formSheet (medium)
   saved-filters.tsx                C4  Uložené filtry                  formSheet (medium)
@@ -170,8 +173,9 @@ app/
     verify.tsx                     A3  Ověření e-mailu
     forgot.tsx                     A4  Zapomenuté heslo
     reset.tsx                      A5  Nové heslo
-  login-required.tsx               A0  Přihlaste se (гейт)             formSheet (medium)
+  login-required.tsx               A0  Přihlaste se (гейт)             formSheet (0,6 / large)
   verify-required.tsx              A6  Ověřte e-mail (гейт)            formSheet (medium)
+  legal/[doc].tsx                  Právní dokument (terms / privacy)       modal, § 6.6
   account/
     orders/index.tsx               U2  Moje nákupy
     orders/[id].tsx                U3  Detail objednávky (покупатель и продавец)
@@ -224,10 +228,11 @@ U3 и U6 — один компонент детали заказа, режим �
 | Гейт | Когда | Содержимое |
 |---|---|---|
 | **A0 Přihlaste se** | гость: «Napsat prodejci», «Pokračovat k doručení», «Nový inzerát»; ответ `401 unauthenticated` | «Přihlaste se, abyste mohli {nakupovat / psát prodejcům / prodávat}.» + «Pokračovat přes Google» + «Přihlásit se e-mailem» + «Vytvořit účet» |
-| **A6 Ověřte e-mail** | `me.emailVerified = false` перед продажей, чатом, оформлением; ответ `403 email_not_verified` | «Nejdřív ověřte e-mail» / «Poslali jsme kód na {email}.» + `CodeInput` (как A3) + «Poslat kód znovu» |
+| **A6 Ověřte e-mail** | `me.emailVerified = false` перед продажей, чатом, оформлением; ответ `403 email_not_verified` | «Nejdřív ověřte e-mail» + `CodeInput`, свой текст и «Poslat kód», потому что код мог устареть (§ 6.1, A6) |
 | **A7** | упразднён: телефон для объявления не нужен (D28) | — |
 
-Табы Prodat и Zprávy показывают гостю встроенное приглашение с теми же кнопками, что A0.
+Табы Prodat и Zprávy показывают гостю встроенное приглашение: тот же блок, что в A0, включая строку согласия
+и ошибки Google.
 
 ### 3.4 Диплинки и уведомления
 
@@ -259,7 +264,10 @@ flowchart TD
   GO -->|redirect с code| EX[POST /auth/exchange]
   EX -->|token| DONE[Возврат к действию / в Účet]
   GO -->|пользователь закрыл| A0
-  GO -->|invalid_redirect_uri / ошибка| A0E[Banner «Přihlášení přes Google se nezdařilo»]
+  GO -->|invalid_redirect_uri / oauth_failed| A0E[Banner «Přihlášení přes Google se nezdařilo»]
+  GO -->|email_not_verified: есть парольный аккаунт с неподтверждённым e-mail| A0V[Banner: войти паролем или задать новое heslo]
+  A0V -->|Přihlásit se e-mailem| A1
+  A0V -->|Nastavit nové heslo| A4
   A0 -->|Přihlásit se e-mailem| A1[A1 Přihlášení]
   A1 -->|POST /auth/login| CHK{Ответ}
   CHK -->|ok, emailVerified| DONE
@@ -304,7 +312,7 @@ flowchart TD
 ```mermaid
 flowchart TD
   C5[C5 Detail: GET /listings/id] -->|свайп фото / тап| C6[C6 Galerie, зум]
-  C5 -->|ⓘ в AI-карте| INFO[Лист «Jak funguje AI odhad» + дисклеймер]
+  C5 -->|ⓘ в AI-карте| INFO[Лист «Jak funguje AI kontrola» + дисклеймер]
   C5 -->|Přidat do košíku| ADD[Локальная корзина, тост «Přidáno do košíku»]
   C5 -->|Napsat prodejci| L2{Вошёл и подтвердил e-mail?}
   L2 -->|нет| GATE[A0 / A6] --> C5
@@ -475,23 +483,53 @@ flowchart TD
 
 #### A0 Přihlaste se (лист-гейт)
 - **Структура:** граббер; `title2` «Přihlaste se»; `callout` по контексту («…abyste mohli nakupovat» /
-  «…psát prodejcům» / «…prodávat»); `Button google` «Pokračovat přes Google»; `Button secondary`
+  «…psát prodejcům» / «…prodávat»); **блок Google** (см. ниже); `Button secondary`
   «Přihlásit se e-mailem»; ссылка «Nemáte účet? Vytvořit účet».
+- **Высота:** detents 0,6 и 1,0, содержимое в `ScrollView`. С 0,5 строка согласия не помещается на 375×667.
+- **Блок Google** — один компонент для A0, A1, гостевого U1 и гостевых Prodat / Zprávy. Сверху вниз, gap 8:
+  1. `Button google` «Pokračovat přes Google» (§ 8.1).
+  2. `Banner danger`, только если вход не удался.
+  3. Согласие, `footnote` `text.secondary`, по левому краю: «Pokud ještě nemáte účet, přihlášením přes Google ho
+     vytvoříte a souhlasíte s Obchodními podmínkami a Zásadami ochrany osobních údajů.» Ссылки: «Obchodními
+     podmínkami» → `legal/terms`, «Zásadami ochrany osobních údajů» → `legal/privacy`, те же заглушки, что в A2.
+
+  Строка верна для всех: у кого аккаунт уже есть (в том числе парольный, к которому Google привяжется), тот нового
+  не создаёт и ничего заново не принимает. Она видна всегда и стоит до следующей кнопки: сервер пишет
+  `terms_accepted_at` при создании аккаунта, поэтому текст нужно показать до нажатия, а не после. Чекбокса нет, как в A2.
+- **Ссылки внутри текста** (здесь и в A2): `text.link` **с подчёркиванием**. В светлой теме `text.link` почти не
+  отличается по яркости от `text.secondary` (6,36:1 и 6,69:1 на белом), одного цвета мало. Роль `link`.
 - **Google:** `WebBrowser.openAuthSessionAsync` на `GET /auth/google/start` (PKCE), затем
   `POST /auth/exchange`. На iOS система сначала спрашивает «„Expo Go“ chce k přihlášení použít
   „workers.dev“» — это системный диалог, мы его не стилизуем. Пока идёт обмен — кнопка со спиннером.
-- **Состояния:** отмена в браузере → без ошибки; `invalid_redirect_uri`/сеть → `Banner danger`
-  «Přihlášení přes Google se nezdařilo. Zkuste to znovu.»; офлайн → кнопки disabled + «Vyžaduje připojení».
+- **Состояния:** отмена в браузере → без ошибки; `error=oauth_failed`, неизвестный код, нет `code` →
+  `Banner danger` «Přihlášení přes Google se nezdařilo. Zkuste to znovu.»; сбой сети на `POST /auth/exchange` →
+  текст сети из § 6.9; офлайн → кнопки disabled + «Vyžaduje připojení».
+- **`error=email_not_verified`** (на этот e-mail есть парольный аккаунт с неподтверждённым адресом) →
+  `Banner danger` «Účet s tímto e-mailem už existuje, ale e-mail není ověřený. Přihlaste se e-mailem a heslem,
+  nebo si nastavte nové heslo.» + `TextButton` «Nastavit nové heslo» → A4. Баннер одинаков в A0, A1, U1 и гостевых
+  табах. Сам адрес не показываем: приложение его не получает. Два пути, оба работают на текущем сервере:
+  - **Помнит пароль:** «Přihlásit se e-mailem» → A1 (в самом A1 форма прямо под баннером) → вход выполнен, e-mail ещё
+    не подтверждён → A6 (сразу, если было отложенное действие, иначе баннер «Ověřit» в U1) → код.
+  - **Не помнит или не создавал этот аккаунт:** A4 → код на почту → A5 → A1. Сброс заодно подтверждает e-mail и
+    отзывает все сессии, поэтому A6 уже не понадобится, а посторонний, занявший чужой адрес, теряет доступ.
+
+  После любого пути следующий вход через Google привяжется к этому аккаунту: мост присылает этот код, только когда
+  сам Google адрес подтвердил.
+- **Страница ошибки в браузере** (400, когда вернуться в приложение некуда): «Přihlášení přes Google se nezdařilo.» /
+  «Vraťte se do aplikace SoleCheck a zkuste to znovu.»
 
 #### A1 Přihlášení
-- **Структура:** шапка «×»; `title1` «Přihlášení»; Google-кнопка; разделитель «nebo»; `Input` «E-mail»
+- **Структура:** шапка «×»; `title1` «Přihlášení»; блок Google со строкой согласия (A0); разделитель «nebo»; `Input` «E-mail»
   (`email-address`, `autoComplete="email"`, `textContentType="username"`); `Input` «Heslo» (secure,
   «Zobrazit heslo», `textContentType="password"`); «Zapomenuté heslo?»; `Button primary` «Přihlásit se»
   (над клавиатурой); «Nemáte účet? Vytvořit účet».
 - **Состояния (`POST /auth/login`):** `invalid_credentials` → `Banner danger` «Nesprávný e-mail nebo
-  heslo.»; `google_account` → «Tento účet používá přihlášení přes Google.» + Google-кнопка в баннере;
+  heslo.»; `google_account` → «Tento účet používá přihlášení přes Google.» + Google-кнопка в баннере
+  (без строки согласия: аккаунт уже есть); `email_not_verified` от Google — баннер из A0;
   `rate_limited` → «Příliš mnoho pokusů. Zkuste to za {Retry-After} min.»; успех с
   `emailVerified = false` → вход выполнен, тост «Ověřte prosím e-mail, než začnete nakupovat nebo prodávat.».
+- **Поля:** e-mail пуст или неверен → «Zadejte platný e-mail.»; пароль пуст → «Zadejte heslo.» Кнопка в поле пароля:
+  a11y «Zobrazit heslo» / «Skrýt heslo» (все поля паролей).
 - **Клавиатура:** `returnKeyType` next → done (= отправка); кнопка видна над клавиатурой.
 
 #### A2 Registrace
@@ -502,8 +540,16 @@ flowchart TD
 - **Ошибки:** `email_taken` → под полем «Účet s tímto e-mailem už existuje.» + «Přihlásit se»;
   `weak_password` → под полем «Toto heslo je příliš běžné. Zvolte jiné.»; `validation_failed` → по
   `details.issues` под соответствующими полями.
+- **Тексты полей** (проверка до отправки, те же для A5, U9, U9a):
+  | Поле | Пусто или неверно | Слишком длинно |
+  |---|---|---|
+  | E-mail | «Zadejte platný e-mail.» | то же |
+  | Jméno a příjmení | «Zadejte jméno a příjmení.» | «Jméno a příjmení mohou mít nejvýš 100 znaků.» |
+  | Heslo, Nové heslo | «Heslo musí mít alespoň 10 znaků.» | «Heslo může mít nejvýš 128 znaků.» |
+  | Неизвестное поле из `details.issues` | «Zkontrolujte tento údaj.» | |
+- a11y индикатора длины: «Heslo musí mít alespoň 10 znaků» → «Heslo má alespoň 10 znaků».
 
-#### A3 Ověření e-mailu (и A6 — тот же контент в листе-гейте)
+#### A3 Ověření e-mailu (и A6 в листе-гейте)
 - **Структура:** `title1` «Zkontrolujte e-mail»; `callout` «Poslali jsme 6místný kód na **{email}**.
   Platí 15 minut.»; `CodeInput` 6 ячеек (`oneTimeCode`, `number-pad`, вставка, автоотправка);
   «Poslat kód znovu» (`POST /auth/email/verify/request`; неактивна 60 s «Poslat znovu za 0:42»);
@@ -512,12 +558,25 @@ flowchart TD
   + haptic warning; `code_expired` → «Platnost kódu vypršela. Pošlete si nový.»; `too_many_attempts` →
   «Příliš mnoho pokusů. Pošlete si nový kód.»; `rate_limited` на повторную отправку → «Další kód můžete
   poslat za {N} min.». Успех → haptic success, закрыть, выполнить отложенное действие.
+- a11y поля кода: «Šestimístný kód».
+- **A6 отличается от A3 одним:** лист открывается спустя любое время после регистрации, а сам код не отправляет.
+  Обещать «Poslali jsme… Platí 15 minut» нельзя. `title2` «Nejdřív ověřte e-mail»; `callout` «Zadejte 6místný kód,
+  který přišel na **{email}**. Nemáte ho, nebo už neplatí? Pošlete si nový.»; `CodeInput`; `TextButton` «Poslat kód»
+  (без начального ожидания). После отправки текст и кнопка становятся как в A3. Сам лист код не шлёт: лимит
+  3 письма за 15 минут легко израсходовать, открывая и закрывая его.
+- **Письма** (простой текст, утверждено): тема «Ověřovací kód SoleCheck» и «Kód pro nastavení nového hesla»; тексты —
+  `apps/api/src/server/notify/mail-templates.ts`.
 
 #### A4 Zapomenuté heslo / A5 Nové heslo
 - A4: «Zadejte e-mail k účtu. Pošleme vám kód pro nastavení nového hesla.» → «Poslat kód»
   (`POST /auth/password/forgot`, всегда 202) → «Pokud účet existuje, kód je na cestě.» → A5.
-- A5: `CodeInput` + «Nové heslo» (10–128) → «Nastavit heslo» (`POST /auth/password/reset`) → A1 с тостом
-  «Heslo změněno. Přihlaste se.» (сервер отзывает все сессии). Ошибки кода — как в A3.
+  `title1` «Zapomenuté heslo». `rate_limited` → «Další kód můžete poslat za {N} min.»
+- A5: `title1` «Nové heslo»; `callout` «Zadejte kód, který přišel na **{email}**, a zvolte nové heslo.»; `CodeInput`;
+  `TextButton` «Poslat kód znovu» (`POST /auth/password/forgot` на тот же адрес, ожидание 60 с, как в A3: ошибки
+  кода просят «Pošlete si nový», значит, действие должно быть на этом экране); «Nové heslo» (10–128, подсказка
+  «Alespoň 10 znaků») → «Nastavit heslo» (`POST /auth/password/reset`) → A1 с тостом
+  «Heslo změněno. Přihlaste se.» (сервер отзывает все сессии). Ошибки кода — как в A3; код неполный → «Zadejte
+  6místný kód.»; `weak_password` → под полем, как в A2. Экран открыт без адреса → A4.
 
 ### 6.2 Каталог (C1–C6)
 
@@ -526,84 +585,119 @@ flowchart TD
 - **Структура:**
   1. Шапка (скроллится): словесный знак «Sole**Check**» (Check на лайме, `radius.xs`); справа `IconButton`
      `bookmark` «Uložené filtry».
-  2. `SearchField` 44 «Hledat model, značku, SKU…» (`q`, от 2 символов); справа `IconButton` фильтра 44×44
-     (`sliders-horizontal`, `bg.inverse`) с лайм-бейджем числа активных фильтров.
-  3. Чипы активных фильтров (горизонтальный скролл, «×» на каждом; «Zrušit vše» при ≥ 2).
-  4. Итог: «**128 párů**» (`total` первой страницы, плюралы § 11); справа «Řadit: Nejnovější ▾».
+  2. `SearchField` 44 «Hledat model, značku, SKU…» (`q`, 2–80 символов, без пробелов по краям; один символ запрос не
+     меняет; `returnKeyType="search"`, без автокоррекции); справа `IconButton` фильтра 44×44
+     (`sliders-horizontal`, `bg.inverse`) с лайм-бейджем числа активных фильтров. Число = число чипов из п. 3;
+     поиск и сортировка не считаются. a11y «Filtr, 6 aktivních» (плюралы § 11.1), без фильтров «Filtr».
+  3. Чипы активных фильтров (горизонтальный скролл, «×» на каждом; «Zrušit vše» при ≥ 2). По чипу на каждое
+     значение, порядок секций C2: «Nike» · «Dunk Low Panda» · «EU 43» (или «US 9,5») · «1 500 – 6 000 Kč» / «od 1 500 Kč» /
+     «do 6 000 Kč» · «Nové» · «AI stav 8+» · «Černá» · «Běh» · «Dámské» · «2020 – 2024» / «od 2020» / «do 2024».
+     Снятая марка снимает и свои модели.
+  4. Итог: «**128 párů**» (`total` первой страницы, плюралы § 11; на следующих страницах `total = null`, число не
+     меняем); справа `TextButton` «Řadit: Nejnovější» + `chevron-down` 16.
   5. Сетка `ListingCard` в 2 колонки, gap 12, `FlashList`, бесконечная прокрутка по `nextCursor`.
 - **При скролле:** поиск и фильтр прилипают к верху, логотип уходит.
 - **Состояния:**
   | Состояние | Вид |
   |---|---|
-  | Загрузка | 6 скелетон-карточек |
-  | Пусто без фильтров (`facets.totalActive = 0`) | `EmptyState` `package-open` «Zatím tu nic není» / «Buďte první, kdo nabídne pár.» / «Prodat boty» |
-  | Пусто с фильтрами | `EmptyState` `search-x` «Nic jsme nenašli» / «Zkuste upravit filtr nebo hledaný výraz.» / «Zrušit filtry» |
+  | Загрузка, смена поиска, фильтра или сортировки | 6 скелетон-карточек, итог — скелетон-строка, список к началу. Новый итог объявляется скринридеру («128 párů») |
+  | Пусто без фильтров и поиска | `EmptyState` `package-open` «Zatím tu nic není» / «Buďte první, kdo nabídne pár.» / «Prodat boty» |
+  | Пусто с фильтрами | `EmptyState` `search-x` «Nic jsme nenašli» / «Zkuste upravit filtr nebo hledaný výraz.» / «Zrušit filtry» (поиск остаётся) |
+  | Пусто только с поиском | то же, но «Zkuste jiný výraz.» / «Zrušit hledání» |
   | Карточка с `isReserved` | бейдж «Rezervováno» на фото (`warning`, иконка `clock`) |
   | Ошибка / `rate_limited` | `ErrorState` + «Zkusit znovu» |
   | Офлайн | баннер + кэш последней выдачи; без кэша — `EmptyState` `wifi-off` «Katalog se načte, až budete online.» |
-- **Жесты:** pull-to-refresh; тап по карточке → C5.
+- **Жесты:** pull-to-refresh; тап по карточке → C5; прокрутка прячет клавиатуру. «Prodat boty» → таб Prodat.
 
 #### C2 Filtr (лист, large detent)
-- **Структура:** граббер; «Filtr» `title2` + `TextButton` «Vymazat vše»; секции (заголовок `title3`,
+- **Структура:** граббер; `IconButton` `x` «Zavřít»; «Filtr» `title2` + `TextButton` «Vymazat vše»; секции (заголовок `title3`,
   сводка `subhead` справа); липкая панель: `Button secondary` «Uložit» (`bookmark-plus`) + `Button
   primary` «Zobrazit 128 párů» (`total`, debounce 300 ms; во время пересчёта «Zobrazit…» со спиннером).
 - **Секции** (значения — из `GET /catalog/facets`, кэш 60 s):
-  1. **Značka** — 6 самых частых брендов чипами + «+ 14» → под-лист со всеми (поиск, чекбоксы, число
-     объявлений). Сводка «2 vybrané». (`brand[]`, до 20)
-  2. **Model** — после выбора бренда: поле-поиск по `GET /products?brand=&q=`, **одна** модель (`model`;
-     API принимает одну строку). Выбранная — чипом с «×».
+  1. **Značka** — 6 самых частых брендов чипами (`facets.brands` по `count`) + чип «+ 14» (сколько ещё) → все бренды.
+     Это второй экран внутри того же листа, не маршрут: «‹» `title2` «Značka», `SearchField` «Hledat značku»,
+     чекбоксы с числом объявлений; системный «назад» возвращает к секциям. Сводка «Vybráno 2». (`brand[]`, до 20)
+  2. **Model** — без выбранной марки строка disabled с `footnote` «Nejdřív vyberte značku.» С маркой — такой же второй
+     экран «Model»: `SearchField` «Hledat model nebo SKU» и чекбоксы «{model} {colorway}» + `footnote` SKU из
+     `GET /products?brand[]=&q=`; до ввода — `sort=popular`. Мультивыбор до 20 (`productId[]`), выбранные — чипами с «×».
+     Пусто — «Nic jsme nenašli».
   3. **Velikost** — `SegmentedControl` «EU · US · UK» (по умолчанию из настроек) + сетка `SizeChip` 6 в ряд,
-     мультивыбор (до 20). EU-значения — `facets.sizesEu`; в US/UK показываем значения шкалы, сервер
-     пересчитывает по бренду (`size[]` + `sizeSystem`, D23). Подсказка при US/UK без бренда: «US a UK
+     мультивыбор (до 20). EU-значения — `facets.sizesEu`. US/UK-значения — те же
+     `sizesEu`, пересчитанные `fromEu` из `packages/domain` для выбранных марок (не выбраны — таблица по умолчанию),
+     мужские и женские вместе, без повторов, по возрастанию. На сервер уходит выбранное как есть, он пересчитывает по
+     бренду и полу каждой пары (`size[]` + `sizeSystem`, D23). Смена системы снимает выбранные размеры: у US 9
+     нет одного EU-значения. Подсказка при US/UK без бренда: «US a UK
      velikosti se mezi značkami liší, výsledky přepočítáme podle značky.»
-  4. **Cena** — `RangeSlider` в границах `facets.price` + поля «Od» / «Do» (`number-pad`, «Kč»).
+  4. **Cena** — `RangeSlider` в границах `facets.price`, округлённых до 100 Kč наружу, шаг 100 + поля «Od» / «Do»
+     (`number-pad`, «Kč»). Ручка на краю = границы нет (параметр не шлём, чипа нет). «Od» больше «Do» → при уходе
+     из поля меняем местами. `min = max` → слайдер скрыт, поля остаются.
   5. **Stav** — `SegmentedControl` «Vše · Nové · Nošené» (`condition`).
-  6. **AI známka stavu** — `Slider` 1–10, «min. 8 / 10» или «Libovolná» (`minAiScore`); под ним
-     `footnote` «8 = velmi dobrý stav».
+  6. **AI známka stavu** — `Slider` 1–10, «min. 8 / 10» или «Libovolná» (`minAiScore`; значение 1 = «Libovolná»,
+     параметр не шлём); под ним `footnote` «8 = velmi dobrý stav» по уровням § 8.6.
   7. **Barva** — 13 `ColorSwatch` (`PrimaryColor`: bílá, černá, šedá, béžová, hnědá, červená, oranžová,
-     žlutá, zelená, modrá, fialová, růžová, vícebarevná — кружок из 4 секторов, не градиент), цвета без
-     предложений приглушены; подписи выбранных в сводке.
-  8. **Kategorie** — «Lifestyle · Běh · Basketbal · Skate».
-  9. **Pohlaví** — «Pánské · Dámské · Unisex · Dětské».
-  10. **Rok vydání** — два `Select` «Od» / «Do» (`releaseYearMin/Max`).
+     žlutá, zelená, modrá, fialová, růžová, vícebarevná — кружок из 4 секторов, не градиент), мультивыбор, подпись
+     `caption` под каждым; цвета, которых нет в `facets.colors`, приглушены. API принимает до 12 цветов: выбраны все
+     13 — параметр не шлём, это то же самое.
+  8. **Kategorie** — чипы, мультивыбор: «Lifestyle · Běh · Basketbal · Skate».
+  9. **Pohlaví** — чипы, мультивыбор: «Pánské · Dámské · Unisex · Dětské».
+  10. **Rok vydání** — два `Select` «Od» / «Do» (`releaseYearMin/Max`): «Libovolný» и годы из `facets.releaseYears`;
+      `null` в границах → секция скрыта.
 - **Состояния:** `total = 0` → кнопка disabled «Žádné páry neodpovídají» + подсказка «Zkuste zmírnit
-  filtr»; ошибка счётчика → «Zobrazit výsledky» без числа; офлайн → счётчик скрыт.
-- **Жесты:** свайп вниз закрывает без применения. «Vymazat vše» — сразу, тост «Filtr vymazán · Zpět».
+  filtr»; ошибка счётчика → «Zobrazit výsledky» без числа; фасеты грузятся → скелетоны секций; фасеты не
+  загрузились → `ErrorState` в листе + «Zkusit znovu»; офлайн → «Zobrazit výsledky» disabled + «Vyžaduje
+  připojení», без кэша фасетов `EmptyState` `wifi-off` «Filtr se načte, až budete online.»
+- **Черновик:** изменения живут в листе, C1 меняется только после «Zobrazit». Свайп вниз, «×» и системный «назад»
+  закрывают без применения и без Alert «Zahodit změny?» (исключение из § 8.9: терять тут почти нечего).
+- «Vymazat vše» очищает черновик без Alert, тост «Filtr vymazán · Zpět» возвращает его.
+- «Uložit» сохраняет черновик, лист остаётся открытым, тост «Filtr uložen»; ничего не выбрано → disabled; такой же
+  уже сохранён → тост «Tento filtr už máte uložený», копию не создаём. Поиск и сортировка в сохранённый фильтр не
+  входят.
 
 #### C3 Řazení (лист, medium)
 Радио: «Nejnovější» (`newest`, по умолчанию) · «Nejlevnější» (`price_asc`) · «Nejdražší» (`price_desc`) ·
-«Nejvyšší AI známka» (`ai_desc`). Выбор применяется сразу.
+«Nejvyšší AI známka» (`ai_desc`). `title2` «Řazení», строки `ListRow` с `check` у выбранной, роль `radio`. Выбор
+применяется сразу и закрывает лист; выбранное держится до закрытия приложения.
 
 #### C4 Uložené filtry (лист, medium)
 Строки: автоназвание («Nike, Jordan · EU 43 · do 6 000 Kč»), `footnote` «Uloženo 12. 3.». Тап — применить.
-Удаление: свайп (iOS) / долгий тап (Android). Пусто: `EmptyState` `bookmark` «Žádné uložené filtry» /
-«Nastavte filtr a uložte si ho tlačítkem Uložit.» Лимит 10 → Alert «Máte 10 uložených filtrů. Smažte
-některý starší.»
+Удаление: `IconButton` `trash-2` в строке («Smazat filtr {název}»), на iOS ещё и свайп → Alert «Smazat uložený filtr?» /
+«Tuto akci nelze vrátit.» / «Smazat» · «Zrušit». Применение заменяет текущий фильтр, сбрасывает поиск и закрывает лист.
+Новые сверху. **Автоназвание:** первые три части из марок, моделей, размеров, цены, затем остальных секций,
+через « · »; внутри части — через запятую, больше двух значений — «Nike, Jordan +2»; частей больше трёх — «… a další».
+Пусто: `EmptyState` `bookmark` «Žádné uložené filtry» /
+«Nastavte filtr a uložte si ho tlačítkem Uložit.» Лимит 10 (при «Uložit» в C2) → Alert «Máte 10 uložených filtrů» /
+«Smažte některý starší.» / «Zobrazit uložené» (→ C4) · «Zrušit».
 
 #### C5 Detail inzerátu
 - **Структура** (`GET /listings/{id}`):
-  1. Галерея 6 фото (`photos[]`, `position`), 4:3, ≤ 55 % экрана, пагинатор, a11y «Fotka 1 ze 6, Bok».
+  1. Галерея 6 фото (`photos[]`, `position`), 4:3, `cover`, ≤ 55 % экрана; пагинатор «1 / 6» `caption` на пилюле
+     `bg.raised` справа внизу; a11y «Fotka 1 ze 6, Bok» (названия ракурсов § 11.3).
      Поверх — круглые кнопки на `bg.raised` level1. Тап → C6.
   2. Мета `subhead` secondary: «{brand} · SKU {sku}», справа `Badge` «Nové» / «Nošené».
-  3. `title1` «{model} “{colorway}”».
+  3. `title1` «{model} „{colorway}“».
   4. `priceLarge` «5 890 Kč»; справа `footnote` «+ doprava 100 Kč» (`shippingFeeCzk` из `/config`).
-  5. Размер: `bodyStrong` «Velikost EU 43» + `footnote` «US 9,5 · UK 8,5» (выбранная система первой).
+     `/config` ещё не загружен → строки о доставке нет.
+  5. Размер: `bodyStrong` «Velikost EU 43» + `footnote` «US 9,5 · UK 8,5» (выбранная система первой; пересчёт
+     `fromEu` по бренду и `product.gender`).
   6. **AI-карта** (`AICard public` из `aiCard`, § 8.6).
   7. Описание (свёрнуто до 4 строк, «Zobrazit více»); пусто — секция скрыта.
-  8. Продавец: `Avatar` (инициалы) + имя `bodyStrong` (`seller.name`). Больше данных о продавце нет (D1).
-  9. Параметры модели: Kategorie, Pohlaví, Barva, Rok vydání.
-  10. «Další nabídky tohoto modelu» (`otherSizes[]`): лента мини-карточек «EU 42,5 · 5 490 Kč · Nošené».
+  8. Продавец: `Avatar` (инициалы) + имя `bodyStrong` (`seller.name`) + `footnote` «Na SoleCheck od 2026»
+     (`memberSinceYear`). Не нажимается, рейтинга и «online» нет (D1).
+  9. Параметры модели: Kategorie, Pohlaví, Barva, Rok vydání (нет `releaseDate` → строки нет).
+  10. «Další nabídky tohoto modelu» (`otherSizes[]`): горизонтальная лента карточек без фото (API его не даёт),
+      ширина 120, `bg.raised`, контур `border.default`: «EU 42,5» `bodyStrong`, «5 490 Kč» `price`, «Nošené» `footnote`.
+      Тап → C5 того объявления. Пусто → секции нет.
   11. Липкая панель: `Button secondary` «Napsat prodejci» + `Button primary` «Přidat do košíku».
 - **Варианты:**
   | Ситуация | Нижняя панель / вид |
   |---|---|
   | Пара уже в корзине | primary → «V košíku · Zobrazit» (→ K1) |
-  | `isReserved` | `Badge warning` «Rezervováno» у цены; primary disabled + `footnote` «Někdo ji právě kupuje. Pokud platbu nedokončí, pár se za pár minut uvolní.» |
+  | `isReserved` | `Badge warning` «Rezervováno» у цены; primary disabled + `footnote` «Někdo tento pár právě kupuje. Pokud platbu nedokončí, za několik minut se uvolní.» |
   | `isOwn`, `active` | «Upravit» (secondary → меню: «Cena a popis» — лист с полями, `PATCH` с `If-Match`; «Fotky» — Alert «Upravit fotky? Inzerát zmizí z katalogu, dokud ho AI znovu nezkontroluje.» → `POST …/reopen` → P3) + «Stáhnout z prodeje» (Alert «Stáhnout inzerát z prodeje? Kupující ho přestanou vidět. Později ho můžete upravit a vrátit do prodeje.» → `POST …/withdraw`; `reserved` → тост «Inzerát se právě kupuje, teď ho stáhnout nelze.») |
   | `isOwn`, `withdrawn` | `Badge` «Staženo z prodeje»; «Upravit a vrátit do prodeje» (`POST …/reopen` → P4 со всеми данными → новая проверка) + «Smazat» |
   | `isOwn`, другие статусы | панель «Stav: {статус}» + кнопка к P5 / U4 |
-  | `sold` | `Banner neutral` «Tento pár je prodaný.» вместо панели; AI-карта остаётся |
-  | `aiCard.reviewedByHuman` | в AI-карте «Zkontrolováno týmem SoleCheck» |
+  | `sold` | `Banner info` «Tento pár je prodaný.» вместо панели; AI-карта остаётся |
+  | `aiCard.reviewedByHuman` | в AI-карте бейдж «Ověřeno ručně» и подвал «Zkontrolováno týmem SoleCheck» |
   | 404 | `ErrorState` `eye-off` «Inzerát není dostupný» / «Zpět do katalogu» |
 - **Состояния:** загрузка — скелетон галереи, 4 строк и AI-карты; фото не загрузилось — `bg.photo` +
   `image-off`; офлайн — кэш, CTA disabled «Vyžaduje připojení»; `version_conflict` при правке → «Inzerát
@@ -613,7 +707,9 @@ některý starší.»
 #### C6 Galerie (fullScreenModal)
 Чёрный фон в обеих темах, `contain`, пинч до 4×, двойной тап 1× ↔ 2,5×, свайп вниз закрывает (при reduce
 motion без параллакса), «Zavřít» видна всегда. Подпись «Bok · 1/6». Если у ракурса есть вады
-(`defects[].angle`) — список под фото («Zvrásnění špičky · mírné»).
+(`defects[].angle`) — список под фото («Zvrásnění špičky · drobná», слова § 8.6). Открывается на фото, с которого
+пришли. Пока грузится `url`, показан `thumbUrl`; не загрузилось → `image-off` + «Zkusit znovu». Со скринридером:
+фокус на «Zavřít», листание — действием `adjustable` на фото.
 
 ### 6.3 Продажа (P0–P5)
 
@@ -678,7 +774,7 @@ motion без параллакса), «Zavřít» видна всегда. По�
 | **running** | То же, шаг «AI analyzuje pravost a stav»; «Zrušit odeslání» скрыта. |
 | **completed** (листинг `active`) | Haptic success. `VerdictBadge` «Ověřeno AI» + `title1` «Inzerát je zveřejněn»; `AICard seller` (с `angleChecks` на миниатюрах и `summaryCs`); `Button primary` «Zobrazit inzerát», `TextButton` «Prodat další pár». |
 | **needs_review** (любая причина, включая `ai_failed`) | Иконка `user-round-search` в `warning.subtle`; `title2` «Čeká na ruční kontrolu» / «Inzerát zkontroluje člověk z týmu SoleCheck. Dáme vám vědět.» Без чисел и причин (D4). |
-| **reviewed** + листинг `active` | как completed, бейдж «Zkontrolováno týmem SoleCheck». |
+| **reviewed** + листинг `active` | как completed, бейдж «Ověřeno ručně». |
 | **reviewed** + листинг `rejected` | Иконка `shield-x` в `danger.subtle`; `title2` «Inzerát neprošel kontrolou»; «Důvod: {reviewNote}»; советы «Co zkusit: ostřejší fotky, čitelný štítek, celá bota v záběru»; `Button primary` «Upravit a zkusit znovu» (`POST …/reopen` → P3), `TextButton` danger «Smazat inzerát» (Alert → `DELETE`). |
 | **failed** | (объявление отозвано во время проверки) → редирект в U4. |
 | ошибка загрузки | `ErrorState` + «Zkusit znovu». |
@@ -743,8 +839,8 @@ administrátor SoleCheck. Odesílatel se o nahlášení nedozví.»; `Button dan
   «100 Kč za prodejce». Только пункты выдачи (D10).
 - **Výdejní místo:** «Vybrat výdejní místo» (`map-pin`) → K3. Выбрано → название и адрес, «Změnit».
   При нескольких продавцах — `footnote` «Všichni prodejci pošlou zásilku na toto místo.»
-- **Kontakt pro dopravce** (все поля обязательны): «Jméno a příjmení», «Telefon» (+420, E.164; ошибка «Zadejte
-  telefon ve tvaru +420 777 123 456»), «E-mail» — из `GET /me`; чекбокс
+- **Kontakt pro dopravce** (все поля обязательны): «Jméno a příjmení», «Telefon» (+420, E.164; подсказка
+  и ошибка как в U9), «E-mail» — из `GET /me`; чекбокс
   «Uložit telefon do profilu» (→ `PATCH /me`).
 - «Pokračovat k platbě»; причина disabled под кнопкой: «Vyberte výdejní místo».
 
@@ -790,7 +886,9 @@ administrátor SoleCheck. Odesílatel se o nahlášení nedozví.»; `Button dan
 ### 6.6 Аккаунт (U1–U10)
 
 #### U1 Účet (таб)
-- **Гость:** `title1` «Účet» + Google / e-mail / «Vytvořit účet».
+- **Гость:** `title1` «Účet» + блок Google (кнопка, баннер ошибки, строка согласия, A0) → «Přihlásit se e-mailem» →
+  «Nemáte účet? Vytvořit účet».
+- **Профиль не загрузился:** `Banner warning` «Profil se nepodařilo načíst.» + «Zkusit znovu».
 - **Вошёл:** `Avatar` 56 + имя `title2` + e-mail `footnote`; если `emailVerified = false` — `Banner warning`
   «E-mail není ověřený» + «Ověřit» (A6). Группы `ListRow`:
   - **Nákupy:** «Moje nákupy» (бейдж «{ordersInTransit} na cestě»)
@@ -870,17 +968,25 @@ Peníze posíláme ručně, obvykle do několika pracovních dnů.» → `Button
 
 #### U9 Osobní údaje / U9a Změna hesla
 - U9 (`PATCH /me`): «Jméno a příjmení», «Telefon» (E.164), «E-mail» (read-only, `footnote` «E-mail nelze
-  změnit»), «Přihlášení: Google / E-mail a heslo» (`providers`). «Uložit» в шапке при изменениях.
-- U9a только при `hasPassword`: «Současné heslo», «Nové heslo» → `POST /auth/password/change` → тост «Heslo
-  změněno. Ostatní zařízení jsme odhlásili.»
+  změnit»), «Přihlášení: Google / E-mail a heslo» (`providers`). «Uložit» в шапке при изменениях →
+  тост «Změny uloženy», назад в U1. Строка «Změna hesla» → U9a.
+- Телефон: префикс «+420» в поле, пока не введён свой (`+` или `00`); подсказка «Např. 777 123 456. Zahraniční číslo
+  zadejte i s předvolbou.»; ошибка «Zadejte platné telefonní číslo, např. 777 123 456.»; пустое поле удаляет номер.
+- U9a только при `hasPassword`: «Současné heslo», «Nové heslo» (подсказка «Alespoň 10 znaků») → «Změnit heslo»
+  (`POST /auth/password/change`) → тост «Heslo změněno. Ostatní zařízení jsme odhlásili.» Ошибки: пустое текущее →
+  «Zadejte současné heslo.»; `invalid_credentials` → под «Současné heslo» «Nesprávné heslo.»; `weak_password` → под
+  «Nové heslo», как в A2; `no_password` → `Banner info` «Tento účet nemá heslo, přihlašujete se přes Google.»
 
 #### U10 Nastavení
 - **Vzhled:** «Podle systému» (по умолчанию) · «Světlý» · «Tmavý».
 - **Velikosti:** «EU» (по умолчанию) · «US» · «UK».
 - **Oznámení:** Android — «Push oznámení» (системное разрешение, `POST /me/push-tokens`); iOS (Expo Go) —
   `footnote` «Na iPhonu se novinky zobrazí, když máte aplikaci otevřenou.»
-- **Právní informace:** «Obchodní podmínky», «Zásady ochrany osobních údajů» (заглушки, D2).
-- «Odhlásit se» (Alert → `POST /auth/logout`).
+- **Právní informace:** «Obchodní podmínky», «Zásady ochrany osobních údajů» (заглушки, D2). Экран `legal/[doc]`:
+  «×», `title1` с названием, `body` secondary «Znění připravujeme. Zveřejníme ho před spuštěním služby.»;
+  неизвестный `doc` → заголовок «Právní informace».
+- «Odhlásit se» → Alert «Odhlásit se?» / «Pro nákup, prodej a zprávy se budete muset znovu přihlásit.» /
+  «Odhlásit se» · «Zrušit» → `POST /auth/logout`. До появления U10 (M7) строка стоит в U1.
 - «Smazat účet» (danger) → лист «Smazat účet»: «Smažeme vaše jméno, e-mail a telefon a odhlásíme vás.
   Inzeráty stáhneme z prodeje. Konverzace a objednávky zůstanou kvůli druhé straně a účetnictví, místo
   jména se zobrazí „Smazaný uživatel“. Tuto akci nelze vrátit.» Подтверждение: при `hasPassword` — поле
@@ -988,15 +1094,21 @@ Peníze posíláme ručně, obvykle do několika pracovních dnů.» → `Button
 | `unauthenticated` | «Přihlášení vypršelo. Přihlaste se znovu.» | гость → A0; была сессия → токен удаляется, сразу A1 с тостом; ввод в формах сохраняется |
 | `forbidden` | «Na tuto akci nemáte oprávnění.» | тост; в `admin/*` — редирект в U1 |
 | `not_found` | «Tato položka už neexistuje.» | `ErrorState` на экране детали |
-| `email_not_verified` | — | A6 |
+| `email_not_verified` (`403` от API) | — | A6 |
+| `email_not_verified` (`?error=` от моста Google) | «Účet s tímto e-mailem už existuje, ale e-mail není ověřený. Přihlaste se e-mailem a heslem, nebo si nastavte nové heslo.» | `Banner danger` под Google-кнопкой + «Nastavit nové heslo» → A4 (§ 6.1, A0). Не A6: пользователь ещё не вошёл |
+| `oauth_failed` и любой другой `?error=` от моста Google | «Přihlášení přes Google se nezdařilo. Zkuste to znovu.» | `Banner danger` под Google-кнопкой |
 | `validation_failed` | по `details.issues` под полями | фокус на первое поле с ошибкой |
 | `invalid_state` | «Stav se mezitím změnil.» | перезагрузить экран |
 | `version_conflict` | «Inzerát se mezitím změnil. Načetli jsme aktuální verzi.» | перезагрузить, ввод сохранить |
 | `reserved` | «Pár se právě kupuje. Zkuste to za pár minut.» | тост |
-| `rate_limited` | «Moc rychle. Zkuste to za {Retry-After} s.» | тост, кнопка disabled на время |
+| `rate_limited` | «Moc rychle. Zkuste to za {N} s.»; больше 90 секунд — в минутах с округлением вверх: «…za 15 min.»; нет `Retry-After` — «Moc rychle. Zkuste to za chvíli.» | тост, кнопка disabled на время |
 | `payload_too_large` / `unsupported_media_type` | «Fotku se nepodařilo nahrát. Vyfoťte ji znovu.» | на слоте |
 | `idempotency_mismatch` | «Něco se pokazilo. Zkuste to znovu.» | новый ключ, повтор |
-| `internal_error`, сеть, 5xx | «Něco se pokazilo. Zkuste to znovu.» + `footnote` `requestId` | `ErrorState` / `Banner` |
+| `internal_error`, 5xx | «Něco se pokazilo. Zkuste to znovu.» + отдельной строкой `footnote` «Kód chyby: {requestId}» | `ErrorState` / `Banner` |
+| нет ответа (сеть, таймаут) | «Nepodařilo se spojit se serverem. Zkontrolujte připojení.» | `ErrorState` / `Banner`, ввод сохраняется |
+
+Тексты по умолчанию в `packages/contracts/src/error-messages.ts` не должны спорить с экранами: где на экране есть
+свой текст, там тот же.
 
 ---
 
@@ -1043,6 +1155,8 @@ Peníze posíláme ručně, obvykle do několika pracovních dnů.» → `Button
 | `action.primary` / `primaryPressed` | `#111111` / `#2E2E2E` | `#F2F2EF` / `#D6D6D1` | Основная кнопка |
 | `action.onPrimary` | `#FFFFFF` | `#0A0A0A` | Подпись основной кнопки |
 | `action.danger` / `onDanger` | `#D1343A` / `#FFFFFF` | `#FF7A7A` / `#0A0A0A` | Деструктивная кнопка |
+| `google.bg` / `bgPressed` | `#FFFFFF` / `#EDEDED` | `#131314` / `#242425` | Только кнопка Google (§ 8.1) |
+| `google.fg` / `border` | `#1F1F1F` / `#747775` | `#E3E3E3` / `#8E918F` | Подпись, спиннер / контур 1 внутри границы |
 | `selected.bg` / `fg` | `#111111` / `#FFFFFF` | `#F2F2EF` / `#0A0A0A` | Выбранный чип, размер, сегмент-чип |
 | `success.solid / onSolid / subtle / text` | `#12804A / #FFFFFF / #E6F6EC / #0F7A43` | `#4CD787 / #0A0A0A / #0F2A1B / #4CD787` | Doručeno, Zaplaceno, пополнение кошелька |
 | `warning.*` | `#E8A317 / #111111 / #FFF4DB / #8A5A00` | `#F5B83D / #0A0A0A / #2E2208 / #F5B83D` | Na kontrole, k odeslání, низкое качество фото |
@@ -1058,6 +1172,18 @@ Peníze posíláme ručně, obvykle do několika pracovních dnů.» → `Button
 | `tabbar.icon / iconActive / indicator` | `#5C5C5C / #1D2A00 / #C6FF3D` | `#B3B3AE / #1D2A00 / #C6FF3D` | Иконки, пилюля активного таба |
 | `tabbar.badge / onBadge` | `#D1343A / #FFFFFF` | `#FF7A7A / #0A0A0A` | Бейдж непрочитанных |
 
+**Цвета обуви** (`swatches`, одинаковы в обеих темах; только `ColorSwatch` в C2 и AD8). Галочка ≥ 3:1, проверяет тест:
+
+| `PrimaryColor` | Подпись | Заливка | Галочка | | `PrimaryColor` | Подпись | Заливка | Галочка |
+|---|---|---|---|---|---|---|---|---|
+| `white` | bílá | `#FFFFFF` | `#111111` | | `yellow` | žlutá | `#F5C518` | `#111111` |
+| `black` | černá | `#111111` | `#FFFFFF` | | `green` | zelená | `#2E8B47` | `#FFFFFF` |
+| `grey` | šedá | `#9A9A9A` | `#111111` | | `blue` | modrá | `#2563C9` | `#FFFFFF` |
+| `beige` | béžová | `#D9C7A7` | `#111111` | | `purple` | fialová | `#7B4BC4` | `#FFFFFF` |
+| `brown` | hnědá | `#7A4B2A` | `#FFFFFF` | | `pink` | růžová | `#F08BB4` | `#111111` |
+| `red` | červená | `#D1343A` | `#FFFFFF` | | `multi` | vícebarevná | 4 сектора `multiSwatch` | `text.primary` на диске `bg.raised` |
+| `orange` | oranžová | `#F07F1B` | `#111111` | | | | | |
+
 **Статус-бар:** `dark` в светлой теме, `light` в тёмной (`theme.statusBar`). На C6 всегда `light`.
 
 **Повышенный контраст** (iOS Increase Contrast / Android high-contrast text): `text.secondary` и
@@ -1067,7 +1193,7 @@ Peníze posíláme ručně, obvykle do několika pracovních dnů.» → `Button
 ### 7.2 Контраст (проверен тестом)
 
 WCAG 2.2 AA: текст ≥ 4,5:1, крупный текст и границы UI ≥ 3:1. `node --test design/tokens.test.ts` падает,
-если любая пара ниже минимума. Результат: **51 пара × 2 темы, 0 ошибок.**
+если любая пара ниже минимума. Результат: **55 пар × 2 темы, 0 ошибок.**
 
 | Пара | Светлая | Контраст | Тёмная | Контраст | Мин. |
 |---|---|---:|---|---:|---:|
@@ -1095,6 +1221,10 @@ WCAG 2.2 AA: текст ≥ 4,5:1, крупный текст и границы U
 | Основная кнопка (нажата) | `#FFFFFF` / `#2E2E2E` | 13.58 | `#0A0A0A` / `#D6D6D1` | 13.57 | 4.5 |
 | Основная кнопка против фона | `#111111` / `#FFFFFF` | 18.88 | `#F2F2EF` / `#0A0A0A` | 17.65 | 3 |
 | Деструктивная кнопка | `#FFFFFF` / `#D1343A` | 4.93 | `#0A0A0A` / `#FF7A7A` | 7.84 | 4.5 |
+| Кнопка Google | `#1F1F1F` / `#FFFFFF` | 16.48 | `#E3E3E3` / `#131314` | 14.47 | 4.5 |
+| Кнопка Google (нажата) | `#1F1F1F` / `#EDEDED` | 14.08 | `#E3E3E3` / `#242425` | 12.08 | 4.5 |
+| Контур кнопки Google на фоне | `#747775` / `#FFFFFF` | 4.53 | `#8E918F` / `#0A0A0A` | 6.22 | 3 |
+| Контур кнопки Google в листе | `#747775` / `#FFFFFF` | 4.53 | `#8E918F` / `#1A1A1A` | 5.47 | 3 |
 | Выбранный чип / размер | `#FFFFFF` / `#111111` | 18.88 | `#0A0A0A` / `#F2F2EF` | 17.65 | 4.5 |
 | Бейдж «Doručeno» | `#FFFFFF` / `#12804A` | 4.99 | `#0A0A0A` / `#4CD787` | 10.73 | 4.5 |
 | Текст успеха | `#0F7A43` / `#FFFFFF` | 5.41 | `#4CD787` / `#0A0A0A` | 10.73 | 4.5 |
@@ -1191,7 +1321,9 @@ Google), логотипы перевозчиков в K2, бренд-знак So
 `user-round`, `shield-check` (Ověřeno AI), `shield-alert` (Sporné), `shield-x` (Zamítnuto), `user-round-search`
 (ruční kontrola), `camera`, `image`, `image-off`, `scan-search`, `badge-check`, `package`, `truck`,
 `circle-check`, `map-pin`, `wallet`, `arrow-down-left`, `arrow-up-right`, `check`, `check-check`, `clock`,
-`alert-circle`, `trash-2`, `ellipsis`, `x`, `chevron-left`, `chevron-right`, `lock`, `wifi-off`, `eye-off`, `info`.
+`alert-circle`, `trash-2`, `ellipsis`, `x`, `chevron-left`, `chevron-right`, `lock`, `wifi-off`, `eye-off`, `info`,
+`chevron-down`, `bookmark-plus`, `package-open`, `search-x`, `user-round-check`, `triangle-alert`, `eye`, `pencil`, `undo-2`.
+`alert-circle` в текущей версии Lucide называется `circle-alert`.
 
 ### 7.8 Моушн
 
@@ -1227,11 +1359,18 @@ Reanimated `ReduceMotion.System`): без масштаба при нажатии
 | `secondary` | прозрачный, контур 1,5 `text.primary` / `text.primary` | Второе действие рядом с primary |
 | `ghost` / `TextButton` | без фона / `text.primary` или `text.link` | Третичные действия, «Vymazat vše» |
 | `danger` | `action.danger` / `action.onDanger` | Zamítnout, Nahlásit; в Alert — системный стиль |
-| `google` | светлая: белый + контур `border.default` + лого; тёмная: `#131314` + лого | Только «Pokračovat přes Google» (гайдлайн Google) |
+| `google` | `google.bg` + контур 1 `google.border` / `google.fg`, лого «G» 20 | Только «Pokračovat přes Google» |
 
 Размеры: lg 52 (`radius.lg`, `button`), md 44 (`radius.md`), sm 36 (`radius.full`, `buttonSmall`). Иконка слева 20.
 Loading: спиннер вместо подписи, ширина не меняется, a11y-лейбл «{подпись}, načítání». Пара кнопок в нижней
 панели: secondary слева 40 %, primary/accent справа 60 %.
+
+**Кнопка Google.** Заливка, контур и цвет подписи — светлая и тёмная темы из
+[правил Google](https://developers.google.com/identity/branding-guidelines), а не наши роли: `bg.raised` и
+`border.default` не подходят. Нажатие `google.bgPressed`, загрузка — спиннер `google.fg`, disabled — общая opacity 0,4.
+Размер lg, как у соседних кнопок: Google просит не меньшую заметность, чем у других способов входа. Лого — цветное «G», не
+перекрашивается и не меняет пропорций. Отступление: подпись нашим `button` (Inter 700 16), а в правилах указан
+Google Sans Medium 14/20, которого в приложении нет.
 
 ### 8.2 Chip
 `filter` (выбор, контур `border.default`, выбран → `selected.*` + иконка `check` 16 слева), `active-filter`
@@ -1250,36 +1389,41 @@ Loading: спиннер вместо подписи, ширина не меня�
 - `CodeInput`: 6 ячеек 48×56, вставка целиком, `textContentType="oneTimeCode"`.
 
 ### 8.5 ListingCard
-- Фото 1:1, `radius.lg`, `bg.photo`, `cover`. Поверх слева сверху `AIScoreBadge`.
+- Фото 1:1 (`thumbUrl`), `radius.lg`, `bg.photo`, `cover`. Поверх слева сверху `AIScoreBadge` (нет
+  `aiConditionScore` → бейджа нет), при `isReserved` слева **снизу** `Badge warning` «Rezervováno»: на 375 pt два бейджа в
+  одну строку не помещаются. Отступ бейджей от края фото 8.
 - Под фото: название `bodyStrong` 2 строки максимум (модель + colorway), `footnote` secondary «EU 43 · nošené»,
-  цена `price`.
+  цена `price`. Высота названия всегда на 2 строки, чтобы цены в ряду стояли на одной линии.
+- Размер на карточке **всегда EU**, даже если выбран US/UK: `ListingCard` в API не содержит пол, без него пересчёт неверен.
 - Состояния: скелетон (та же геометрия), фото не загрузилось (`image-off`), нажатие (масштаб 0,97).
 - a11y: одна фокусируемая единица, лейбл «Air Jordan 1 High Chicago, velikost EU 43, nošené, 5 890 korun,
-  ověřeno AI, stav 9 z 10».
-- Мини-вариант (`compact`, 120 ширина) для «Další nabídky tohoto modelu» и чата.
+  ověřeno AI, stav 9 z 10»; зарезервированная — плюс «rezervováno».
+- `compact` (120 ширина): в чате с фото; в «Další nabídky tohoto modelu» без фото (C5, п. 10).
 
 ### 8.6 AI-компоненты
 
 **AIScoreBadge** (на карточке): пилюля `bg.raised` + level1, высота 24, `radius.full`. Внутри иконка
 `shield-check` 14 `text.primary`, текст «9/10» (`badge`, `text.primary`, из `aiConditionScore`) и точка 7 pt
 цвета уровня с контуром 1 `border.strong`. Точка — дополнительный признак, смысл несут иконка и число (лайм
-на белой пилюле не различим, поэтому не основной сигнал). Рядом при `isReserved` — `Badge warning`
-«Rezervováno».
+на белой пилюле не различим, поэтому не основной сигнал).
 
 **AICard** (деталь, P5, AD2). Всегда `ai.cardBg`, `radius.xl`, отступ 16:
 1. Шапка: `shield-check` + «AI kontrola SoleCheck» `title3` `ai.cardText`; справа `VerdictBadge`.
 2. Две плитки `ai.cardRaised` (`radius.lg`): «**97** %» `scoreLarge` + «AI odhad pravosti» + `Meter`;
    «**9** / 10» + «stav · Výborný» + `Meter`. Шкала: трек `ai.meterTrack`, заливка `ai.meterFill`, высота 6,
-   `radius.full`.
+   `radius.full`. Процент — `authenticityPct` с округлением вниз. a11y плиток: «AI odhad pravosti 97 procent»,
+   «Stav 9 z 10, výborný»; шкалы скрыты от скринридера.
 3. `summaryCs` (если есть) — `callout` `ai.cardText`, до 3 строк.
 4. Вады (`defects[]`): «Zjištěné vady» `subhead`; строка: иконка `circle-alert` 16 + `labelCs` + `footnote`
    «{ракурс} · {závažnost}» (`minor` «drobná», `moderate` «střední», `major` «výrazná»; цвет иконки
    `scoreMid` / `scoreMid` / `scoreLow`, слово обязательно). Тап по строке → C6 на этом ракурсе.
    Пусто → `circle-check` + «Bez viditelných vad».
 5. Подвал `footnote` `ai.cardTextSecondary`: «Kontrola {checkedAt} · {modelVersion}»; при `reviewedByHuman` —
-   «Zkontrolováno týmem SoleCheck»; `IconButton` `info` «Jak funguje AI odhad» → лист: как работает, что
-   проверяется, дисклеймер (заглушка D2: «Hodnocení AI je odhad z fotek, ne záruka pravosti. [Text
-   upřesní provozovatel.]»).
+   «Zkontrolováno týmem SoleCheck»; `IconButton` `info` «Jak funguje AI kontrola» → лист
+   `ai-info`: `title2` «Jak funguje AI kontrola»; «Prodejce nahraje 6 fotek: bok, špičku, patu, podrážku, štítek
+   a krabici. AI z nich odhadne pravost a stav páru a vypíše viditelné vady.»; «Když si AI není jistá, inzerát před
+   zveřejněním zkontroluje náš tým.»; дисклеймер `footnote` (заглушка D2: «Hodnocení AI je odhad z fotek, ne záruka
+   pravosti. [Text upřesní provozovatel.]»). `aiCard = null` (объявление не опубликовано) → карты нет.
 
 Варианты: `public` (деталь, `AiCardPublic`), `seller` (P5: + миниатюры 6 фото с отметками `angleChecks` —
 `check` в `success.solid` / `!` в `warning.solid` / `x` в `danger.solid` и `noteCs` под ними), `pending`
@@ -1287,7 +1431,7 @@ Loading: спиннер вместо подписи, ширина не меня�
 `reviewReason`, SKU-сверка, `durationMs`, `rawOutput`).
 
 **VerdictBadge**: публично — `ok` → лайм + `shield-check` + «Ověřeno AI»; `reviewedByHuman` → лайм +
-`user-round-check` + «Zkontrolováno týmem». Продавцу — `needs_review` → `warning.solid` + `user-round-search`
+`user-round-check` + «Ověřeno ručně» (arch § 9.1). Продавцу — `needs_review` → `warning.solid` + `user-round-search`
 + «Čeká na kontrolu»; `rejected` → `danger.solid` + `shield-x` + «Zamítnuto». Админу — вердикт модели:
 `ok` «AI: v pořádku», `suspicious` «AI: sporné» (warning), `fake` «AI: padělek?» (danger). Иконка + слово
 всегда, цвет третий признак.
@@ -1318,6 +1462,9 @@ Loading: спиннер вместо подписи, ширина не меня�
 - `Toast`: `bg.inverse`, `text.inverse`, `radius.md`, level2, над таб-баром/нижней панелью, 4 s (+60 ms/символ,
   макс 6 s), действие справа `text.toastAction` (`#C6FF3D` в светлой, 15,98:1; `#3D6B00` в тёмной, 5,67:1).
   Объявляется через `AccessibilityInfo.announceForAccessibility`. Один тост за раз.
+  Тост виден **поверх модалок и листов**. На iOS они системные и закрывают обычный `View` в корне, поэтому слой тостов
+  рендерится в `FullWindowOverlay` (`react-native-screens`). Касания вне тоста проходят насквозь, кнопка действия
+  нажимается.
 - `Banner` (в потоке страницы): `info/success/warning/danger` — фон `*.subtle`, иконка и текст `*.text`,
   `radius.md`, необязательная кнопка.
 
@@ -1332,7 +1479,8 @@ Loading: спиннер вместо подписи, ширина не меня�
 Кастомный `tabBar` для expo-router `Tabs` (JS), высота 56 + safe area, фон `tabbar.bg`, верхняя граница
 `tabbar.border`. Активный таб: пилюля 56×32 `tabbar.indicator` (лайм) за иконкой `tabbar.iconActive`, подпись
 `tabLabel` `text.primary`; неактивный: иконка `tabbar.icon`, подпись `text.secondary`. Бейдж — `tabbar.badge`,
-мин. 18, `badge`. Подписи всегда видны. a11y: `role="tab"`, «Zprávy, 3 nepřečtené», `selected`.
+мин. 18, `badge`. Подписи всегда видны. a11y: `role="tab"`, «Zprávy, 3 nepřečtené» (плюралы § 11.1), «Košík, 2 páry»,
+«Prodat, probíhající kontroly: 2», точка у Účet — «Účet, vyžaduje pozornost»; `selected`.
 Почему не native tabs: нужна лайм-пилюля и одинаковый вид на обеих платформах; системные табы iOS не дают
 кастомного индикатора. Компромисс: нет Liquid Glass на iOS 26.
 
@@ -1340,7 +1488,7 @@ Loading: спиннер вместо подписи, ширина не меня�
 `SegmentedControl` (трек `bg.control`, выбранный сегмент `bg.raised` + level1 в светлой / `bg.controlPressed`
 в тёмной, высота 40 + hitSlop), `RangeSlider` и `Slider` (трек 4 `border.default`, активная часть
 `text.primary`, ручки 28 белые с контуром `border.strong`, a11y `adjustable` с шагом: цена 500 Kč, AI 1),
-`ColorSwatch` (44, контур `border.default`; выбран — кольцо 2 `border.focus` + `check` контрастного цвета),
+`ColorSwatch` (44, заливка `swatches`, контур `border.strong`: иначе чёрный не виден в тёмной теме, а белый в светлой; выбран — кольцо 2 `border.focus` + `check` контрастного цвета),
 `RadioCard` (контур `border.default`, выбран — 2 `text.primary` + радио), `ListRow` (мин. 52, иконка 20,
 шеврон), `Avatar` (инициалы `bodyStrong` на `bg.control`, размеры 32/40/56), `Badge`/`StatusBadge` (§ 11.3),
 `ChatBubble` (`radius.lg`, угол к отправителю `radius.xs`, max 78 % ширины), `CartItem`, `OrderRow`,
@@ -1461,6 +1609,8 @@ iOS работает только в Expo Go (decisions.md): только мод
 | zpráva | 1 zpráva | 2 zprávy | 7 zpráv | — |
 | fotka | 1 fotka | 4 fotky | 6 fotek | — |
 | prodejce | 1 prodejce | 2 prodejci | 5 prodejců | — |
+| nepřečtená (konverzace) | 1 nepřečtená | 3 nepřečtené | 5 nepřečtených | — |
+| aktivní (filtr) | 1 aktivní | 3 aktivní | 6 aktivních | — |
 
 ### 11.2 Словарь интерфейса (единые термины)
 
@@ -1481,7 +1631,15 @@ iOS работает только в Expo Go (decisions.md): только мод
 | Продавец / покупатель | prodejce / kupující | |
 | Жалоба на сообщение | nahlásit zprávu | stížnost |
 
-### 11.3 Статусы
+### 11.3 Статусы и перечисления
+
+| Перечисление | Тексты |
+|---|---|
+| `PhotoAngle` | `side` Bok · `toe` Špička · `heel` Pata · `sole` Podrážka · `label` Štítek · `box` Krabice (порядок `position` 0–5) |
+| `ProductCategory` | `lifestyle` Lifestyle · `running` Běh · `basketball` Basketbal · `skate` Skate |
+| `ProductGender` | `men` Pánské · `women` Dámské · `unisex` Unisex · `kids` Dětské |
+| `ListingCondition` | `new` Nové · `used` Nošené (на карточке со строчной) |
+| `PrimaryColor` | § 7.1, «Цвета обуви»; в чипах и на детали с заглавной |
 
 | Сущность | Значение | Текст | Бейдж (иконка, цвет) |
 |---|---|---|---|
@@ -1530,6 +1688,7 @@ iOS работает только в Expo Go (decisions.md): только мод
 | G2 | Нет номера заказа | Закрыто: `displayNumber` «SC-10234» |
 | G3 | Проводки без названия | Закрыто: `WalletTransaction.title` |
 | G4 | Нет сортировки моделей | Закрыто: `GET /products?sort=popular` |
+| G5 | `model` одной строкой в `GET /listings` | Закрыто: `productId[]` до 20, в C2 мультивыбор |
 | G6 | Мало счётчиков в `Badges` | Закрыто: `unreadConversations`, `ordersInTransit`, `activeListings`, `adminQueues.products` |
 | N1 | Закрытие PaymentSheet | Принято: остаёмся на K4 с таймером, cancel по кнопке или при уходе |
 | N2 | Один пункт выдачи на все заказы | Принято (arch § 7.2) |
@@ -1539,7 +1698,7 @@ iOS работает только в Expo Go (decisions.md): только мод
 
 | # | Экран | Что | Как в дизайне |
 |---|---|---|---|
-| G5 | C2 Model | `model` в `GET /listings` — одна строка | UI выбирает одну модель; для MVP достаточно |
+| G8 | C2 Velikost | plan.md M2.6 пишет «фильтр хранит EU, US/UK — только при одном бренде» (Q27); `GET /listings` и D23 принимают US/UK для любых брендов | Действует D23: одному US-размеру у мужских и женских пар соответствуют разные EU, поэтому EU в фильтре хранить нельзя |
 | G7 | U6 «Napsat kupujícímu» | У `Order` нет `conversationId`, а `GET /conversations` не фильтруется по объявлению или собеседнику. Найти существующую конверсацию можно только перебором страниц | UI ищет в загруженном списке конверсаций по `listing.id` и покупателю; не нашёл — кнопки нет. Предложение: `Order.conversationId` (nullable) или фильтр `GET /conversations?listingId=` |
 
 ### 12.3 Решения дизайна, о которых должен знать архитектор

@@ -7,7 +7,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { themes, contrastPairs, typography, spacing, layout, type ColorSchemeName } from './tokens.ts';
+import { themes, contrastPairs, swatches, typography, spacing, layout, type ColorSchemeName } from './tokens.ts';
 
 function channel(v: number): number {
   const c = v / 255;
@@ -42,6 +42,10 @@ test('light and dark define the same roles', () => {
   const keys = (o: object): string[] =>
     Object.entries(o).flatMap(([k, v]) => (typeof v === 'object' ? keys(v).map((s) => `${k}.${s}`) : [k]));
   assert.deepEqual(keys(themes.light).sort(), keys(themes.dark).sort());
+});
+
+test('the tick on every colour swatch is at least 3:1', () => {
+  for (const [name, { fill, check }] of Object.entries(swatches)) assert.ok(contrast(fill, check) >= 3, name);
 });
 
 test('type: body text >= 16, nothing below 11', () => {

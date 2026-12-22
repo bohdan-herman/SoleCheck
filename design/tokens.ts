@@ -98,6 +98,17 @@ export interface ThemeColors {
     danger: string;
     onDanger: string;
   };
+  /**
+   * «Pokračovat přes Google» only. Fill, outline and label are the light and
+   * dark themes of Google's sign-in branding, not our palette: do not restyle.
+   * `bgPressed` is ours: the label colour at 8 % (`opacity.pressedOverlay`) over the fill.
+   */
+  google: {
+    bg: string;
+    bgPressed: string;
+    fg: string;
+    border: string;
+  };
   /** Selected chip / size / segment. */
   selected: { bg: string; fg: string };
   success: StatusColors;
@@ -181,6 +192,7 @@ export const light: ThemeColors = {
     danger: '#D1343A',
     onDanger: '#FFFFFF',
   },
+  google: { bg: '#FFFFFF', bgPressed: '#EDEDED', fg: '#1F1F1F', border: '#747775' },
   selected: { bg: '#111111', fg: '#FFFFFF' },
   success: { solid: '#12804A', onSolid: '#FFFFFF', subtle: '#E6F6EC', text: '#0F7A43' },
   warning: { solid: '#E8A317', onSolid: '#111111', subtle: '#FFF4DB', text: '#8A5A00' },
@@ -260,6 +272,7 @@ export const dark: ThemeColors = {
     danger: '#FF7A7A',
     onDanger: '#0A0A0A',
   },
+  google: { bg: '#131314', bgPressed: '#242425', fg: '#E3E3E3', border: '#8E918F' },
   selected: { bg: '#F2F2EF', fg: '#0A0A0A' },
   success: { solid: '#4CD787', onSolid: '#0A0A0A', subtle: '#0F2A1B', text: '#4CD787' },
   warning: { solid: '#F5B83D', onSolid: '#0A0A0A', subtle: '#2E2208', text: '#F5B83D' },
@@ -296,6 +309,29 @@ export const dark: ThemeColors = {
 };
 
 export const themes: Record<ColorSchemeName, ThemeColors> = { light, dark };
+
+/**
+ * Shoe colours of the C2 «Barva» filter and AD8, keyed by `PrimaryColor` of
+ * docs/api.yaml. The same in both themes: they show the shoe, not the UI.
+ * `check` is the tick on a selected swatch (>= 3:1). Always with a text label.
+ */
+export const swatches = {
+  white: { fill: '#FFFFFF', check: '#111111' },
+  black: { fill: '#111111', check: '#FFFFFF' },
+  grey: { fill: '#9A9A9A', check: '#111111' },
+  beige: { fill: '#D9C7A7', check: '#111111' },
+  brown: { fill: '#7A4B2A', check: '#FFFFFF' },
+  red: { fill: '#D1343A', check: '#FFFFFF' },
+  orange: { fill: '#F07F1B', check: '#111111' },
+  yellow: { fill: '#F5C518', check: '#111111' },
+  green: { fill: '#2E8B47', check: '#FFFFFF' },
+  blue: { fill: '#2563C9', check: '#FFFFFF' },
+  purple: { fill: '#7B4BC4', check: '#FFFFFF' },
+  pink: { fill: '#F08BB4', check: '#111111' },
+} as const;
+
+/** `multi` («vícebarevná»): four equal sectors, clockwise from the top; the tick sits on a `bg.raised` disc. */
+export const multiSwatch = ['#D1343A', '#F5C518', '#2E8B47', '#2563C9'] as const;
 
 /** 4-pt grid. Screen gutter is `spacing[4]` (16). */
 export const spacing = {
@@ -498,6 +534,10 @@ export function contrastPairs(t: ThemeColors): ContrastPair[] {
     [t.action.onPrimary, t.action.primaryPressed, 4.5, 'Основная кнопка (нажата)'],
     [t.action.primary, t.bg.canvas, 3, 'Основная кнопка против фона'],
     [t.action.onDanger, t.action.danger, 4.5, 'Деструктивная кнопка'],
+    [t.google.fg, t.google.bg, 4.5, 'Кнопка Google'],
+    [t.google.fg, t.google.bgPressed, 4.5, 'Кнопка Google (нажата)'],
+    [t.google.border, t.bg.canvas, 3, 'Контур кнопки Google на фоне'],
+    [t.google.border, t.bg.raised, 3, 'Контур кнопки Google в листе'],
     [t.selected.fg, t.selected.bg, 4.5, 'Выбранный чип / размер'],
     [t.success.onSolid, t.success.solid, 4.5, 'Бейдж «Doručeno»'],
     [t.success.text, t.bg.canvas, 4.5, 'Текст успеха'],
