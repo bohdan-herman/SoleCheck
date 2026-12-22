@@ -1,0 +1,44 @@
+import { layout, radius, spacing } from '@solecheck/design/tokens';
+import { View } from 'react-native';
+import type { LucideIcon } from './icons';
+import { Text } from './Text';
+import { useColors } from './theme';
+
+const HEIGHT = 24;
+
+type Props = {
+  label: string;
+  icon?: LucideIcon;
+  tone?: 'neutral' | 'warning' | 'accent';
+  testID?: string;
+};
+
+/** A status in words, with an icon where the design gives one (design.md § 11.3). */
+export function Badge({ label, icon: Icon, tone = 'neutral', testID }: Props) {
+  const colors = useColors();
+  const palette = {
+    neutral: { bg: colors.bg.control, fg: colors.text.primary },
+    warning: { bg: colors.warning.solid, fg: colors.warning.onSolid },
+    accent: { bg: colors.accent.solid, fg: colors.accent.onSolid },
+  }[tone];
+  return (
+    <View
+      testID={testID}
+      style={{
+        minHeight: HEIGHT,
+        borderRadius: radius.full,
+        backgroundColor: palette.bg,
+        paddingHorizontal: spacing[2],
+        flexDirection: 'row',
+        alignItems: 'center',
+        alignSelf: 'flex-start',
+        gap: spacing[1],
+      }}
+    >
+      {Icon ? <Icon size={layout.iconSize.sm} strokeWidth={layout.iconStroke} color={palette.fg} /> : null}
+      <Text variant="badge" color={palette.fg}>
+        {label}
+      </Text>
+    </View>
+  );
+}

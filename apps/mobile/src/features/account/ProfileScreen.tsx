@@ -15,14 +15,8 @@ import { ListRow } from '../../ui/ListRow';
 import { Text } from '../../ui/Text';
 import { useToast } from '../../ui/Toast';
 import { useColors } from '../../ui/theme';
-import {
-  AUTH_TEXTS,
-  errorNotice,
-  serverFieldErrors,
-  validateForm,
-  type FieldErrors,
-  type Notice,
-} from '../auth/messages';
+import { errorNotice, type Notice } from '../../api/error-notice';
+import { AUTH_TEXTS, serverFieldErrors, validateForm, type FieldErrors } from '../auth/messages';
 
 const PROVIDER_LABELS: Record<AuthProvider, string> = { google: 'Google', credential: 'E-mail a heslo' };
 const CZECH_PREFIX = '+420';

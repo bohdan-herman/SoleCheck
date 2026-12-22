@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import type { ReactNode } from 'react';
 import { renderRouter } from 'expo-router/testing-library';
+import { QueryProvider } from '../api/query';
+import { createTestQueryClient } from '../test/render';
 import AccountTab from '../../app/(tabs)/account';
 import CartTab from '../../app/(tabs)/cart';
 import CatalogTab from '../../app/(tabs)/index';
@@ -13,13 +16,17 @@ const fetchMock = jest.fn<(input: RequestInfo | URL, init?: RequestInit) => Prom
 beforeEach(() => {
   process.env.EXPO_PUBLIC_API_BASE_URL = 'https://api.example.test';
   globalThis.fetch = fetchMock;
-  fetchMock.mockResolvedValue(
-    new Response(JSON.stringify({ status: 'ok', env: 'development', version: '0.1.0' }), { status: 200 }),
+  fetchMock.mockImplementation(() =>
+    Promise.resolve(new Response(JSON.stringify({ items: [], nextCursor: null, total: 0 }), { status: 200 })),
   );
 });
 afterEach(() => {
   fetchMock.mockReset();
 });
+
+function Providers({ children }: { children: ReactNode }) {
+  return <QueryProvider client={createTestQueryClient()}>{children}</QueryProvider>;
+}
 
 function renderTabs() {
   return renderRouter(
@@ -31,7 +38,7 @@ function renderTabs() {
       '(tabs)/cart': CartTab,
       '(tabs)/account': AccountTab,
     },
-    { initialUrl: '/' },
+    { initialUrl: '/', wrapper: Providers },
   );
 }
 
@@ -48,26 +55,6 @@ describe('tab navigation (plan.md M0.7)', () => {
     ]);
     expect(screen.getByTestId('tab-index')).toBeSelected();
     expect(screen.queryByText('Domů')).toBeNull();
-  });
-
-  it('shows the /health answer on the Katalog tab', async () => {
-    await renderTabs();
-    await waitFor(() => {
-      expect(screen.getByTestId('health-ok')).toHaveTextContent(
-        'Server je v pořádku (development, verze 0.1.0).',
-      );
-    });
-  });
-
-  it('shows a Czech error and a retry when the server is unreachable', async () => {
-    fetchMock.mockRejectedValue(new TypeError('Network request failed'));
-    await renderTabs();
-    await waitFor(() => {
-      expect(screen.getByTestId('health-error')).toHaveTextContent(
-        'Nepodařilo se spojit se serverem. Zkontrolujte připojení.',
-      );
-    });
-    expect(screen.getByRole('button', { name: 'Zkusit znovu' })).toBeOnTheScreen();
   });
 
   it('switches tabs', async () => {

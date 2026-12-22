@@ -1,13 +1,22 @@
-import { layout } from '@solecheck/design/tokens';
+import { layout, spacing } from '@solecheck/design/tokens';
 import { Platform, Pressable } from 'react-native';
+import type { LucideIcon } from './icons';
 import { Text } from './Text';
 import { useColors } from './theme';
 
-type Props = { label: string; onPress: () => void; disabled?: boolean; testID?: string };
+type Props = {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  /** 16 px after the label, e.g. the chevron of «Řadit». */
+  trailingIcon?: LucideIcon;
+  testID?: string;
+};
 
 /** design.md § 8.1 `ghost` / `TextButton`: tertiary actions and links, full touch target. */
-export function TextButton({ label, onPress, disabled = false, testID }: Props) {
+export function TextButton({ label, onPress, disabled = false, trailingIcon: Icon, testID }: Props) {
   const colors = useColors();
+  const color = disabled ? colors.text.disabled : colors.text.link;
   return (
     <Pressable
       testID={testID}
@@ -19,12 +28,15 @@ export function TextButton({ label, onPress, disabled = false, testID }: Props) 
       hitSlop={8}
       style={{
         minHeight: layout.minTarget[Platform.OS === 'android' ? 'android' : 'ios'],
-        justifyContent: 'center',
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing[1],
       }}
     >
-      <Text variant="subhead" color={disabled ? colors.text.disabled : colors.text.link}>
+      <Text variant="subhead" color={color}>
         {label}
       </Text>
+      {Icon ? <Icon size={layout.iconSize.sm} strokeWidth={layout.iconStroke} color={color} /> : null}
     </Pressable>
   );
 }

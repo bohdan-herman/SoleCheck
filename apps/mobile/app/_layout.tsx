@@ -2,6 +2,7 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { QueryProvider } from '../src/api/query';
 import { SessionExpiryNotice } from '../src/auth/SessionExpiryNotice';
 import { SessionProvider } from '../src/auth/session';
 import { FONT_ASSETS } from '../src/ui/fonts';
@@ -35,6 +36,15 @@ function Navigator() {
             contentStyle: { backgroundColor: colors.bg.raised },
           }}
         />
+        <Stack.Screen
+          name="sort"
+          options={{
+            presentation: 'formSheet',
+            sheetAllowedDetents: [0.5],
+            sheetGrabberVisible: true,
+            contentStyle: { backgroundColor: colors.bg.raised },
+          }}
+        />
         <Stack.Screen name="legal/[doc]" options={{ presentation: 'modal' }} />
       </Stack>
     </>
@@ -52,9 +62,11 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <UiThemeProvider fontsLoaded={fontsLoaded}>
         <ToastProvider>
-          <SessionProvider>
-            <Navigator />
-          </SessionProvider>
+          <QueryProvider>
+            <SessionProvider>
+              <Navigator />
+            </SessionProvider>
+          </QueryProvider>
         </ToastProvider>
       </UiThemeProvider>
     </SafeAreaProvider>

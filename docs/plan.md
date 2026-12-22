@@ -278,7 +278,7 @@
   `immutable`-кэшем и ETag, приватные — только владельцу/админу; ключ вне шаблона → 404.
 - *Тесты:* integration + workerd: видимость, IDOR (чужой черновик → 404), кэш-заголовки, 304.
 
-**M2.5 · Мобильное: C1 Katalog (таб) и поиск** (1 д)
+[x] **M2.5 · Мобильное: C1 Katalog (таб) и поиск** (1 д)
 - *Зависит от:* M2.3, M0.7
 - *Файлы:* `src/features/catalog/{CatalogScreen,ListingCard,FilterChips}.tsx`, `app/(tabs)/index.tsx`,
   `app/sort.tsx` (C3).

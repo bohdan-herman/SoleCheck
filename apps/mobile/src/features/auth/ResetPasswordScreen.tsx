@@ -13,14 +13,8 @@ import { FormScreen } from '../../ui/FormScreen';
 import { Input } from '../../ui/Input';
 import { Text } from '../../ui/Text';
 import { useToast } from '../../ui/Toast';
-import {
-  AUTH_TEXTS,
-  codeErrorText,
-  errorNotice,
-  validateForm,
-  type FieldErrors,
-  type Notice,
-} from './messages';
+import { errorNotice, type Notice } from '../../api/error-notice';
+import { AUTH_TEXTS, codeErrorText, validateForm, type FieldErrors } from './messages';
 import { ResendCodeButton } from './ResendCodeButton';
 
 /** A5 Nové heslo (design.md § 6.1). Opened without an address there is nothing to reset: back to A4. */

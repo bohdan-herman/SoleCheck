@@ -13,7 +13,8 @@ import { TextButton } from '../../ui/TextButton';
 import { useToast } from '../../ui/Toast';
 import { useColors } from '../../ui/theme';
 import { LegalLink } from './LegalLink';
-import { AUTH_TEXTS, errorNotice, type Notice } from './messages';
+import { errorNotice, type Notice } from '../../api/error-notice';
+import { AUTH_TEXTS } from './messages';
 
 type Failure = Notice & { offerNewPassword?: boolean };
 

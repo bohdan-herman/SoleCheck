@@ -10,14 +10,8 @@ import { FormScreen } from '../../ui/FormScreen';
 import { Input } from '../../ui/Input';
 import { Text } from '../../ui/Text';
 import { useToast } from '../../ui/Toast';
-import {
-  AUTH_TEXTS,
-  errorNotice,
-  resendLimitText,
-  validateForm,
-  type FieldErrors,
-  type Notice,
-} from './messages';
+import { errorNotice, type Notice } from '../../api/error-notice';
+import { AUTH_TEXTS, resendLimitText, validateForm, type FieldErrors } from './messages';
 
 /** A4 Zapomenuté heslo: always the same answer, whether the address has an account or not. */
 export function ForgotPasswordScreen() {

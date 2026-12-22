@@ -16,14 +16,13 @@ import { Text } from '../../ui/Text';
 import { TextButton } from '../../ui/TextButton';
 import { GoogleSignInButton } from './GoogleSignInButton';
 import { useToast } from '../../ui/Toast';
+import { errorNotice, type Notice } from '../../api/error-notice';
 import {
   AUTH_TEXTS,
-  errorNotice,
   serverFieldErrors,
   tooManyAttemptsText,
   validateForm,
   type FieldErrors,
-  type Notice,
 } from './messages';
 
 type LoginNotice = Notice & { googleHint?: boolean };

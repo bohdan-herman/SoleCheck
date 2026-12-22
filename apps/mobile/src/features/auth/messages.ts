@@ -1,6 +1,7 @@
-import { ERROR_MESSAGES_CS, type ApiErrorCode } from '@solecheck/contracts';
+import type { ApiErrorCode } from '@solecheck/contracts';
 import type { z } from 'zod';
-import { ApiError, GENERIC_ERROR_CS, NetworkError } from '../../api/client';
+import { ApiError } from '../../api/client';
+import { minutesOf } from '../../api/error-notice';
 
 /**
  * Czech texts of the auth screens (design.md § 6.1, § 6.9). The app shows its
@@ -24,18 +25,14 @@ export const AUTH_TEXTS = {
   phoneInvalid: 'Zadejte platné telefonní číslo, např. 777 123 456.',
 } as const;
 
-function minutes(seconds: number | null): number {
-  return Math.max(1, Math.ceil((seconds ?? 60) / 60));
-}
-
 /** «Příliš mnoho pokusů. Zkuste to za {N} min.» (A1). */
 export function tooManyAttemptsText(error: ApiError): string {
-  return `Příliš mnoho pokusů. Zkuste to za ${minutes(error.retryAfterSeconds)} min.`;
+  return `Příliš mnoho pokusů. Zkuste to za ${minutesOf(error.retryAfterSeconds)} min.`;
 }
 
 /** «Další kód můžete poslat za {N} min.» (A3, resending). */
 export function resendLimitText(error: ApiError): string {
-  return `Další kód můžete poslat za ${minutes(error.retryAfterSeconds)} min.`;
+  return `Další kód můžete poslat za ${minutesOf(error.retryAfterSeconds)} min.`;
 }
 
 const CODE_TEXTS: Partial<Record<ApiErrorCode, string>> = {
@@ -47,33 +44,6 @@ const CODE_TEXTS: Partial<Record<ApiErrorCode, string>> = {
 /** Text for a failed code check, or null if the error is not about the code. */
 export function codeErrorText(error: unknown): string | null {
   return error instanceof ApiError ? (CODE_TEXTS[error.code] ?? null) : null;
-}
-
-/** Seconds are readable up to here; a longer wait is given in minutes. */
-const MAX_WAIT_IN_SECONDS = 90;
-
-function rateLimitText(retryAfterSeconds: number | null): string {
-  if (retryAfterSeconds === null) return ERROR_MESSAGES_CS.rate_limited;
-  return retryAfterSeconds > MAX_WAIT_IN_SECONDS
-    ? `Moc rychle. Zkuste to za ${minutes(retryAfterSeconds)} min.`
-    : `Moc rychle. Zkuste to za ${retryAfterSeconds} s.`;
-}
-
-/** What a `Banner` shows about a failure; the footnote carries the request id for support. */
-export type Notice = { text: string; footnote?: string };
-
-/** Any other failure: design.md § 6.9. */
-export function errorNotice(error: unknown): Notice {
-  if (error instanceof NetworkError) return { text: error.message };
-  if (!(error instanceof ApiError)) return { text: GENERIC_ERROR_CS };
-  if (error.code === 'rate_limited') return { text: rateLimitText(error.retryAfterSeconds) };
-  if (error.code === 'internal_error' || error.status >= 500) {
-    return {
-      text: GENERIC_ERROR_CS,
-      ...(error.requestId ? { footnote: `Kód chyby: ${error.requestId}` } : {}),
-    };
-  }
-  return { text: ERROR_MESSAGES_CS[error.code] };
 }
 
 /** Field texts of the forms, by field name (zod issue path or the server's `details.issues`). */

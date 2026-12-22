@@ -1,15 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { HealthResponse } from '@solecheck/contracts';
-import {
-  ApiError,
-  errorMessage,
-  fetchHealth,
-  InvalidResponseError,
-  NetworkError,
-  requestJson,
-} from './client';
+import { ApiError, errorMessage, InvalidResponseError, NetworkError, requestJson } from './client';
 
 const BASE = 'https://api.example.test';
+const fetchHealth = (baseUrl: string) => requestJson('/health', HealthResponse, { baseUrl });
 const fetchMock = jest.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
 function jsonResponse(status: number, body: unknown): Response {

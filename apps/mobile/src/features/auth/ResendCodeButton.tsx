@@ -1,7 +1,8 @@
 import { ApiError } from '../../api/client';
 import { useOnline } from '../../net/online';
 import { TextButton } from '../../ui/TextButton';
-import { errorNotice, resendLimitText, type Notice } from './messages';
+import { errorNotice, type Notice } from '../../api/error-notice';
+import { resendLimitText } from './messages';
 import { formatCountdown, useCooldown } from './useCooldown';
 
 const RESEND_SECONDS = 60;

@@ -1,9 +1,9 @@
 import { describe, expect, it } from '@jest/globals';
 import { RegisterInput, UpdateMeInput } from '@solecheck/contracts';
 import { ApiError } from '../../api/client';
+import { errorNotice } from '../../api/error-notice';
 import {
   codeErrorText,
-  errorNotice,
   resendLimitText,
   serverFieldErrors,
   tooManyAttemptsText,

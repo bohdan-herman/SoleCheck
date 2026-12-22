@@ -17,14 +17,8 @@ import { Text } from '../../ui/Text';
 import { TextButton } from '../../ui/TextButton';
 import { useColors } from '../../ui/theme';
 import { LegalLink } from './LegalLink';
-import {
-  AUTH_TEXTS,
-  errorNotice,
-  serverFieldErrors,
-  validateForm,
-  type FieldErrors,
-  type Notice,
-} from './messages';
+import { errorNotice, type Notice } from '../../api/error-notice';
+import { AUTH_TEXTS, serverFieldErrors, validateForm, type FieldErrors } from './messages';
 
 /** «Alespoň 10 znaků» with a live check (design.md A2). */
 function PasswordLength({ length }: { length: number }) {

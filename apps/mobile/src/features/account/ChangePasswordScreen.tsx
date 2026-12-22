@@ -11,14 +11,8 @@ import { FormScreen } from '../../ui/FormScreen';
 import { Input } from '../../ui/Input';
 import { Text } from '../../ui/Text';
 import { useToast } from '../../ui/Toast';
-import {
-  AUTH_TEXTS,
-  errorNotice,
-  serverFieldErrors,
-  validateForm,
-  type FieldErrors,
-  type Notice,
-} from '../auth/messages';
+import { errorNotice, type Notice } from '../../api/error-notice';
+import { AUTH_TEXTS, serverFieldErrors, validateForm, type FieldErrors } from '../auth/messages';
 
 /** U9a Změna hesla (design.md § 6.6): only for accounts with a password; other devices are signed out. */
 export function ChangePasswordScreen() {

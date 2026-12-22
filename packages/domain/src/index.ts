@@ -5,5 +5,6 @@ export * from './password.ts';
 export * from './phone.ts';
 export * from './pkce.ts';
 export * from './plural.ts';
+export * from './size-format.ts';
 export * from './sizes/index.ts';
 export * from './terms.ts';

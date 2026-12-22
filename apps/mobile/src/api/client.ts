@@ -1,7 +1,6 @@
 import {
   ApiErrorBody,
   ERROR_MESSAGES_CS,
-  HealthResponse,
   type ApiErrorCode,
   type ApiErrorDetails,
 } from '@solecheck/contracts';
@@ -138,8 +137,4 @@ export async function requestNoContent(path: string, options: RequestOptions = {
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiError || error instanceof NetworkError) return error.message;
   return GENERIC_ERROR_CS;
-}
-
-export function fetchHealth(baseUrl?: string): Promise<HealthResponse> {
-  return requestJson('/health', HealthResponse, baseUrl === undefined ? {} : { baseUrl });
 }

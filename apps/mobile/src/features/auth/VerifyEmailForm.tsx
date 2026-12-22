@@ -13,7 +13,8 @@ import { Banner } from '../../ui/Banner';
 import { CodeInput } from '../../ui/CodeInput';
 import { Text } from '../../ui/Text';
 import { TextButton } from '../../ui/TextButton';
-import { codeErrorText, errorNotice, type Notice } from './messages';
+import { errorNotice, type Notice } from '../../api/error-notice';
+import { codeErrorText } from './messages';
 import { ResendCodeButton } from './ResendCodeButton';
 
 type Props = {

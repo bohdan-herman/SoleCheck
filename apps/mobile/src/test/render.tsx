@@ -1,6 +1,8 @@
 import { render } from '@testing-library/react-native';
-import type { ReactElement } from 'react';
+import { QueryClient } from '@tanstack/react-query';
+import type { ReactElement, ReactNode } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { QueryProvider } from '../api/query';
 import { SessionProvider } from '../auth/session';
 import { ToastProvider } from '../ui/Toast';
 
@@ -9,13 +11,23 @@ const METRICS = {
   insets: { top: 47, left: 0, right: 0, bottom: 34 },
 };
 
-/** Renders a screen with the providers of the root layout (safe area, session, toasts). */
+/** Its own cache for every test, no retries to wait for and no timers left behind. */
+export function createTestQueryClient(): QueryClient {
+  return new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+}
+
+/** Renders a screen with the providers of the root layout (safe area, toasts, server data, session). */
 export function renderWithProviders(ui: ReactElement) {
-  return render(
+  const client = createTestQueryClient();
+  // As a wrapper, so that `rerender` keeps the providers and their state.
+  const wrapper = ({ children }: { children: ReactNode }) => (
     <SafeAreaProvider initialMetrics={METRICS}>
       <ToastProvider>
-        <SessionProvider>{ui}</SessionProvider>
+        <QueryProvider client={client}>
+          <SessionProvider>{children}</SessionProvider>
+        </QueryProvider>
       </ToastProvider>
-    </SafeAreaProvider>,
+    </SafeAreaProvider>
   );
+  return render(ui, { wrapper });
 }
