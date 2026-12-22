@@ -1,8 +1,23 @@
-import { LoginInput, LogoutInput, RegisterInput } from '@solecheck/contracts';
+import {
+  ChangePasswordInput,
+  ForgotPasswordInput,
+  LoginInput,
+  LogoutInput,
+  RegisterInput,
+  ResetPasswordInput,
+  VerifyEmailInput,
+} from '@solecheck/contracts';
 import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../env.ts';
 import { login, logout, register, type ClientInfo } from '../server/auth/accounts.ts';
+import {
+  confirmEmailVerification,
+  forgotPassword,
+  requestEmailVerification,
+  resetPassword,
+} from '../server/auth/codes.ts';
 import { authOf, requireAuth } from '../server/auth/context.ts';
+import { changePassword } from '../server/auth/password-change.ts';
 import { parseJsonBody } from '../server/http/validate.ts';
 import { clientIp } from '../server/security/client-ip.ts';
 import { authRateLimit } from '../server/security/rate-limit.ts';
@@ -24,5 +39,28 @@ export const authRoutes = new Hono<AppEnv>()
   .post('/logout', requireAuth, async (c) => {
     const input = await parseJsonBody(c, LogoutInput, { optional: true });
     await logout(c.get('services'), authOf(c), input);
+    return c.body(null, 204);
+  })
+  .post('/email/verify/request', authRateLimit, requireAuth, async (c) => {
+    await requestEmailVerification(c.get('services'), authOf(c));
+    return c.body(null, 202);
+  })
+  .post('/email/verify/confirm', authRateLimit, requireAuth, async (c) => {
+    const { code } = await parseJsonBody(c, VerifyEmailInput);
+    return c.json(await confirmEmailVerification(c.get('services'), authOf(c), code));
+  })
+  .post('/password/forgot', authRateLimit, async (c) => {
+    const { email } = await parseJsonBody(c, ForgotPasswordInput);
+    await forgotPassword(c.get('services'), email);
+    return c.body(null, 202);
+  })
+  .post('/password/reset', authRateLimit, async (c) => {
+    const input = await parseJsonBody(c, ResetPasswordInput);
+    await resetPassword(c.get('services'), input);
+    return c.body(null, 204);
+  })
+  .post('/password/change', authRateLimit, requireAuth, async (c) => {
+    const input = await parseJsonBody(c, ChangePasswordInput);
+    await changePassword(c.get('services'), authOf(c), input);
     return c.body(null, 204);
   });

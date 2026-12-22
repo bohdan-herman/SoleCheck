@@ -1,14 +1,22 @@
 import { TERMS_VERSION } from '@solecheck/domain';
 import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
+import { emailOTP } from 'better-auth/plugins/email-otp';
 import { bearer } from 'better-auth/plugins/bearer';
 import type { AppPrismaClient } from '../db/client.ts';
 import { systemScopedClient } from '../db/system-client.ts';
+import { passwordResetCodeMail, verificationCodeMail } from '../notify/mail-templates.ts';
+import type { Mailer } from '../notify/mailer.ts';
 import { hashIp } from '../security/client-ip.ts';
 import { log } from '../security/log.ts';
 import { googleConfigured, type AuthConfig } from './config.ts';
+import { hmacBase64Url } from './tokens.ts';
 
 const DAY_SECONDS = 24 * 60 * 60;
+
+/** design.md A3: codes are 6 digits, valid 15 minutes, 5 attempts (architecture.md § 10.2). */
+export const OTP_TTL_SECONDS = 15 * 60;
+export const OTP_ALLOWED_ATTEMPTS = 5;
 
 /** Better Auth's routes are not public: only the Google callback is mounted (§ 10.1). */
 export const BETTER_AUTH_BASE_PATH = '/api/auth';
@@ -27,7 +35,7 @@ const NO_PROVIDER_TOKENS = {
  * between requests, so the instance is built per request around that request's
  * Prisma client. Its adapter runs as the system (see `systemScopedClient`).
  */
-export function createAuth(prisma: AppPrismaClient, config: AuthConfig) {
+export function createAuth(prisma: AppPrismaClient, config: AuthConfig, mailer: Mailer) {
   // The library's messages can quote an e-mail (e.g. a sign-up for an existing
   // address); only the level reaches our allow-list logger.
   const logLevel = (level: string) => {
@@ -86,6 +94,18 @@ export function createAuth(prisma: AppPrismaClient, config: AuthConfig) {
     plugins: [
       // Signed bearer tokens only: a copy of auth_sessions alone cannot be replayed.
       bearer({ requireSignature: true }),
+      emailOTP({
+        otpLength: 6,
+        expiresIn: OTP_TTL_SECONDS,
+        allowedAttempts: OTP_ALLOWED_ATTEMPTS,
+        // Keyed hash: a leaked table does not give away 6-digit codes by brute force.
+        storeOTP: { hash: (otp) => hmacBase64Url(config.BETTER_AUTH_SECRET, `email-otp:${otp}`) },
+        sendVerificationOnSignUp: false, // the facade sends it, after the mail quota check
+        async sendVerificationOTP({ email, otp, type }) {
+          const mail = type === 'forget-password' ? passwordResetCodeMail(otp) : verificationCodeMail(otp);
+          await mailer.send({ ...mail, to: email });
+        },
+      }),
     ],
     databaseHooks: {
       user: {

@@ -1,4 +1,23 @@
+import { base64UrlEncode } from '@solecheck/domain';
 import { makeSignature } from 'better-auth/crypto';
+
+/** Small crypto helpers of the auth module, all on WebCrypto (native in workerd). */
+const encoder = new TextEncoder();
+
+export async function hmacBase64Url(secret: string, value: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  return base64UrlEncode(new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(value))));
+}
+
+export async function sha256Base64Url(value: string): Promise<string> {
+  return base64UrlEncode(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value))));
+}
 
 /**
  * The bearer token the app stores: `<session token>.<HMAC>`, the form the

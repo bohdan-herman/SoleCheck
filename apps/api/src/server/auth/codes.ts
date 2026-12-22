@@ -1,0 +1,90 @@
+import type { Me, ResetPasswordInput } from '@solecheck/contracts';
+import { withRequestContext } from '../db/request-context.ts';
+import { ApiError } from '../security/errors.ts';
+import type { RequestServices } from '../services.ts';
+import { actorOf, type AuthContext } from './context.ts';
+import { libraryErrorCode } from './library-errors.ts';
+import { MAIL_QUOTA, takeMailQuota } from './mail-quota.ts';
+import { getMe } from './me.ts';
+import { assertStrongPassword } from './password-policy.ts';
+
+/**
+ * E-mail codes (architecture.md § 10.2): verification of the address and
+ * password reset, 6 digits, 15 minutes, 5 attempts, stored as a keyed hash
+ * (configured in better-auth.ts). Every mail first takes one from the
+ * address's quota of 3 per 15 minutes.
+ */
+const OTP_ERRORS: Readonly<Record<string, 'invalid_code' | 'code_expired' | 'too_many_attempts'>> = {
+  INVALID_OTP: 'invalid_code',
+  OTP_EXPIRED: 'code_expired',
+  TOO_MANY_ATTEMPTS: 'too_many_attempts',
+  // A reset for an address without an account: the same answer as a wrong code.
+  USER_NOT_FOUND: 'invalid_code',
+};
+
+/** 422 with the api.yaml code for a failed code check, or null for any other error. */
+function otpError(error: unknown): ApiError | null {
+  const code = libraryErrorCode(error);
+  const mapped = code === null ? undefined : OTP_ERRORS[code];
+  return mapped ? new ApiError(422, mapped) : null;
+}
+
+type CodePurpose = 'email-verification' | 'forget-password';
+
+async function sendCode(services: RequestServices, email: string, purpose: CodePurpose): Promise<boolean> {
+  if (!(await takeMailQuota(services.prisma, email))) return false;
+  if (purpose === 'forget-password') {
+    await services.auth.api.requestPasswordResetEmailOTP({ body: { email } });
+  } else {
+    await services.auth.api.sendVerificationOTP({ body: { email, type: purpose } });
+  }
+  return true;
+}
+
+function quotaSpent(): ApiError {
+  return new ApiError(429, 'rate_limited', undefined, undefined, MAIL_QUOTA.windowMs / 1000);
+}
+
+/** After registration: a spent quota is not an error there, the user can ask again from A3. */
+export async function sendFirstVerificationCode(services: RequestServices, email: string): Promise<void> {
+  await sendCode(services, email.toLowerCase(), 'email-verification');
+}
+
+/** `POST /auth/email/verify/request` → 202; nothing is sent once the address is verified. */
+export async function requestEmailVerification(services: RequestServices, ctx: AuthContext): Promise<void> {
+  if (ctx.emailVerified) return;
+  if (!(await sendCode(services, ctx.email, 'email-verification'))) throw quotaSpent();
+}
+
+/** `POST /auth/email/verify/confirm` → the updated profile. */
+export async function confirmEmailVerification(
+  services: RequestServices,
+  ctx: AuthContext,
+  code: string,
+): Promise<Me> {
+  if (!ctx.emailVerified) {
+    try {
+      await services.auth.api.verifyEmailOTP({ body: { email: ctx.email, otp: code } });
+    } catch (error) {
+      throw otpError(error) ?? error;
+    }
+  }
+  return withRequestContext(services.prisma, actorOf(ctx), (tx) => getMe(tx, ctx.userId));
+}
+
+/** `POST /auth/password/forgot` → 202 whether the address has an account or not. */
+export async function forgotPassword(services: RequestServices, email: string): Promise<void> {
+  if (!(await sendCode(services, email.toLowerCase(), 'forget-password'))) throw quotaSpent();
+}
+
+/** `POST /auth/password/reset` → every session of the user is revoked (Better Auth option). */
+export async function resetPassword(services: RequestServices, input: ResetPasswordInput): Promise<void> {
+  assertStrongPassword(input.newPassword);
+  try {
+    await services.auth.api.resetPasswordEmailOTP({
+      body: { email: input.email.toLowerCase(), otp: input.code, password: input.newPassword },
+    });
+  } catch (error) {
+    throw otpError(error) ?? error;
+  }
+}

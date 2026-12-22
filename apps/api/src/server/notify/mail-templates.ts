@@ -1,0 +1,33 @@
+/**
+ * Czech e-mails with one-time codes (architecture.md § 10.2, design.md § 6.1
+ * A3–A5). Plain text only: no links, nothing a mail client could rewrite.
+ */
+export type MailTemplate = 'email_verification' | 'password_reset';
+
+export type RenderedMail = { template: MailTemplate; subject: string; text: string };
+
+const CODE_TTL_MINUTES = 15;
+
+const FOOTER = '\n\nTým SoleCheck';
+
+export function verificationCodeMail(code: string): RenderedMail {
+  return {
+    template: 'email_verification',
+    subject: 'Ověřovací kód SoleCheck',
+    text:
+      `Dobrý den,\n\nváš kód pro ověření e-mailu je ${code}.\n\n` +
+      `Kód platí ${CODE_TTL_MINUTES} minut. Pokud jste si účet na SoleCheck nezakládali, ` +
+      `tento e-mail ignorujte.${FOOTER}`,
+  };
+}
+
+export function passwordResetCodeMail(code: string): RenderedMail {
+  return {
+    template: 'password_reset',
+    subject: 'Kód pro nastavení nového hesla',
+    text:
+      `Dobrý den,\n\nváš kód pro nastavení nového hesla je ${code}.\n\n` +
+      `Kód platí ${CODE_TTL_MINUTES} minut. Pokud jste o nové heslo nežádali, tento e-mail ignorujte ` +
+      `a heslo zůstane beze změny.${FOOTER}`,
+  };
+}

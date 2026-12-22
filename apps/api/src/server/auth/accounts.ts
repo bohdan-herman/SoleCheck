@@ -2,6 +2,7 @@ import type { AuthSession, LoginInput, LogoutInput, RegisterInput } from '@solec
 import { withRequestContext, withSystemContext } from '../db/request-context.ts';
 import { ApiError } from '../security/errors.ts';
 import type { RequestServices } from '../services.ts';
+import { sendFirstVerificationCode } from './codes.ts';
 import { actorOf, type AuthContext } from './context.ts';
 import { libraryErrorCode } from './library-errors.ts';
 import { assertStrongPassword } from './password-policy.ts';
@@ -24,7 +25,7 @@ function libraryHeaders(client: ClientInfo): Headers {
   return headers;
 }
 
-/** `POST /auth/register` → a session for the new, not yet verified account. */
+/** `POST /auth/register` → a session for the new account; the verification code goes out right away. */
 export async function register(
   services: RequestServices,
   client: ClientInfo,
@@ -42,6 +43,7 @@ export async function register(
     throw error;
   }
   if (!token) throw new Error('sign-up returned no session');
+  await sendFirstVerificationCode(services, input.email);
   return issueAuthSession(services.prisma, services.authConfig.BETTER_AUTH_SECRET, token);
 }
 

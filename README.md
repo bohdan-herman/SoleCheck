@@ -38,6 +38,7 @@ pnpm db:deploy               # apply migrations (pnpm db:migrate = prisma migrat
 pnpm db:check                # schema.prisma and migrations agree
 pnpm db:seed                 # catalogue (~50 models) + dev users and 20 listings; `-- --catalog` = catalogue only
 pnpm test:integration        # API in workerd against Docker Postgres as solecheck_app
+pnpm dev:verify-email <email> # mark a test user's e-mail verified (local or DEV_DATABASE_HOSTS only, never production)
 
 cp apps/api/.dev.vars.example apps/api/.dev.vars   # local overrides and random local secrets
 pnpm dev:api                 # wrangler dev --local on http://0.0.0.0:8787 (no remote bindings)

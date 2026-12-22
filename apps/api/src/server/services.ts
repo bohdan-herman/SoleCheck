@@ -1,6 +1,7 @@
 import { readAuthConfig, type AuthConfig } from './auth/config.ts';
 import { createAuth, type Auth } from './auth/better-auth.ts';
 import { createPrismaClient, type AppPrismaClient } from './db/client.ts';
+import { createMailer, type Mailer } from './notify/mailer.ts';
 
 /**
  * What one request may need, built on first use: `/health` never opens a
@@ -11,6 +12,7 @@ import { createPrismaClient, type AppPrismaClient } from './db/client.ts';
 export class RequestServices {
   #prisma: AppPrismaClient | undefined;
   #authConfig: AuthConfig | undefined;
+  #mailer: Mailer | undefined;
   #auth: Auth | undefined;
 
   constructor(private readonly env: Env) {}
@@ -25,8 +27,13 @@ export class RequestServices {
     return this.#authConfig;
   }
 
+  get mailer(): Mailer {
+    this.#mailer ??= createMailer(this.authConfig);
+    return this.#mailer;
+  }
+
   get auth(): Auth {
-    this.#auth ??= createAuth(this.prisma, this.authConfig);
+    this.#auth ??= createAuth(this.prisma, this.authConfig, this.mailer);
     return this.#auth;
   }
 

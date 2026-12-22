@@ -167,7 +167,7 @@
   `docs/perf/m1.md`).
 - *Тесты:* workerd: успешные и ошибочные пути, rate limit, отзыв сессии; unit: политика пароля.
 
-**M1.2 · Подтверждение email и сброс пароля (коды), Mailer** (1 д)
+[x] **M1.2 · Подтверждение email и сброс пароля (коды), Mailer** (1 д)
 - *Зависит от:* M1.1
 - *Файлы:* `server/notify/mailer.ts` (интерфейс; `ResendMailer`, `LogRedactedMailer` для local),
   шаблоны писем на чешском, `routes/auth.ts` (`/auth/email/verify/*`, `/auth/password/*`).

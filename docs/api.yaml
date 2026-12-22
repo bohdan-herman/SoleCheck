@@ -186,7 +186,6 @@ paths:
     post:
       tags: [auth]
       operationId: requestEmailVerification
-      x-not-implemented-yet: M1.2
       summary: Повторно отправить 6-значный код подтверждения email
       responses:
         '202': { description: Код отправлен (если email ещё не подтверждён) }
@@ -197,7 +196,6 @@ paths:
     post:
       tags: [auth]
       operationId: confirmEmailVerification
-      x-not-implemented-yet: M1.2
       summary: Подтвердить email кодом
       requestBody:
         required: true
@@ -227,7 +225,6 @@ paths:
     post:
       tags: [auth]
       operationId: forgotPassword
-      x-not-implemented-yet: M1.2
       security: []
       summary: Отправить код сброса пароля. Ответ одинаковый, существует email или нет
       requestBody:
@@ -249,7 +246,6 @@ paths:
     post:
       tags: [auth]
       operationId: resetPassword
-      x-not-implemented-yet: M1.2
       security: []
       summary: Сброс пароля по коду; отзывает все сессии пользователя
       requestBody:
@@ -277,7 +273,6 @@ paths:
     post:
       tags: [auth]
       operationId: changePassword
-      x-not-implemented-yet: M1.2
       summary: Смена пароля (для аккаунтов с паролем); отзывает остальные сессии
       requestBody:
         required: true
