@@ -1,6 +1,7 @@
 // One module per icon: Metro does not tree-shake, and the package root would
 // bundle every Lucide icon. Icons and stroke follow design.md § 7.7.
 export { default as CheckIcon } from 'lucide-react-native/icons/check';
+export { default as ChevronLeftIcon } from 'lucide-react-native/icons/chevron-left';
 export { default as ChevronRightIcon } from 'lucide-react-native/icons/chevron-right';
 export { default as CircleAlertIcon } from 'lucide-react-native/icons/circle-alert';
 export { default as CircleCheckIcon } from 'lucide-react-native/icons/circle-check';

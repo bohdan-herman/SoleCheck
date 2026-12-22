@@ -1,10 +1,12 @@
 import {
   AuthSession,
   Me,
+  type ChangePasswordInput,
   type ForgotPasswordInput,
   type LoginInput,
   type RegisterInput,
   type ResetPasswordInput,
+  type UpdateMeInput,
 } from '@solecheck/contracts';
 import { requestJson, requestNoContent } from '../api/client';
 
@@ -39,4 +41,12 @@ export function requestPasswordReset(input: ForgotPasswordInput): Promise<void> 
 
 export function resetPasswordWithCode(input: ResetPasswordInput): Promise<void> {
   return requestNoContent('/auth/password/reset', { method: 'POST', body: input });
+}
+
+export function updateProfile(token: string, input: UpdateMeInput): Promise<Me> {
+  return requestJson('/me', Me, { method: 'PATCH', token, body: input });
+}
+
+export function changeOwnPassword(token: string, input: ChangePasswordInput): Promise<void> {
+  return requestNoContent('/auth/password/change', { method: 'POST', token, body: input });
 }

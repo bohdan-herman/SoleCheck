@@ -50,6 +50,8 @@ describe('U1 Účet', () => {
     expect(screen.getByTestId('account-unverified')).toHaveTextContent(/E-mail není ověřený/);
     await fireEvent.press(screen.getByText('Ověřit'));
     expect(mockRouter.push).toHaveBeenCalledWith('/verify-required');
+    await fireEvent.press(screen.getByTestId('account-profile'));
+    expect(mockRouter.push).toHaveBeenCalledWith('/account/profile');
   });
 
   it('offers a retry when the profile could not be loaded', async () => {

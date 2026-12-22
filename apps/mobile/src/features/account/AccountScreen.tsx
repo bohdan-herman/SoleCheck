@@ -1,6 +1,5 @@
 import { spacing } from '@solecheck/design/tokens';
 import { useRouter } from 'expo-router';
-import type { ReactNode } from 'react';
 import { ActivityIndicator, Alert, View } from 'react-native';
 import { useSession } from '../../auth/session';
 import { Avatar } from '../../ui/Avatar';
@@ -12,17 +11,13 @@ import { Text } from '../../ui/Text';
 import { useColors } from '../../ui/theme';
 import { SignInOptions } from '../auth/SignInOptions';
 
-type Props = {
-  /** Rows of the «Účet» group that later tasks add (U9 in M1.6, U10 in M7). */
-  accountRows?: ReactNode;
-};
-
 /**
  * U1 Účet (design.md § 6.6), the parts of block M1: guest sign-in, profile
- * header, the unverified-address banner and signing out. Purchases, sales,
+ * header, the unverified-address banner, «Osobní údaje» (U9) and signing out
+ * (until U10 Nastavení takes it over in M7). Purchases, sales,
  * wallet and administration rows arrive with their blocks.
  */
-export function AccountScreen({ accountRows }: Props) {
+export function AccountScreen() {
   const router = useRouter();
   const session = useSession();
   const colors = useColors();
@@ -81,7 +76,13 @@ export function AccountScreen({ accountRows }: Props) {
             <Text variant="subhead" tone="secondary">
               Účet
             </Text>
-            {accountRows}
+            <ListRow
+              label="Osobní údaje"
+              onPress={() => {
+                router.push('/account/profile');
+              }}
+              testID="account-profile"
+            />
             <ListRow label="Odhlásit se" danger onPress={confirmSignOut} testID="account-sign-out" />
           </View>
         </View>

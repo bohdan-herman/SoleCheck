@@ -23,7 +23,7 @@ type Props = Pick<
   /** A password: hidden, with «Zobrazit heslo». */
   secure?: boolean;
   /** Text before the value, e.g. «+420». */
-  prefix?: string;
+  prefix?: string | undefined;
   inputRef?: Ref<TextInputInstance>;
   testID?: string;
 };

@@ -221,7 +221,7 @@
   на экран входа без ошибки.
 - *Тесты:* unit: PKCE (вектор из RFC 7636); ручная проверка на обоих устройствах.
 
-**M1.6 · Профиль (`/me`), U9 Osobní údaje и U9a Změna hesla** (0,5 д)
+[x] **M1.6 · Профиль (`/me`), U9 Osobní údaje и U9a Změna hesla** (0,5 д)
 - *Зависит от:* M1.1, M1.2
 - *Файлы:* `routes/me.ts`, `server/auth/me.ts`, `app/account/{profile,password}.tsx`.
 - *Критерии:* `GET/PATCH /me` по контракту; телефон в E.164 (UI принимает «777 123 456» и
