@@ -953,6 +953,7 @@ paths:
             image/webp: { schema: { type: string, contentMediaType: image/webp } }
         '304': { description: Не изменился }
         '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   # ───────────────────────────── chat ─────────────────────────────
   /conversations:

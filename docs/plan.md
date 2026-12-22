@@ -316,6 +316,15 @@
 
 ## M3. Продажа и AI-проверка
 
+**Перенесено из M2** (сделать в этом блоке):
+
+- Когда объявление перестаёт быть публичным, удалять ключ KV `lv:{id}` (`server/media/visibility.ts`),
+  иначе его фото доступны ещё до 5 минут.
+- Кнопки `TODO(M3)` в `features/listing-detail/DetailActions.tsx`: «Upravit», «Stáhnout z prodeje»,
+  «Upravit a vrátit do prodeje», «Smazat» и переход из строки «Stav: …».
+- `aiCard = null` у объявления, одобренного вручную после `ai_failed`: проверить, что C5 показывает
+  «Ověřeno ručně» (M3.4–M3.6).
+
 **M3.1 · Черновики: `POST/PATCH/DELETE /listings`, `/me/listings`** (1 д)
 - *Зависит от:* M1.2, M2.4
 - *Файлы:* `server/listings/{create.ts,update.ts,delete.ts,mine.ts}`, `packages/domain/src/state-machines.ts`.
@@ -418,6 +427,13 @@
 ---
 
 ## M4. Чат
+
+**Перенесено из M2** (сделать в этом блоке):
+
+- `app.is_reported_conversation` (0002) — `SECURITY DEFINER` над таблицей с `FORCE ROW LEVEL SECURITY`:
+  работает, только если у роли-владельца есть BYPASSRLS. Проверить на роли без него и, если не работает,
+  переписать новой миграцией по образцу `app.public_profile` (0004).
+- Видимость фото чата в `server/media/visibility.ts` (сейчас всем 404) и кнопка «Napsat prodejci» на C5.
 
 **M4.1 · Конверсации и сообщения (REST)** (1 д)
 - *Зависит от:* M2.4, M1.2
