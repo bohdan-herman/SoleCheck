@@ -1,5 +1,5 @@
 import { readAuthConfig, type AuthConfig } from './auth/config.ts';
-import { createAuth, type Auth } from './auth/better-auth.ts';
+import { createAuth, type Auth, type GoogleIdentity } from './auth/better-auth.ts';
 import { createPrismaClient, type AppPrismaClient } from './db/client.ts';
 import { createMailer, type Mailer } from './notify/mailer.ts';
 
@@ -14,6 +14,8 @@ export class RequestServices {
   #authConfig: AuthConfig | undefined;
   #mailer: Mailer | undefined;
   #auth: Auth | undefined;
+  /** Set while Better Auth handles the Google callback of this request. */
+  googleIdentity: GoogleIdentity | undefined;
 
   constructor(private readonly env: Env) {}
 
@@ -33,7 +35,9 @@ export class RequestServices {
   }
 
   get auth(): Auth {
-    this.#auth ??= createAuth(this.prisma, this.authConfig, this.mailer);
+    this.#auth ??= createAuth(this.prisma, this.authConfig, this.mailer, (identity) => {
+      this.googleIdentity = identity;
+    });
     return this.#auth;
   }
 

@@ -30,12 +30,20 @@ const NO_PROVIDER_TOKENS = {
   refreshTokenExpiresAt: null,
 };
 
+/** The address Google vouched for (or not) in this request's callback; never logged or stored. */
+export type GoogleIdentity = { email: string; emailVerified: boolean };
+
 /**
  * Better Auth (ADR-05) for one request: Workers cannot share a database client
  * between requests, so the instance is built per request around that request's
  * Prisma client. Its adapter runs as the system (see `systemScopedClient`).
  */
-export function createAuth(prisma: AppPrismaClient, config: AuthConfig, mailer: Mailer) {
+export function createAuth(
+  prisma: AppPrismaClient,
+  config: AuthConfig,
+  mailer: Mailer,
+  onGoogleIdentity: (identity: GoogleIdentity) => void,
+) {
   // The library's messages can quote an e-mail (e.g. a sign-up for an existing
   // address); only the level reaches our allow-list logger.
   const logLevel = (level: string) => {
@@ -88,6 +96,12 @@ export function createAuth(prisma: AppPrismaClient, config: AuthConfig, mailer: 
             clientId: config.GOOGLE_CLIENT_ID,
             clientSecret: config.GOOGLE_CLIENT_SECRET,
             prompt: 'select_account',
+            // Changes nothing in the profile. The library reports every refused link with one
+            // code, so the bridge needs the address to tell the reasons apart.
+            mapProfileToUser: (profile) => {
+              onGoogleIdentity({ email: profile.email, emailVerified: profile.email_verified });
+              return {};
+            },
           },
         }
       : {},

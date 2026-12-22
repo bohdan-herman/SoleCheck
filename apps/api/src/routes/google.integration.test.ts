@@ -202,6 +202,15 @@ describe('redirect_uri allowlist', () => {
 });
 
 describe('failures come back to the app as error=oauth_failed', () => {
+  it('also when Google or the library reports a code of the same name as ours', async () => {
+    for (const googleError of ['email_not_verified', 'account_not_linked']) {
+      mockGoogle(profile());
+      const { challenge } = await pkcePair();
+      const target = await runGoogleFlow(new Browser(), { challenge, googleError });
+      expect(target.searchParams.get('error')).toBe('oauth_failed');
+    }
+  });
+
   it('when the user cancels at Google', async () => {
     mockGoogle(profile());
     const { challenge } = await pkcePair();
@@ -239,11 +248,31 @@ describe('account linking (architecture.md § 10.3)', () => {
     expect(accounts).toBe(0);
   });
 
-  it('does not link to a local account whose address was never verified (pre-registration takeover)', async () => {
+  async function googleAccountsOf(userId: string) {
+    return withSystemContext(prisma, (tx) =>
+      tx.authAccount.count({ where: { userId, providerId: 'google' } }),
+    );
+  }
+
+  it('names a password account that never verified the address, and does not link it (pre-registration takeover)', async () => {
     vi.spyOn(LogRedactedMailer.prototype, 'send').mockResolvedValue('sent');
     const squatter = await registerUser();
     const { target } = await signInWithGoogle(profile({ email: squatter.email }));
+    expect(target.searchParams.get('error')).toBe('email_not_verified');
+    expect(target.searchParams.get('code')).toBeNull();
+    expect(await googleAccountsOf(squatter.session.user.id)).toBe(0);
+    const me = await withSystemContext(prisma, (tx) =>
+      tx.user.findUniqueOrThrow({ where: { id: squatter.session.user.id }, select: { emailVerified: true } }),
+    );
+    expect(me.emailVerified).toBe(false);
+  });
+
+  it('says only oauth_failed when neither side has verified the address', async () => {
+    vi.spyOn(LogRedactedMailer.prototype, 'send').mockResolvedValue('sent');
+    const user = await registerUser();
+    const { target } = await signInWithGoogle(profile({ email: user.email, email_verified: false }));
     expect(target.searchParams.get('error')).toBe('oauth_failed');
+    expect(await googleAccountsOf(user.session.user.id)).toBe(0);
   });
 });
 

@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../env.ts';
+import { handleGoogleCallback } from '../server/auth/google-bridge.ts';
 
 /**
  * Better Auth's own HTTP routes are not exposed (architecture.md § 10.1): the
@@ -8,5 +9,5 @@ import type { AppEnv } from '../env.ts';
  * `/api/auth/callback`, outside /api/v1 and the REST contract.
  */
 export const betterAuthCallbackRoutes = new Hono<AppEnv>().get('/google', (c) =>
-  c.get('services').auth.handler(c.req.raw),
+  handleGoogleCallback(c.get('services'), c.req.raw),
 );

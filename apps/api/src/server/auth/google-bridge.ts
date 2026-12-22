@@ -130,6 +130,51 @@ export async function startGoogleSignIn(
   return { location: response.url, setCookies: headers.getSetCookie() };
 }
 
+/** Better Auth 1.7's callback code for every refused implicit link, whatever the reason. */
+const LIBRARY_ACCOUNT_NOT_LINKED = 'account_not_linked';
+/**
+ * Our own value between the callback and `/complete`. It differs from every
+ * library code (Better Auth has an `email_not_verified` with another meaning),
+ * so nothing but `handleGoogleCallback` can produce it.
+ */
+const UNVERIFIED_LOCAL_ACCOUNT = 'local_account_unverified';
+
+/** A live password account with this address that has never confirmed it. */
+async function hasUnverifiedPasswordAccount(services: RequestServices, email: string): Promise<boolean> {
+  const count = await withSystemContext(services.prisma, (tx) =>
+    tx.user.count({
+      where: {
+        email: email.toLowerCase(),
+        emailVerified: false,
+        deletedAt: null,
+        accounts: { some: { providerId: 'credential' } },
+      },
+    }),
+  );
+  return count > 0;
+}
+
+/**
+ * `GET /api/auth/callback/google`: Better Auth decides everything; this only
+ * names one of its refusals. The link stays refused, but when Google has
+ * verified the address and the password account has not, the app can tell the
+ * user what to do. An address Google did not verify learns nothing about our
+ * accounts.
+ */
+export async function handleGoogleCallback(services: RequestServices, request: Request): Promise<Response> {
+  const response = await services.auth.handler(request);
+  const location = response.headers.get('location');
+  const identity = services.googleIdentity;
+  if (!location || !identity?.emailVerified) return response;
+  const target = new URL(location, services.authConfig.BETTER_AUTH_URL);
+  if (target.searchParams.get('error') !== LIBRARY_ACCOUNT_NOT_LINKED) return response;
+  if (!(await hasUnverifiedPasswordAccount(services, identity.email))) return response;
+  target.searchParams.set('error', UNVERIFIED_LOCAL_ACCOUNT);
+  const headers = new Headers(response.headers);
+  headers.set('location', target.toString());
+  return new Response(null, { status: response.status, headers });
+}
+
 /** Expires Better Auth's session cookie in the system browser: the app holds the session, not the browser. */
 async function clearBrowserSession(services: RequestServices): Promise<string[]> {
   const { authCookies } = await services.auth.$context;
@@ -154,7 +199,8 @@ export async function completeGoogleSignIn(
   const state = await readState(config.BETTER_AUTH_SECRET, params.state);
   if (!state || !isAllowedRedirect(config.ALLOWED_APP_REDIRECTS, state.r)) throw new InvalidBridgeState();
   const setCookies = await clearBrowserSession(services);
-  const failed = { location: withQuery(state.r, { error: 'oauth_failed' }), setCookies };
+  const appError = params.error === UNVERIFIED_LOCAL_ACCOUNT ? 'email_not_verified' : 'oauth_failed';
+  const failed = { location: withQuery(state.r, { error: appError }), setCookies };
   if (params.error !== undefined || !cookie) return failed;
 
   const session = await services.auth.api.getSession({ headers: new Headers({ cookie }) });
