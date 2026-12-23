@@ -213,6 +213,57 @@ describe('GET /listings/{listingId}', () => {
     });
   });
 
+  it('gives the texts of the model to nobody but an admin once a person has decided', async () => {
+    const { listing, check } = await createActiveListing(prisma, seller.id);
+    const details = {
+      angle_checks: [{ angle: 'sole', status: 'warn', note_cs: 'Podrážka je sešlapaná' }],
+      label_sku_read: null,
+      summary_cs: 'Pár má sešlapanou podrážku.',
+    };
+    const change = (data: { status?: 'reviewed'; details?: typeof details }) =>
+      withSystemContext(prisma, (tx) => tx.aiCheck.update({ where: { id: check.id }, data }));
+
+    await change({ details });
+    const before = await detail(listing.id, seller.token);
+    expect(before.aiCard?.summaryCs).toBe(details.summary_cs);
+    expect(before.latestAiCheck?.angleChecks).toMatchObject([{ noteCs: 'Podrážka je sešlapaná' }]);
+
+    await change({ status: 'reviewed' });
+    const forSeller = await detail(listing.id, seller.token);
+    expect(forSeller.aiCard).toMatchObject({ summaryCs: null, reviewedByHuman: true });
+    expect(forSeller.latestAiCheck).toMatchObject({
+      summaryCs: null,
+      angleChecks: [{ angle: 'sole', status: 'warn', noteCs: null }],
+    });
+    expect((await detail(listing.id, stranger.token)).aiCard?.summaryCs).toBeNull();
+    expect((await detail(listing.id, admin.token)).latestAiCheck).toMatchObject({
+      summaryCs: details.summary_cs,
+      angleChecks: [{ noteCs: 'Podrážka je sešlapaná' }],
+    });
+  });
+
+  it('does not publish a phone number read from a photo', async () => {
+    const { listing, check } = await createActiveListing(prisma, seller.id);
+    await withSystemContext(prisma, (tx) =>
+      tx.aiCheck.update({
+        where: { id: check.id },
+        data: {
+          details: {
+            angle_checks: [{ angle: 'box', status: 'ok', note_cs: 'Na krabici je boty.example' }],
+            label_sku_read: null,
+            summary_cs: 'Na krabici je napsáno 777 123 456.',
+          },
+        },
+      }),
+    );
+    const { aiCard, latestAiCheck } = await detail(listing.id, seller.token);
+    expect([aiCard?.summaryCs, latestAiCheck?.summaryCs, latestAiCheck?.angleChecks[0]?.noteCs]).toEqual([
+      null,
+      null,
+      null,
+    ]);
+  });
+
   it('lists other active pairs of the same model by size, without itself, drafts or other models', async () => {
     const product = await createProduct(prisma);
     const own = await createActiveListing(prisma, seller.id, { productId: product.id, sizeEu: 43 });

@@ -97,13 +97,27 @@ describe('U4 Moje inzeráty', () => {
     expect(screen.getByText(/ · AI 9\/10$/)).toBeOnTheScreen();
   });
 
-  it('opens a draft at the step it lacks', async () => {
-    await renderAt({ ...unchecked, status: 'draft', photos: [] });
+  it('has the number of listings in every segment and keeps it up to date', async () => {
+    await renderAt({});
+    expect(screen.getByTestId('segment-active')).toHaveTextContent('Aktivní 1');
+    expect(screen.getByTestId('segment-withdrawn')).toHaveTextContent('Stažené 0');
+    await press(`my-listing-menu-${id}`);
+    pressMenu(menu, 'Stáhnout z prodeje');
+    await confirm('Stáhnout z prodeje');
+    await waitFor(() => {
+      expect(screen.getByTestId('segment-withdrawn')).toHaveTextContent('Stažené 1');
+    });
+    expect(screen.getByTestId('segment-active')).toHaveTextContent('Aktivní 0');
+  });
+
+  it('opens a draft at the step it lacks, without asking for each one', async () => {
+    const api = await renderAt({ ...unchecked, status: 'draft', photos: [] });
     await waitFor(() => {
       expect(screen.getByText('Chybí 6 fotek')).toBeOnTheScreen();
     });
     await press(`my-listing-${id}`);
     expect(mockRouter.push).toHaveBeenLastCalledWith({ pathname: '/sell/photos', params });
+    expect(api.sent('GET /listings/')).toEqual([]);
   });
 
   it('withdraws an active listing, which then moves to «Stažené»', async () => {

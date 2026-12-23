@@ -21,7 +21,7 @@ import { DraftRow } from './DraftRow';
 import { ListingRow } from './ListingRow';
 import { statusLook, statusText } from './status';
 import { useListingActions, useOpenWizard } from './useListingActions';
-import { useMyListings } from './useSelling';
+import { useMyListingCounts, useMyListings } from './useSelling';
 
 const SEGMENTS: readonly { status: ListingStatus; label: string; empty: string }[] = [
   { status: 'active', label: 'Aktivní', empty: 'Žádné aktivní inzeráty' },
@@ -111,6 +111,7 @@ function factsOf({ sizeEu, priceCzk, aiConditionScore }: MyListingSummary): stri
 }
 
 function Segments({ value, onChange }: { value: ListingStatus; onChange: (status: ListingStatus) => void }) {
+  const counts = useMyListingCounts();
   return (
     <View>
       <ScrollView
@@ -126,7 +127,7 @@ function Segments({ value, onChange }: { value: ListingStatus; onChange: (status
           <FilterChip
             key={status}
             testID={`segment-${status}`}
-            label={label}
+            label={counts ? `${label} ${counts[status]}` : label}
             selected={status === value}
             onPress={() => {
               onChange(status);

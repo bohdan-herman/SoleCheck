@@ -58,10 +58,37 @@ export function isNeutralCzech(text: string): boolean {
   return !ENGLISH_WORDS.test(plain) && !ACCUSING_STEMS.some((stem) => plain.includes(stem));
 }
 
+/** `DD1391-100`, `HQ8708`, `B75806`: letters first, so no phone number. */
+const SKU = /(?<![\p{L}\p{Nd}])(?:[a-z]{2}\d{4}(?:[-/]\d{3})?|[a-z]\d{5})(?!\p{Nd})/gu;
+/** `42.5`, `42,5`: a label lists several, which together have as many digits as a phone. */
+const HALF_SIZE = /(?<![\p{Nd}.,])\p{Nd}{1,2}[.,]5(?![.,]?\p{Nd})/gu;
+/** Nine digits, however they are spaced; with a leading «+» seven are enough. */
+const PHONE = /\p{Nd}(?:[\s.\p{Pd}/()_*•·]{0,3}\p{Nd}){8,}|\+\s*\p{Nd}(?:[\s.\p{Pd}/()_*•·]{0,3}\p{Nd}){6,}/u;
+/** A dot straight between a word and letters; «vel.EU 43» is a size. */
+const DOMAIN = /[\p{L}\p{Nd}-]\.(?!(?:eu|us|uk)\s*\p{Nd})\p{L}{2,}(?![\p{L}\p{Nd}])/u;
+/** The same pulled apart: only endings no Czech sentence begins with. */
+const SPACED_DOMAIN =
+  /[\p{L}\p{Nd}][\s()[\]]*\.[\s()[\]]*(?:cz|sk|com|net|org|shop|eu(?!\s*\p{Nd}))(?![\p{L}\p{Nd}])/u;
+
+/**
+ * An address, a link or a phone number. It can only come from writing in a
+ * photo, and publishing it would be an advertisement in our name.
+ */
+export function hasContact(text: string): boolean {
+  const plain = plainLetters(text).replaceAll('\u3002', '.');
+  return (
+    plain.includes('@') ||
+    plain.includes('://') ||
+    DOMAIN.test(plain) ||
+    SPACED_DOMAIN.test(plain) ||
+    PHONE.test(plain.replace(SKU, ' ').replace(HALF_SIZE, ','))
+  );
+}
+
 /** The text for users, or null when there is none to show. */
 export function publicAiText(text: string | null | undefined): string | null {
   const trimmed = text?.trim() ?? '';
-  return trimmed !== '' && isNeutralCzech(trimmed) ? trimmed : null;
+  return trimmed !== '' && isNeutralCzech(trimmed) && !hasContact(trimmed) ? trimmed : null;
 }
 
 /** What the model read on the label; models also answer "" for «not legible». */

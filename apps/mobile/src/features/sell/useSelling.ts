@@ -4,9 +4,10 @@ import type {
   ListingPatch,
   ListingPhoto,
   ListingStatus,
+  MyListingsPage,
   PhotoAngle,
 } from '@solecheck/contracts';
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { skipToken, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { ApiError } from '../../api/client';
 import {
@@ -27,12 +28,26 @@ import { listingKey, visitorKey } from '../listing-detail/useListing';
 
 export const MY_LISTINGS = 'my-listings';
 
+const COUNTS = 'my-listings-counts';
+
+/** The numbers by status as the newest page of any list told them; undefined before the first one. */
+export function useMyListingCounts(): MyListingsPage['counts'] | undefined {
+  const { state } = useSession();
+  return useQuery<MyListingsPage['counts']>({ queryKey: [COUNTS, visitorKey(state)], queryFn: skipToken })
+    .data;
+}
+
 /** The seller's own listings in these statuses, newest first. */
 export function useMyListings(statuses: readonly ListingStatus[]) {
   const { state, withToken } = useSession();
+  const client = useQueryClient();
   const query = useInfiniteQuery({
     queryKey: [MY_LISTINGS, visitorKey(state), statuses],
-    queryFn: ({ pageParam }) => withToken((token) => fetchMyListings(token, statuses, pageParam)),
+    queryFn: async ({ pageParam }) => {
+      const page = await withToken((token) => fetchMyListings(token, statuses, pageParam));
+      client.setQueryData([COUNTS, visitorKey(state)], page.counts);
+      return page;
+    },
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
     enabled: state.status === 'signedIn',

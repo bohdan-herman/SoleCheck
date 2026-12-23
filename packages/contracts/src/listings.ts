@@ -156,7 +156,11 @@ export const AiCheck = z.object({
   verdict: AiVerdict.nullable(),
   defects: z.array(AiCardDefect),
   angleChecks: z.array(
-    z.object({ angle: PhotoAngle, status: z.enum(['ok', 'warn', 'unusable']), noteCs: z.string() }),
+    z.object({
+      angle: PhotoAngle,
+      status: z.enum(['ok', 'warn', 'unusable']),
+      noteCs: z.string().nullable(),
+    }),
   ),
   labelSkuRead: z.string().nullable(),
   summaryCs: z.string().nullable(),
@@ -239,11 +243,16 @@ export type ListingPatch = z.output<typeof ListingPatch>;
 /** api.yaml `MyListingSummary`: a row of `/me/listings`. */
 export const MyListingSummary = ListingCard.extend({
   aiCheckStatus: AiCheckStatus.nullable(),
+  /** Of the six required ones; tells what a draft still lacks. */
+  photosCount: z.number().int(),
   createdAt: IsoDateTime,
 });
 export type MyListingSummary = z.infer<typeof MyListingSummary>;
 
-export const MyListingsPage = cursorPage(MyListingSummary);
+/** `counts` is about all listings of the caller, whatever the filter and the page. */
+export const MyListingsPage = cursorPage(MyListingSummary).extend({
+  counts: z.record(ListingStatus, z.number().int()),
+});
 export type MyListingsPage = z.infer<typeof MyListingsPage>;
 
 /** `GET /me/listings` (operationId `listMyListings`), parsed from the URL. */

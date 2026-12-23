@@ -63,7 +63,7 @@ export function AngleChecks({ photos, checks, surface = 'card', onOpenAngle }: P
       {photos.map(({ id, angle, thumbUrl }) => {
         const check = checks.find((item) => item.angle === angle);
         const mark = check && MARKS[check.status];
-        const noteCs = check?.noteCs ?? '';
+        const noteCs = check?.noteCs;
         const name = ANGLE_LABELS[angle];
         return (
           <Pressable
@@ -83,11 +83,11 @@ export function AngleChecks({ photos, checks, surface = 'card', onOpenAngle }: P
             <Text variant="caption" color={text}>
               {name}
             </Text>
-            {noteCs === '' ? null : (
+            {noteCs ? (
               <Text variant="caption" color={note}>
                 {noteCs}
               </Text>
-            )}
+            ) : null}
           </Pressable>
         );
       })}

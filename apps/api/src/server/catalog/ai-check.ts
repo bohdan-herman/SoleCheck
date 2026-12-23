@@ -35,6 +35,34 @@ function defectsOf(check: AiCheckData, forAdmin: boolean): AiCardDefect[] {
     }));
 }
 
+type CheckDetails = z.infer<typeof Details>;
+
+/**
+ * The model's texts as everybody but admins may read them. After a person has
+ * decided there are none: they describe the result as the AI saw it, and the
+ * admin may have corrected the numbers and defects next to them.
+ */
+function publicTexts(check: AiCheckData, details: CheckDetails) {
+  const show = (text: string | null | undefined) => (check.status === 'reviewed' ? null : publicAiText(text));
+  return {
+    summaryCs: show(details?.summary_cs),
+    angleChecks: (details?.angle_checks ?? []).map(({ note_cs, ...angle }) => ({
+      ...angle,
+      noteCs: show(note_cs),
+    })),
+  };
+}
+
+function adminTexts(details: CheckDetails) {
+  return {
+    summaryCs: details?.summary_cs ?? null,
+    angleChecks: (details?.angle_checks ?? []).map(({ note_cs, ...angle }) => ({
+      ...angle,
+      noteCs: note_cs,
+    })),
+  };
+}
+
 /**
  * The buyer's «AI karta». Null when the check has no complete result: an
  * admin may publish a pair whose automatic check failed, and then there is
@@ -48,7 +76,7 @@ export function toAiCard(check: AiCheckData | null): AiCardPublic | null {
     conditionScore: check.conditionScore,
     verdict: check.verdict,
     defects: defectsOf(check, false),
-    summaryCs: publicAiText(Details.parse(check.details)?.summary_cs),
+    summaryCs: publicTexts(check, Details.parse(check.details)).summaryCs,
     reviewedByHuman: check.status === 'reviewed',
     modelVersion: check.modelVersion,
     checkedAt: (check.reviewedAt ?? check.completedAt ?? check.createdAt).toISOString(),
@@ -91,13 +119,8 @@ export function toAiCheck(check: AiCheckData, isAdmin: boolean): AiCheck {
     conditionScore: check.conditionScore,
     verdict: check.verdict,
     defects: defectsOf(check, isAdmin),
-    angleChecks: (details?.angle_checks ?? []).map(({ note_cs, ...angle }) => ({
-      ...angle,
-      // The contract has a string here, so a hidden note is an empty one.
-      noteCs: isAdmin ? note_cs : (publicAiText(note_cs) ?? ''),
-    })),
+    ...(isAdmin ? adminTexts(details) : publicTexts(check, details)),
     labelSkuRead: details?.label_sku_read ?? null,
-    summaryCs: isAdmin ? (details?.summary_cs ?? null) : publicAiText(details?.summary_cs),
     reviewReason: AiReviewReason.nullable().parse(check.reviewReason),
     reviewNote: check.reviewNote,
     reviewedByHuman: check.status === 'reviewed',

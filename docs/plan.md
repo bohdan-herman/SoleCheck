@@ -405,7 +405,7 @@
 
 [x] **M3.7 · Админ: AD1 Ruční kontrola и AD2 Detail kontroly** (1 д)
 - *Зависит от:* M3.5
-- *Файлы:* `server/admin/ai-reviews.ts`, `routes/admin.ts`, `app/admin/{_layout,index,reviews/index,reviews/[listingId]}.tsx`,
+- *Файлы:* `server/admin/ai-reviews.ts`, `routes/admin.ts`, `app/admin/{_layout,index,reviews/index,reviews/[aiCheckId]}.tsx`,
   `server/admin/audit.ts`.
 - *Критерии:* только `admin` (иначе 403); очередь старые первыми с временем ожидания (`adminListAiReviews`);
   AD2 — `adminGetAiReview` (обновление экрана, диплинк), 6 фото с
@@ -434,6 +434,12 @@
   работает, только если у роли-владельца есть BYPASSRLS. Проверить на роли без него и, если не работает,
   переписать новой миграцией по образцу `app.public_profile` (0004).
 - Видимость фото чата в `server/media/visibility.ts` (сейчас всем 404) и кнопка «Napsat prodejci» на C5.
+
+**Перенесено из M3** (сделать в этом блоке):
+
+- WS-событие и push по `ai_check.updated` в местах `TODO(M4)` (`server/ai/check.ts`, `routes/admin.ts`,
+  `features/ai-check/useCheckResult.ts`): тексты P5 уже обещают «dáme vám vědět». Опрос раз в 5 с
+  остаётся запасным.
 
 **M4.1 · Конверсации и сообщения (REST)** (1 д)
 - *Зависит от:* M2.4, M1.2
@@ -730,6 +736,14 @@
 ---
 
 ## M8. Укрепление, нагрузка, релиз
+
+**Перенесено из M3** (сделать в этом блоке):
+
+- Суточная чистка: объекты R2 без строки в БД старше 24 ч (architecture.md § 12), `idempotency_keys`
+  старше 24 ч (§ 5.16), невостребованные сессии Google-моста. Cron Triggers всего 5 на аккаунт, поэтому
+  через существующий триггер, а не новый.
+- Безопасность: сервер не сверяет превью с полным фото, а в каталоге видно превью, тогда как AI и админ
+  смотрят полное. Решить на этапе проверки безопасности.
 
 **M8.1 · Rate limiting и заголовки — полный аудит** (0,5 д)
 - *Зависит от:* M7

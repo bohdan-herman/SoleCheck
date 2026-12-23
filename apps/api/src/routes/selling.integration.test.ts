@@ -352,6 +352,25 @@ describe('GET /me/listings', () => {
     expect(active?.thumbUrl).toContain('/api/v1/media/listings%2F');
   });
 
+  it('counts all my listings by status and the photos of each, whatever the filter and page', async () => {
+    const me = await signedIn(prisma);
+    const none = { draft: 0, checking: 0, active: 0, sold: 0, rejected: 0, withdrawn: 0 };
+    expect(await mine(me.token)).toEqual({ items: [], nextCursor: null, counts: none });
+
+    await createDraft(prisma, me.id);
+    await createDraft(prisma, me.id);
+    await createActiveListing(prisma, me.id);
+    await createActiveListing(prisma, stranger.id);
+    const counts = { ...none, draft: 2, active: 1 };
+    const drafts = await mine(me.token, { status: 'draft', limit: '1' });
+    expect(drafts.counts).toEqual(counts);
+    expect(drafts.items.map((item) => item.photosCount)).toEqual([0]);
+    const next = await mine(me.token, { status: 'draft', limit: '1', cursor: drafts.nextCursor ?? '' });
+    expect(next.counts).toEqual(counts);
+    expect((await mine(me.token, { status: 'active' })).items[0]?.photosCount).toBe(6);
+    expect(await mine(me.token, { status: 'sold' })).toMatchObject({ items: [], counts });
+  });
+
   it('refuses an unknown status, a foreign cursor and a guest', async () => {
     const query = (value: string) => apiJson(`/me/listings?${value}`, undefined, { token: seller.token });
     expect((await query('status=deleted')).status).toBe(400);

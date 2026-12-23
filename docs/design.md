@@ -739,7 +739,7 @@ motion без параллакса), «Zavřít» видна всегда. По�
 - **Stav** — «Nové · Nošené» (обязательно, без значения по умолчанию).
 - **Cena** — `Input` `number-pad`, «Kč», пробелы при вводе; «Kupující zaplatí {cena} Kč + doprava 100 Kč.
   Celá částka připadne vám.» (D15). Диапазон 100–500 000: «Cena musí být mezi 100 a 500 000 Kč».
-- **Popis** — `TextArea` необязательно, 0/2000, «Např. nošené dvakrát, bez vad, původní tkaničky.»
+- **Popis** — `TextArea` необязательно, 0/1000, «Např. nošené dvakrát, bez vad, původní tkaničky.»
 - «Pokračovat» → `POST /listings` (или `PATCH`); disabled, пока нет размера, состояния, цены (тап по
   disabled — скролл к первому пустому полю).
 

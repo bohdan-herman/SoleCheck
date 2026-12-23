@@ -283,6 +283,42 @@ describe('POST /admin/ai-reviews/{id}/decision', () => {
     expect((await stateOf(listing.id)).listing.status).toBe('checking');
   });
 
+  it('remembers a rejection after the seller has deleted the listing, once per listing', async () => {
+    const person = await signedIn(prisma);
+    const { listing, check } = await createInReview(prisma, person.id);
+    await decide(check.id, { decision: 'reject', note: 'Ne.' });
+    const [entry] = await auditOf(check.id);
+    expect(entry?.data).toMatchObject({ listingId: listing.id, sellerId: person.id });
+
+    // The same listing, back in review and rejected again.
+    const again = await withSystemContext(prisma, async (tx) => {
+      await tx.listing.update({ where: { id: listing.id }, data: { status: 'draft' } });
+      await tx.listing.update({ where: { id: listing.id }, data: { status: 'checking' } });
+      return tx.aiCheck.create({
+        data: {
+          listingId: listing.id,
+          status: 'needs_review',
+          reviewReason: 'ai_failed',
+          modelVersion: check.modelVersion,
+          modelId: check.modelId,
+        },
+      });
+    });
+    expect((await decide(again.id, { decision: 'reject', note: 'Stále ne.' })).status).toBe(200);
+    const other = await createInReview(prisma, person.id);
+    const stats = async () =>
+      AdminAiReviewItem.parse(await bodyOf(await get(`${LIST}/${other.check.id}`, admin.token), 'get', ITEM))
+        .sellerStats;
+    expect(await stats()).toEqual({ listings: 2, rejected: 1 });
+
+    const removed = await apiJson(`/listings/${listing.id}`, undefined, {
+      method: 'DELETE',
+      token: person.token,
+    });
+    expect(removed.status).toBe(204);
+    expect(await stats()).toEqual({ listings: 1, rejected: 1 });
+  });
+
   it('decides only a check that waits for it', async () => {
     const { check } = await createActiveListing(prisma, seller.id);
     expect(await errorOf(await decide(check.id, { decision: 'reject', note: 'Ne.' }))).toMatchObject({

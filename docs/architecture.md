@@ -412,8 +412,9 @@ CHECK `status <> 'sold' OR sold_order_id IS NOT NULL`; CHECK `(reserved_payment_
 
 Ч: все — `active` и `sold`; продавец — свои в любом статусе; админ — все.
 З: продавец — поля `product_id, size_eu, condition, price_czk, description` своих объявлений в
-`draft`/`rejected`/`withdrawn`, а у `active` — только `price_czk` и `description` (без новой проверки,
-design Q23); переходы `draft → checking`, `active → withdrawn`, `active/withdrawn/rejected → draft`
+`draft` (`rejected` и `withdrawn` — только после `reopen`, до него API отвечает 409 `invalid_state`;
+политика RLS шире и служит второй линией), а у `active` — только `price_czk` и `description` (без новой
+проверки, design Q23); переходы `draft → checking`, `active → withdrawn`, `active/withdrawn/rejected → draft`
 («Upravit fotky» у активного объявления скрывает его до новой проверки). Статусы
 `active/rejected` ставят система (AI) и админ, `sold` — система (оплата). Триггер
 `listings_status_guard` в БД запрещает недопустимые переходы (§ 6.1) для любого актора.
@@ -435,7 +436,8 @@ design Q23); переходы `draft → checking`, `active → withdrawn`, `act
 
 Индексы: UNIQUE `(listing_id, angle)` — ровно одно фото на угол; UNIQUE `(listing_id, position)`.
 Ч: все, если объявление публичное; продавец; админ. З: продавец, пока объявление в
-`draft`/`rejected`/`withdrawn` (ТЗ: «jen než začne kontrola»); админ.
+`draft` (ТЗ: «jen než začne kontrola»); `rejected`/`withdrawn` — после `reopen`, иначе 409
+`invalid_state` (политика RLS шире и служит второй линией); админ.
 Отправка на проверку требует все 6 углов (проверка в сервисе и в триггере перехода).
 
 ### 5.6 `ai_checks` (ТЗ)
@@ -1169,11 +1171,17 @@ Respond ONLY with JSON matching the schema.
   модели. Текст модели сохраняется в `defects` и виден только админу (AD2), который при ручной
   проверке может его поправить.
 - `angle_checks[].note_cs` и `summary_cs` показываются продавцу и покупателю, только если проходят
-  фильтр `isNeutralCzech`: нет слов из стоп-списка (основы `podvod`, `paděl`, `faleš`, `fake`,
-  `replik`, `napodob`, `counterfeit`, `scam`, без учёта регистра и диакритики) и текст похож на
-  чешский (эвристика: нет частых английских служебных слов `the`, `and`, `is`, `with`, `of`). Иначе API
-  отдаёт `null` и UI скрывает блок (design.md: `summaryCs` «если есть»). Срабатывание фильтра
-  пишется в метрику `ai_text_filtered` (без текста); на маршрутизацию не влияет.
+  фильтр `publicAiText`, иначе API отдаёт `null` и UI скрывает блок (design.md: `summaryCs` «если есть»):
+  - `isNeutralCzech`: нет слов из стоп-списка (основы `podvod`, `paděl`, `faleš`, `fake`, `replik`,
+    `napodob`, `counterfeit`, `scam`, без учёта регистра и диакритики) и текст похож на чешский
+    (эвристика: нет частых английских служебных слов `the`, `and`, `is`, `with`, `of`);
+  - `hasContact`: нет ссылки или домена, `@` и последовательности, похожей на телефон (от 9 цифр через
+    пробелы, точки, дефисы, в том числе полноширинных), иначе надпись с фото попала бы в каталог
+    автоматически. SKU из одних цифр (`555088-101`) от телефона не отличить, такой текст скрывается.
+
+  После решения человека (`reviewed`) не-админ получает `null` вместо обоих текстов: админ мог поправить
+  числа и дефекты, а текст модели описывает прежний результат. Срабатывание фильтра пишется в метрику
+  `ai_text_filtered` (без текста); на маршрутизацию не влияет.
 - UI всегда подаёт результат как «AI odhad» с дисклеймером (§ 9.1); бейдж «Ověřeno AI» — только при
   `completed`. Слова «padělek» / «podvod» не появляются ни в UI-строках, ни в отданных API текстах.
 
@@ -1201,7 +1209,9 @@ fotky» (если `attempts > 1` — «Kontrola se zdržela, zkusíme to znovu a
 обязательна: быстрые варианты + свободный текст, видна продавцу, design Q19). Одновременное
 решение двух админов: второй получает `409 invalid_state` («Tuto kontrolu už vyřídil jiný
 administrátor»). Запись: `ai_checks.status = reviewed`, `reviewed_by`,
-`reviewed_at`, `review_note`; объявление → `active` или `rejected`; `audit_log`. AI-карта
+`reviewed_at`, `review_note`; объявление → `active` или `rejected`; `audit_log` (`data`: решение,
+`listingId`, `sellerId`, причина проверки, список исправленных полей; без текста причины). Число
+отклонённых считается по журналу, поэтому не уменьшается после удаления объявления. AI-карта
 после ручной проверки показывает «Ověřeno ručně». Срок продавцу не обещаем (design Q6).
 
 ---
@@ -1421,9 +1431,12 @@ sequenceDiagram
   Оба варианта уходят в одном multipart-запросе (`full`, `thumb`).
 - **На сервере:** `Content-Length` ≤ 2 MiB на часть (общий лимит запроса 5 MiB), тип только
   `image/jpeg` (и `image/png`, `image/webp` для админских фото моделей), проверка magic bytes
-  первого чанка, SHA-256 при потоковой записи, ширина/высота из заголовка JPEG (≤ 4096).
+  первого чанка, SHA-256 при потоковой записи, ширина/высота из заголовка JPEG: длинная сторона
+  ≤ 1600 px, у превью ≤ 480 px (CHECK 4096 в БД — только страховка).
   Сервер **не доверяет** EXIF-очистке клиента: при наличии сегмента APP1 (EXIF) в JPEG он
   вырезается потоково до записи в R2 (простая операция над маркерами JPEG, без декодирования).
+- **Для AI:** консьюмер отправляет модели тот же вариант 1600 px, отдельного уменьшенного нет. Цену и
+  время проверки поэтому нужно перемерить в S2 на фото этого размера.
 - **Ключи:** `listings/{listingId}/{photoId}.jpg` и `…_t.jpg`; `chat/{conversationId}/{uuid}.jpg`;
   `products/{productId}/{uuid}.jpg`. UUID, никаких имён.
 - **Выдача:** `GET /api/v1/media/{key}`. Для `listings/*` — видимость объявления из KV

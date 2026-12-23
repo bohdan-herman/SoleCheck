@@ -476,10 +476,22 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [items, nextCursor]
+                required: [items, nextCursor, counts]
                 properties:
                   items: { type: array, items: { $ref: '#/components/schemas/MyListingSummary' } }
                   nextCursor: { $ref: '#/components/schemas/NextCursor' }
+                  counts:
+                    type: object
+                    description: Число всех своих объявлений по статусам, независимо от фильтра и страницы
+                    additionalProperties: false
+                    required: [draft, checking, active, sold, rejected, withdrawn]
+                    properties:
+                      draft: { type: integer, minimum: 0 }
+                      checking: { type: integer, minimum: 0 }
+                      active: { type: integer, minimum: 0 }
+                      sold: { type: integer, minimum: 0 }
+                      rejected: { type: integer, minimum: 0 }
+                      withdrawn: { type: integer, minimum: 0 }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
   /me/push-tokens:
@@ -748,7 +760,11 @@ paths:
         '204': { description: Удалено }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/InvalidState' }
+        '409':
+          description: '`invalid_state` — статус не позволяет удаление, либо у объявления есть заказ или переписка'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /listings/{listingId}/photos/{angle}:
     parameters:
@@ -1707,6 +1723,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AiCheck' }
+        '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -2619,7 +2636,7 @@ components:
             properties:
               angle: { $ref: '#/components/schemas/PhotoAngle' }
               status: { type: string, enum: [ok, warn, unusable] }
-              noteCs: { type: string }
+              noteCs: { type: [string, 'null'], description: 'null — текста нет или его нельзя показывать (architecture.md § 9.4)' }
         labelSkuRead: { type: [string, 'null'] }
         summaryCs: { type: [string, 'null'] }
         reviewReason:
@@ -2682,7 +2699,9 @@ components:
       allOf:
         - $ref: '#/components/schemas/ListingCard'
         - type: object
+          required: [aiCheckStatus, photosCount, createdAt]
           properties:
+            photosCount: { type: integer, minimum: 0, maximum: 6, description: Загруженные фото из 6 обязательных }
             aiCheckStatus:
               oneOf:
                 - $ref: '#/components/schemas/AiCheckStatus'

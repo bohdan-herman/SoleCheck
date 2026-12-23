@@ -60,7 +60,7 @@ async function renderResult(listing: ListingDetail, testID: string) {
   return api;
 }
 const ANGLE_CHECKS: AiCheck['angleChecks'] = [
-  { angle: 'side', status: 'ok', noteCs: '' },
+  { angle: 'side', status: 'ok', noteCs: null },
   { angle: 'sole', status: 'warn', noteCs: 'méně ostrá' },
 ];
 

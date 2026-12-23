@@ -111,6 +111,64 @@ describe('isNeutralCzech', () => {
     expect(publicAiText(` ${text} `)).toBe(text);
   });
 
+  it.each([
+    ['a link', 'Více na https://example.test/boty'],
+    ['a link without a scheme', 'Více na www.example.test'],
+    ['a domain', 'Pište na boty-praha.cz.'],
+    ['a domain with a path', 'Viz example.com/dunk'],
+    ['a domain in capitals', 'EXAMPLE.COM'],
+    ['a domain pulled apart', 'Pište na example . cz'],
+    ['a domain with a space after the dot', 'Pište na example. com'],
+    ['a domain in brackets', 'example[.]cz'],
+    ['a full-width domain', 'ｅｘａｍｐｌｅ．ｃｚ'],
+    ['a domain with an ideographic dot', 'example\u3002cz'],
+    ['a domain split by an invisible character', 'example.\u200Bcz'],
+    ['an e-mail', 'Napište na jana@example.test'],
+    ['an e-mail pulled apart', 'jana @ example'],
+    ['a name on a network', 'Hledejte @boty_praha'],
+    ['a full-width at sign', 'Hledejte ＠boty'],
+    ['a phone', 'Volejte 777123456'],
+    ['a phone in groups', 'Volejte 777 123 456'],
+    ['a phone with a prefix', '+420 777 123 456'],
+    ['a foreign phone', '+49 30 12345'],
+    ['a phone with dots', '777.123.456'],
+    ['a phone with dashes', '777-123-456'],
+    ['a phone with long dashes', '777\u2013123\u2013456'],
+    ['a phone with brackets', '(777) 123 456'],
+    ['a phone digit by digit', '7 7 7 1 2 3 4 5 6'],
+    ['a phone with no-break spaces', '777\u00A0123\u00A0456'],
+    ['a full-width phone', '７７７１２３４５６'],
+    ['a phone glued to a word', 'tel777123456'],
+    ['a phone right after a SKU', 'DD1391 777 123 456'],
+    ['a phone split by an invisible character', '777\u200B123\u200B456'],
+  ])('hides %s: %j', (_, text) => {
+    expect(isNeutralCzech(text)).toBe(true);
+    expect(publicAiText(text)).toBeNull();
+  });
+
+  it.each([
+    'Kód DD1391-100 odpovídá.',
+    'Kód DD1391-100 43 odpovídá.',
+    'Štítek: DD1391-100, EU 42,5, US 9, UK 8.',
+    'Kód DZ5485/612 a HQ8708 nebo B75806.',
+    'Velikosti 42.5, 43, 44.5 a 45.',
+    'Velikost 42.5 / 43.',
+    'Na štítku je 42.5 / 8.5 / 7.5 / 27.',
+    'Štítek uvádí EU 43 US 9.5 UK 8.5 CM 27.5.',
+    'Na štítku je vel. EU 43.',
+    'Na štítku je vel.EU 43.',
+    'Rok výroby 2022, datum 12. 3. 2022.',
+    'Pár je čistý. Co se týče paty, je opotřebená.',
+    'Tkaničky aj. jsou v pořádku…',
+    'Stav odhadujeme na 9/10.',
+  ])('leaves %j alone', (text) => {
+    expect(publicAiText(text)).toBe(text);
+  });
+
+  it('would rather hide a SKU of nine digits than show a phone', () => {
+    expect(publicAiText('Kód 555088-101')).toBeNull();
+  });
+
   it('has nothing to show for an empty text', () => {
     expect([publicAiText(''), publicAiText('  '), publicAiText(null), publicAiText(undefined)]).toEqual([
       null,

@@ -33,8 +33,8 @@ export function photoRemarks(check: AiCheck | null | undefined): Partial<Record<
   const remarks: Partial<Record<PhotoAngle, string>> = {};
   for (const { angle, status, noteCs } of check?.angleChecks ?? []) {
     if (status === 'ok') continue;
-    // The note is empty when the model's words are not fit to show (architecture.md § 9.4).
-    remarks[angle] = noteCs === '' ? 'fotka není dost čitelná, zkuste ostřejší' : noteCs;
+    // No note when the model's words are not to be shown (architecture.md § 9.4).
+    remarks[angle] = noteCs ?? 'fotka není dost čitelná, zkuste ostřejší';
   }
   return remarks;
 }

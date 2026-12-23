@@ -318,7 +318,7 @@ describe('P3 Fotky', () => {
       status: 'reviewed',
       angleChecks: [
         { angle: 'sole', status: 'unusable', noteCs: 'fotka je rozmazaná' },
-        { angle: 'toe', status: 'warn', noteCs: '' },
+        { angle: 'toe', status: 'warn', noteCs: null },
         { angle: 'side', status: 'ok', noteCs: 'v pořádku' },
       ],
     });

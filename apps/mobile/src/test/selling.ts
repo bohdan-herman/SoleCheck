@@ -54,10 +54,13 @@ export function summaryOf(listing: ListingDetail): MyListingSummary {
     aiConditionScore: listing.aiCard?.conditionScore ?? null,
     aiAuthenticityPct: listing.aiCard?.authenticityPct ?? null,
     aiCheckStatus: listing.latestAiCheck?.status ?? null,
+    photosCount: photos.length,
     publishedAt,
     createdAt,
   };
 }
+
+const NO_LISTINGS = { draft: 0, checking: 0, active: 0, sold: 0, rejected: 0, withdrawn: 0 };
 
 /** An empty draft, as P1 leaves it. */
 export function draft(overrides: Partial<ListingDetail> = {}): ListingDetail {
@@ -144,7 +147,11 @@ export function sellingServer(fetchMock: FetchMock, initial: ListingDetail) {
       const statuses = url.searchParams.getAll('status');
       const shown = server.exists && statuses.includes(server.listing.status);
       return Promise.resolve(
-        json(200, { items: shown ? [summaryOf(server.listing)] : [], nextCursor: null }),
+        json(200, {
+          items: shown ? [summaryOf(server.listing)] : [],
+          nextCursor: null,
+          counts: { ...NO_LISTINGS, ...(server.exists ? { [server.listing.status]: 1 } : {}) },
+        }),
       );
     }
     if (!server.exists) return Promise.resolve(apiError(404, 'not_found'));

@@ -32,6 +32,7 @@ const Row = z.object({
   aiConditionScore: z.number().int().nullable(),
   aiAuthenticityPct: z.number().nullable(),
   aiCheckStatus: AiCheckStatus.nullable(),
+  photosCount: z.number().int(),
   publishedAt: z.date().nullable(),
   createdAt: z.date(),
   sortKey: z.string(),
@@ -54,9 +55,18 @@ function toSummary(row: z.infer<typeof Row>, publicApiUrl: string): MyListingSum
     aiConditionScore: hasResult ? row.aiConditionScore : null,
     aiAuthenticityPct: hasResult ? row.aiAuthenticityPct : null,
     aiCheckStatus: row.aiCheckStatus,
+    photosCount: row.photosCount,
     publishedAt: row.publishedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
   };
+}
+
+/** Listings of the seller by status, with a zero where there is none. */
+async function countByStatus(tx: Tx, sellerId: string): Promise<MyListingsPage['counts']> {
+  const counts = { draft: 0, checking: 0, active: 0, sold: 0, rejected: 0, withdrawn: 0 };
+  const groups = await tx.listing.groupBy({ by: ['status'], where: { sellerId }, _count: true });
+  for (const { status, _count } of groups) counts[status] = _count;
+  return counts;
 }
 
 /** `GET /me/listings`: the caller's listings in any status, newest first. */
@@ -85,6 +95,7 @@ export async function listMyListings(
              l.ai_authenticity_pct::float8 as "aiAuthenticityPct",
              (select c.status::text from public.ai_checks c where c.listing_id = l.id
               order by c.created_at desc, c.id desc limit 1) as "aiCheckStatus",
+             (select count(*)::int from public.listing_photos ph where ph.listing_id = l.id) as "photosCount",
              l.published_at as "publishedAt", l.created_at as "createdAt",
              to_char(l.created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "sortKey"
       from public.listings l join public.products p on p.id = l.product_id
@@ -100,5 +111,6 @@ export async function listMyListings(
       last && rows.length > query.limit
         ? encodeCursor(fingerprint, { key: last.sortKey, id: last.id })
         : null,
+    counts: await countByStatus(tx, sellerId),
   };
 }

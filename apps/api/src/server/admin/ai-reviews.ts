@@ -35,22 +35,24 @@ const StatsRow = z.object({
 });
 
 /**
- * How many listings each seller has and how many of them were ever rejected:
- * reopening a rejected one makes it a draft again, but the decision stays in
- * the audit log.
+ * How many listings each seller has, and how many were ever rejected. The
+ * latter comes from the audit log: a rejected listing can be deleted or made a
+ * draft again, the decision about it stays.
  */
 async function sellerStats(tx: Tx, sellerIds: readonly string[]): Promise<ReadonlyMap<string, SellerStats>> {
   const rows = z.array(StatsRow).parse(
     await tx.$queryRaw`
-      select l.seller_id as "sellerId", count(*)::int as listings,
-             (count(*) filter (where l.status = 'rejected' or exists (
-               select 1 from public.ai_checks c
-               join public.audit_log a on a.target_type = 'ai_check' and a.target_id = c.id
-               where c.listing_id = l.id and a.action = ${REVIEW} and a.data->>'decision' = 'reject'
-             )))::int as rejected
-      from public.listings l
-      where l.seller_id = any(${[...new Set(sellerIds)]}::uuid[])
-      group by l.seller_id`,
+      select s.id as "sellerId",
+             (select count(*)::int from public.listings l where l.seller_id = s.id) as listings,
+             coalesce(r.rejected, 0) as rejected
+      from unnest(${[...new Set(sellerIds)]}::uuid[]) as s(id)
+      left join (
+        select a.data->>'sellerId' as seller_id, count(distinct a.data->>'listingId')::int as rejected
+        from public.audit_log a
+        -- In these words, so that audit_log_ai_rejections_idx (0006) can be used.
+        where a.action = 'ai_check.review' and a.data->>'decision' = 'reject'
+        group by 1
+      ) r on r.seller_id = s.id::text`,
   );
   return new Map(rows.map(({ sellerId, ...stats }) => [sellerId, stats]));
 }
@@ -151,7 +153,7 @@ async function lockReviewed(tx: Tx, aiCheckId: string) {
   await tx.$queryRaw`select 1 from public.listings where id = ${found.listingId}::uuid for update`;
   const check = await tx.aiCheck.findUnique({
     where: { id: aiCheckId },
-    include: { listing: { select: { id: true, status: true, version: true } } },
+    include: { listing: { select: { id: true, sellerId: true, status: true, version: true } } },
   });
   // Its seller has deleted the listing between the two reads.
   if (!check) throw new ApiError(404, 'not_found');
@@ -229,6 +231,8 @@ export async function decideAiReview(
     data: {
       decision: input.decision,
       listingId: listing.id,
+      // Outlives the listing: `sellerStats` counts the rejections here.
+      sellerId: listing.sellerId,
       reviewReason: check.reviewReason,
       corrected: (['authenticityPct', 'conditionScore', 'defects'] as const).filter(
         (field) => approved && input[field] !== undefined,
