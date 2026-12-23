@@ -51,10 +51,21 @@ export async function registerPush(sessionToken: string): Promise<void> {
   }
 }
 
-/** The token to give up when signing out, if this device has one. */
+/**
+ * The token to give up when signing out, if this device has one. Never fails:
+ * the session has to end on the server whatever the storage does.
+ */
 export async function takePushToken(): Promise<string | null> {
-  const token = await AsyncStorage.getItem(TOKEN_KEY);
-  if (token !== null) await AsyncStorage.removeItem(TOKEN_KEY);
+  let token: string | null;
+  try {
+    token = await AsyncStorage.getItem(TOKEN_KEY);
+  } catch {
+    // The server cannot be told which token to forget, so the device gives it up itself.
+    void unregisterDevice();
+    return null;
+  }
+  // Left behind it does no harm: the next registration here writes over it.
+  if (token !== null) await AsyncStorage.removeItem(TOKEN_KEY).catch(() => undefined);
   return token;
 }
 

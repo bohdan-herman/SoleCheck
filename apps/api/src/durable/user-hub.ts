@@ -51,9 +51,7 @@ export class UserHub extends DurableObject<Env> {
   override async fetch(request: Request): Promise<Response> {
     const claims = TicketClaims.parse(JSON.parse(request.headers.get(CLAIMS_HEADER) ?? 'null'));
     if (!this.#redeem(claims)) return new Response(null, { status: 401 });
-    if ((await this.ctx.storage.getAlarm()) === null) {
-      await this.ctx.storage.setAlarm(Date.now() + REMEMBER_MS);
-    }
+    await this.#scheduleForgetting();
     const { 0: client, 1: server } = new WebSocketPair();
     this.#makeRoomFor(claims.deviceId);
     this.ctx.acceptWebSocket(server, [claims.deviceId, sessionTag(claims.sessionId)]);
@@ -79,15 +77,17 @@ export class UserHub extends DurableObject<Env> {
   }
 
   /** Signing out: the device's sockets close, and a ticket issued just before no longer opens one. */
-  disconnectSession(sessionId: string): void {
+  async disconnectSession(sessionId: string): Promise<void> {
     this.ctx.storage.kv.put(`${REVOKED}${sessionId}`, Date.now());
     this.#revoke(this.ctx.getWebSockets(sessionTag(sessionId)));
+    await this.#scheduleForgetting();
   }
 
   /** A changed or reset password. */
-  disconnectAll(): void {
+  async disconnectAll(): Promise<void> {
     this.ctx.storage.kv.put(REVOKED_ALL, Date.now());
     this.#revoke(this.ctx.getWebSockets());
+    await this.#scheduleForgetting();
   }
 
   /** Pings never get here, the runtime answers them; anything else is not part of the protocol. */
@@ -111,6 +111,13 @@ export class UserHub extends DurableObject<Env> {
       else next = Math.min(next ?? forgetAt, forgetAt);
     }
     if (next !== null) await this.ctx.storage.setAlarm(next);
+  }
+
+  /** Whoever stores something calls this afterwards; an alarm already set comes back for the rest by itself. */
+  async #scheduleForgetting(): Promise<void> {
+    if ((await this.ctx.storage.getAlarm()) === null) {
+      await this.ctx.storage.setAlarm(Date.now() + REMEMBER_MS);
+    }
   }
 
   /** True once per ticket. No `await` in here: that is what makes it atomic. */

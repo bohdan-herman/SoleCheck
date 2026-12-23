@@ -107,6 +107,34 @@ describe('GET /realtime', () => {
     expect(await inHub(chat.seller.id, (_, ctx) => [...ctx.storage.kv.list()])).toEqual([]);
   });
 
+  it('forgets sign-outs too, also when nobody ever connects again', async () => {
+    const { token, email, session } = await registerUser();
+    const { id: userId } = session.user;
+    const stored = () => inHub(userId, (_, ctx) => [...ctx.storage.kv.list()].map(([key]) => key));
+    const forget = async () => {
+      const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 10 * 60_000);
+      const ran = await runDurableObjectAlarm(hubOf(userId));
+      now.mockRestore();
+      return ran;
+    };
+    const res = await apiJson(
+      '/auth/password/change',
+      { currentPassword: STRONG_PASSWORD, newPassword: 'Zelene-Tkanicky-V-Metru-9' },
+      { token },
+    );
+    expect(res.status).toBe(204);
+    expect(await stored()).toEqual(['revoked-all']);
+    expect(await forget()).toBe(true);
+    expect(await stored()).toEqual([]);
+    // The alarm has gone off; the next sign-out sets it again.
+    const login = await apiJson('/auth/login', { email, password: 'Zelene-Tkanicky-V-Metru-9' });
+    const { token: second } = await login.json<{ token: string }>();
+    expect((await apiJson('/auth/logout', {}, { token: second })).status).toBe(204);
+    expect(await stored()).toEqual([expect.stringMatching(/^revoked:/)]);
+    expect(await forget()).toBe(true);
+    expect(await stored()).toEqual([]);
+  });
+
   it('never logs a ticket, a token or a text', async () => {
     const lines: string[] = [];
     for (const method of ['log', 'warn', 'error'] as const) {

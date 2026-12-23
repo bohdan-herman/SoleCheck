@@ -6,7 +6,8 @@ import { Platform, Pressable, Text } from 'react-native';
 import { resetMock } from '../../__mocks__/expo-secure-store';
 import { useSession } from '../auth/session';
 import { saveToken } from '../auth/token-store';
-import { bodyOf, installFetch, json, ME, noContent, type FetchMock } from '../test/api';
+import { ChangePasswordScreen } from '../features/account/ChangePasswordScreen';
+import { apiError, bodyOf, installFetch, json, ME, noContent, type FetchMock } from '../test/api';
 import { renderWithProviders } from '../test/render';
 import { createMockRouter } from '../test/router';
 import { registerPush, shouldAskForPush } from './notifications';
@@ -160,6 +161,31 @@ describe('signing out', () => {
     expect(mockPush.unregister).not.toHaveBeenCalled();
   });
 
+  /** Its methods are mocks already, which `restoreAllMocks` would leave broken for the tests after this. */
+  async function whileFailing(method: 'getItem' | 'removeItem', run: () => Promise<void>) {
+    const works = AsyncStorage[method];
+    Object.assign(AsyncStorage, { [method]: () => Promise.reject(new Error('storage is broken')) });
+    try {
+      await run();
+    } finally {
+      Object.assign(AsyncStorage, { [method]: works });
+    }
+  }
+
+  it('reaches the server also when the storage cannot be read', async () => {
+    await whileFailing('getItem', signOut);
+    expect(bodyOf(fetchMock, sentTo('/auth/logout'))).toEqual({});
+    // Which token to forget the server was not told: the device gives it up itself.
+    await waitFor(() => {
+      expect(mockPush.unregister).toHaveBeenCalled();
+    });
+  });
+
+  it('gives up the token also when it cannot be erased from the storage', async () => {
+    await whileFailing('removeItem', signOut);
+    expect(bodyOf(fetchMock, sentTo('/auth/logout'))).toEqual({ pushToken: 'ExponentPushToken[device-1]' });
+  });
+
   it('switches pushes off on the device if the server cannot be told', async () => {
     fetchMock.mockImplementation((input) => {
       if ((input as string).endsWith('/auth/logout')) return Promise.reject(new TypeError('offline'));
@@ -169,6 +195,53 @@ describe('signing out', () => {
     await waitFor(() => {
       expect(mockPush.unregister).toHaveBeenCalled();
     });
+  });
+});
+
+describe('a changed password', () => {
+  it('registers this device again: the server has forgotten all of them', async () => {
+    await saveToken('session-1');
+    await renderWithProviders(
+      <>
+        <PushNotifications />
+        <ChangePasswordScreen />
+      </>,
+    );
+    const registrations = () =>
+      fetchMock.mock.calls.filter(([input]) => (input as string).endsWith('/me/push-tokens'));
+    await waitFor(() => {
+      expect(registrations()).toHaveLength(1);
+    });
+    await fireEvent.changeText(screen.getByTestId('password-current'), 'Stare-Heslo-1');
+    await fireEvent.changeText(screen.getByTestId('password-new'), 'Nove-Heslo-Na-Kole-7');
+    await fireEvent.press(screen.getByTestId('password-submit'));
+    await waitFor(() => {
+      expect(registrations()).toHaveLength(2);
+    });
+    const paths = fetchMock.mock.calls.map(([input]) => new URL(input as string).pathname);
+    expect(paths.lastIndexOf('/api/v1/me/push-tokens')).toBeGreaterThan(
+      paths.indexOf('/api/v1/auth/password/change'),
+    );
+    expect((registrations()[1]?.[1]?.headers as Record<string, string>).authorization).toBe(
+      'Bearer session-1',
+    );
+  });
+
+  it('leaves the registration alone when the change is refused', async () => {
+    fetchMock.mockImplementation((input) =>
+      Promise.resolve(
+        (input as string).endsWith('/me') ? json(200, ME) : apiError(422, 'invalid_credentials'),
+      ),
+    );
+    await saveToken('session-1');
+    await renderWithProviders(<ChangePasswordScreen />);
+    await fireEvent.changeText(screen.getByTestId('password-current'), 'Spatne-Heslo-1');
+    await fireEvent.changeText(screen.getByTestId('password-new'), 'Nove-Heslo-Na-Kole-7');
+    await fireEvent.press(screen.getByTestId('password-submit'));
+    await waitFor(() => {
+      expect(screen.getByText('Nesprávné heslo.')).toBeOnTheScreen();
+    });
+    expect(sentTo('/me/push-tokens')).toBe(-1);
   });
 });
 

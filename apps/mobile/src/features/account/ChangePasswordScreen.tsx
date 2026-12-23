@@ -5,6 +5,7 @@ import { ApiError } from '../../api/client';
 import { changeOwnPassword } from '../../auth/api';
 import { useSession } from '../../auth/session';
 import { OFFLINE_HINT, useOnline } from '../../net/online';
+import { registerPush } from '../../push/notifications';
 import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
 import { FormScreen } from '../../ui/FormScreen';
@@ -36,7 +37,11 @@ export function ChangePasswordScreen() {
     setErrors({});
     setSaving(true);
     try {
-      await session.withToken((token) => changeOwnPassword(token, form.data));
+      await session.withToken(async (token) => {
+        await changeOwnPassword(token, form.data);
+        // The server has forgotten every device of the account, this one too; the session goes on.
+        void registerPush(token);
+      });
       toast('Heslo změněno. Ostatní zařízení jsme odhlásili.');
       router.back();
     } catch (error) {
