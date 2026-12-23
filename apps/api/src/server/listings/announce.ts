@@ -2,6 +2,7 @@ import type { ServerEvent } from '@solecheck/contracts';
 import { listingStatusForBuyer } from '@solecheck/domain';
 import { withSystemContext } from '../db/request-context.ts';
 import { deliverBadges, quietly, type Delivery } from '../notify/delivery.ts';
+import { enqueueNotification } from '../notify/job.ts';
 
 /** The most recently used ones; the others see the new status when they load the conversation. */
 const MAX_CONVERSATIONS = 100;
@@ -44,7 +45,10 @@ export function announceListing(delivery: Delivery, listingId: string): Promise<
   });
 }
 
-/** The status of an AI check has changed: P5 of its seller, who may be waiting for it. */
+/**
+ * The status of an AI check has changed: P5 of its seller, who may be waiting
+ * for it. A result goes out as a push if the app is closed (design.md § 3.4).
+ */
 export function announceCheck(delivery: Delivery, aiCheckId: string): Promise<void> {
   return quietly('ai_check.updated', async () => {
     const check = await withSystemContext(delivery.prisma, (tx) =>
@@ -55,8 +59,12 @@ export function announceCheck(delivery: Delivery, aiCheckId: string): Promise<vo
     );
     if (!check) return;
     const { status, listingId, listing } = check;
-    await delivery.hub.deliver(listing.sellerId, [
+    const reached = await delivery.hub.deliver(listing.sellerId, [
       { type: 'ai_check.updated', data: { listingId, aiCheckId, status } },
     ]);
+    const isResult = status === 'completed' || status === 'needs_review' || status === 'reviewed';
+    if (reached === 0 && isResult) {
+      await enqueueNotification(delivery.queue, { kind: 'ai_check', aiCheckId, status });
+    }
   });
 }

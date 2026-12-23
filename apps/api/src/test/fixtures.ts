@@ -130,6 +130,8 @@ type CheckData = Partial<
     | 'reviewReason'
     | 'createdAt'
     | 'attempts'
+    | 'status'
+    | 'completedAt'
   >
 >;
 

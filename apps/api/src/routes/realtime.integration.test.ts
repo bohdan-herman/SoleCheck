@@ -181,7 +181,9 @@ describe('delivery', () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const message = await send(chat.id, chat.buyer.token, { body: 'Dorazí i tak' });
     const hub = createHub(env.USER_HUB);
-    await expect(announceMessage({ prisma, hub }, message, chat.seller.id)).resolves.toBeUndefined();
+    await expect(
+      announceMessage({ prisma, hub, queue: env.NOTIFY_QUEUE }, message, chat.seller.id),
+    ).resolves.toBeUndefined();
     expect(errors.mock.calls.join()).toContain('realtime_deliver_failed');
     expect(errors.mock.calls.join()).not.toContain('Dorazí');
     broken.mockRestore();

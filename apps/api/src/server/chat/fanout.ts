@@ -1,9 +1,13 @@
 import type { Message } from '@solecheck/contracts';
 import { deliverBadges, quietly, type Delivery } from '../notify/delivery.ts';
+import { enqueueNotification } from '../notify/job.ts';
 
 /** Telling both people of a conversation what has happened in it (architecture.md § 11.2). */
 
-/** A new message, to every device of the recipient and to the sender's other ones. */
+/**
+ * A new message, to every device of the recipient and to the sender's other
+ * ones. A push goes out only if none of the recipient's devices is connected.
+ */
 export function announceMessage(delivery: Delivery, message: Message, recipientId: string): Promise<void> {
   return quietly('message.created', async () => {
     const event = { type: 'message.created', data: message } as const;
@@ -12,6 +16,7 @@ export function announceMessage(delivery: Delivery, message: Message, recipientI
       delivery.hub.deliver(message.senderId, [event]),
     ]);
     if (reached > 0) await deliverBadges(delivery, recipientId);
+    else await enqueueNotification(delivery.queue, { kind: 'message', messageId: message.id, recipientId });
   });
 }
 

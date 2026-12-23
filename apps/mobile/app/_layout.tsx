@@ -7,6 +7,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryProvider } from '../src/api/query';
 import { SessionExpiryNotice } from '../src/auth/SessionExpiryNotice';
 import { SessionProvider } from '../src/auth/session';
+import { PushNotifications } from '../src/push/PushNotifications';
 import { FONT_ASSETS } from '../src/ui/fonts';
 import { UiThemeProvider, useUiTheme } from '../src/ui/theme';
 import { ToastProvider } from '../src/ui/Toast';
@@ -25,6 +26,7 @@ function Navigator() {
     <>
       <StatusBar style={colors.statusBar} />
       <SessionExpiryNotice />
+      <PushNotifications />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg.canvas } }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="auth" options={{ presentation: 'modal' }} />
@@ -41,6 +43,7 @@ function Navigator() {
           options={{ presentation: Platform.OS === 'ios' ? 'fullScreenModal' : 'card' }}
         />
         <Stack.Screen name="admin" />
+        <Stack.Screen name="push-prompt" options={sheet([0.5, 1])} />
         <Stack.Screen name="ai-info" options={sheet([0.5, 1])} />
         <Stack.Screen name="legal/[doc]" options={{ presentation: 'modal' }} />
       </Stack>

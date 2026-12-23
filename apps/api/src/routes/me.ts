@@ -1,4 +1,4 @@
-import { MyListingsQuery, UpdateMeInput } from '@solecheck/contracts';
+import { MyListingsQuery, PushTokenInput, UpdateMeInput } from '@solecheck/contracts';
 import { Hono } from 'hono';
 import type { AppEnv } from '../env.ts';
 import { actorOf, authOf, requireAuth } from '../server/auth/context.ts';
@@ -7,6 +7,7 @@ import { requirePolicy } from '../server/auth/policies.ts';
 import { withRequestContext } from '../server/db/request-context.ts';
 import { parseJsonBody, parseQuery } from '../server/http/validate.ts';
 import { getBadges } from '../server/notify/badges.ts';
+import { registerPushToken } from '../server/notify/push-tokens.ts';
 import { listMyListings } from '../server/listings/mine.ts';
 import { apiRateLimit } from '../server/security/rate-limit.ts';
 
@@ -38,6 +39,11 @@ export const meRoutes = new Hono<AppEnv>()
         getBadges(tx, ctx.userId, ctx.role),
       ),
     );
+  })
+  .post('/push-tokens', requirePolicy('me.update'), async (c) => {
+    const input = await parseJsonBody(c, PushTokenInput);
+    await registerPushToken(c.get('services').prisma, authOf(c).userId, input);
+    return c.body(null, 204);
   })
   .get('/listings', requirePolicy('listing.manage'), async (c) => {
     const ctx = authOf(c);

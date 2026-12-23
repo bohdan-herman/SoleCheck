@@ -2,6 +2,7 @@ import type { AuthSession, Me } from '@solecheck/contracts';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ApiError } from '../api/client';
 import { fetchMe, signOutSession } from './api';
+import { takePushToken, unregisterDevice } from '../push/notifications';
 import { clearPendingIntent } from './pending-intent';
 import { clearToken, readToken, saveToken } from './token-store';
 
@@ -87,8 +88,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     clearPendingIntent();
     await clearToken();
     setState({ status: 'signedOut', expired: false });
+    if (token === null) return;
     // Best effort: the device forgets the token either way; an expired session is already gone.
-    if (token) await signOutSession(token).catch(() => undefined);
+    await signOutSession(token, await takePushToken()).catch(unregisterDevice);
   }, [state]);
 
   const acknowledgeExpiry = useCallback(() => {

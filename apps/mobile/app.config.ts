@@ -1,5 +1,8 @@
 import type { ExpoConfig } from 'expo/config';
 
+/** FCM (plan.md M4.4 👤): a file secret of EAS, absent until the author creates the Firebase project. */
+const googleServicesFile = process.env.GOOGLE_SERVICES_JSON;
+
 /**
  * iOS runs only in Expo Go (decisions.md: no Apple Developer account), where
  * config plugins have no effect; they apply to the Android builds from EAS.
@@ -24,10 +27,12 @@ const config: ExpoConfig = {
     package: 'io.github.bohdanherman.solecheck',
     // Session tokens and drafts must not leave the device through Android backups.
     allowBackup: false,
+    ...(googleServicesFile === undefined ? {} : { googleServicesFile }),
   },
   plugins: [
     'expo-router',
     'expo-font',
+    'expo-notifications',
     [
       'expo-image-picker',
       {

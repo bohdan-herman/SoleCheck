@@ -23,3 +23,25 @@ export const Badges = z.object({
     .optional(),
 });
 export type Badges = z.infer<typeof Badges>;
+
+export const DevicePlatform = z.enum(['android', 'ios']);
+export type DevicePlatform = z.infer<typeof DevicePlatform>;
+
+export const PushToken = z
+  .string()
+  .max(255)
+  .regex(/^Expo(nent)?PushToken\[.+\]$/);
+
+/** `POST /me/push-tokens`; again at every start, so the server knows which devices are still in use. */
+export const PushTokenInput = z.strictObject({ token: PushToken, platform: DevicePlatform });
+export type PushTokenInput = z.infer<typeof PushTokenInput>;
+
+/**
+ * What a notification carries besides its text: ids, from which the app builds
+ * the screen to open (design.md § 3.4). Orders and payouts join in M5 and M6.
+ */
+export const PushData = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('message.created'), conversationId: z.uuid() }),
+  z.object({ type: z.literal('ai_check.updated'), listingId: z.uuid() }),
+]);
+export type PushData = z.infer<typeof PushData>;

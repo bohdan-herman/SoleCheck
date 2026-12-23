@@ -46,7 +46,8 @@ export class RequestServices {
 
   /** For telling people about what has just been committed. */
   get delivery(): Delivery {
-    return { prisma: this.prisma, hub: createHub(this.env.USER_HUB) };
+    const { USER_HUB, NOTIFY_QUEUE } = this.env;
+    return { prisma: this.prisma, hub: createHub(USER_HUB), queue: NOTIFY_QUEUE };
   }
 
   /** Work the response does not wait for, but which still needs this request's connection. */

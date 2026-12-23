@@ -497,7 +497,6 @@ paths:
     post:
       tags: [me]
       operationId: registerPushToken
-      x-not-implemented-yet: M4.4
       summary: Регистрация Expo push-токена (Android-сборка). Повтор обновляет last_seen_at
       requestBody:
         required: true

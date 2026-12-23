@@ -74,7 +74,7 @@ async function deliver(queue: string, ...bodies: unknown[]) {
 
 const deps = (model: VisionModel): AiCheckDeps => ({
   prisma,
-  delivery: { prisma, hub: createHub(env.USER_HUB) },
+  delivery: { prisma, hub: createHub(env.USER_HUB), queue: env.NOTIFY_QUEUE },
   bucket: env.MEDIA,
   model,
   config: readAiConfig(env),

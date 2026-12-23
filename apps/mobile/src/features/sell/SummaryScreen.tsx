@@ -9,6 +9,7 @@ import { errorNotice, type Notice } from '../../api/error-notice';
 import { useAuthGate } from '../../auth/gate';
 import { ANGLE_LABELS, CONDITION_LABELS } from '../../labels/catalog';
 import { OFFLINE_HINT, useOnline } from '../../net/online';
+import { usePushPrompt } from '../../push/usePushPrompt';
 import { Banner, type BannerTone } from '../../ui/Banner';
 import { BottomBar } from '../../ui/BottomBar';
 import { Button } from '../../ui/Button';
@@ -89,6 +90,7 @@ function Summary({ listing }: { listing: ListingDetail }) {
   const toast = useToast();
   const requireVerifiedUser = useAuthGate();
   const { submit } = useSelling();
+  const askAboutPush = usePushPrompt();
   const [notice, setNotice] = useState<(Notice & { tone: BannerTone }) | null>(null);
   const [sending, setSending] = useState(false);
   const params = { listingId: listing.id };
@@ -121,6 +123,7 @@ function Summary({ listing }: { listing: ListingDetail }) {
       // The steps before it belong to a draft that is no more: «back» from the result closes the wizard.
       router.dismissAll();
       router.replace({ pathname: '/sell/result/[listingId]', params });
+      void askAboutPush('check');
     } catch (error) {
       showError(error);
     } finally {

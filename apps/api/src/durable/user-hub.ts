@@ -8,6 +8,7 @@ import {
 } from '@solecheck/contracts';
 import { DurableObject } from 'cloudflare:workers';
 import { z } from 'zod';
+import { log } from '../server/security/log.ts';
 import { TICKET_TTL_MS, TicketClaims } from '../server/realtime/ticket.ts';
 
 /** The Worker passes on what it has read from the ticket; nobody else can reach a Durable Object. */
@@ -61,7 +62,13 @@ export class UserHub extends DurableObject<Env> {
       type: 'hello',
       data: { serverTime: new Date().toISOString(), heartbeatSec: HEARTBEAT_SEC },
     });
+    log('info', { event: 'realtime_connected', count: this.#liveSockets().length });
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  /** The runtime completes the closing handshake by itself; this is only for the metrics (§ 13.5). */
+  override webSocketClose(_socket: WebSocket, code: number): void {
+    log('info', { event: 'realtime_disconnected', status: code, count: this.#liveSockets().length });
   }
 
   /** Sends to every device; says how many could be reached, so a push goes out only when it is 0. */

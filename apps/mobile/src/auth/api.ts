@@ -19,8 +19,9 @@ export function signInWithPassword(input: LoginInput): Promise<AuthSession> {
   return requestJson('/auth/login', AuthSession, { method: 'POST', body: input });
 }
 
-export function signOutSession(token: string): Promise<void> {
-  return requestNoContent('/auth/logout', { method: 'POST', token, body: {} });
+export function signOutSession(token: string, pushToken: string | null): Promise<void> {
+  const body = pushToken === null ? {} : { pushToken };
+  return requestNoContent('/auth/logout', { method: 'POST', token, body });
 }
 
 export function fetchMe(token: string): Promise<Me> {

@@ -77,7 +77,7 @@ export async function forgotPassword(services: RequestServices, email: string): 
   if (!(await sendCode(services, email.toLowerCase(), 'forget-password'))) throw quotaSpent();
 }
 
-/** `POST /auth/password/reset` → every session of the user is revoked (Better Auth option), and their sockets close. */
+/** `POST /auth/password/reset` → every session of the user is revoked (Better Auth option), its sockets close and its push tokens go. */
 export async function resetPassword(services: RequestServices, input: ResetPasswordInput): Promise<void> {
   assertStrongPassword(input.newPassword);
   const email = input.email.toLowerCase();
@@ -88,8 +88,10 @@ export async function resetPassword(services: RequestServices, input: ResetPassw
   } catch (error) {
     throw otpError(error) ?? error;
   }
-  const user = await withSystemContext(services.prisma, (tx) =>
-    tx.user.findFirst({ where: { email }, select: { id: true } }),
-  );
+  const user = await withSystemContext(services.prisma, async (tx) => {
+    const found = await tx.user.findFirst({ where: { email }, select: { id: true } });
+    if (found) await tx.pushToken.deleteMany({ where: { userId: found.id } });
+    return found;
+  });
   if (user) await services.delivery.hub.disconnectAll(user.id);
 }

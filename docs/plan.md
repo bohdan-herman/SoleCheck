@@ -466,7 +466,7 @@
   обоих участников; `logout` закрывает сокет устройства (код 4401); DO не хранит тексты сообщений.
 - *Тесты:* workerd: подключение, повтор тикета → отказ, доставка на 2 устройства, закрытие при logout.
 
-**M4.4 · Push-уведомления (Queue `notifications`)** (1 д)
+[x] **M4.4 · Push-уведомления (Queue `notifications`)** (1 д)
 - *Зависит от:* M4.3
 - *Файлы:* `src/queues/notifications.ts`, `server/notify/expo-push.ts`, `routes/me.ts`
   (`/me/push-tokens`), `src/push/register.ts` (мобильное, только Android-сборка; в Expo Go на iOS
