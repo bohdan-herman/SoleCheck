@@ -2,8 +2,7 @@ import type { MyListingSummary } from '@solecheck/contracts';
 import { layout, radius, spacing } from '@solecheck/design/tokens';
 import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
-import { Alert, View } from 'react-native';
-import { errorNotice } from '../../api/error-notice';
+import { View } from 'react-native';
 import { useRefreshErrorToast } from '../../api/useRefreshErrorToast';
 import { useAuthGate } from '../../auth/gate';
 import { useRefetchOnFocus } from '../../navigation/useRefetchOnFocus';
@@ -17,12 +16,12 @@ import { Skeleton, SkeletonBlock } from '../../ui/Skeleton';
 import { Text } from '../../ui/Text';
 import { TextButton } from '../../ui/TextButton';
 import { useColors } from '../../ui/theme';
-import { useToast } from '../../ui/Toast';
 import { useListing } from '../listing-detail/useListing';
-import { draftHint, nextStep } from './draft';
+import { draftHint, nextStep, type WizardStep } from './draft';
 import { ListingRow } from './ListingRow';
 import { statusText } from './status';
-import { useMyListings, useSelling } from './useSelling';
+import { useListingActions } from './useListingActions';
+import { useMyListings } from './useSelling';
 
 const NEW_LISTING = '/sell/model';
 const STEPS: readonly { icon: LucideIcon; label: string }[] = [
@@ -58,34 +57,23 @@ function HowItWorks() {
 /** A draft and what it lacks. The list does not count photos, so the row asks for its own detail. */
 function DraftRow({ draft }: { draft: MyListingSummary }) {
   const router = useRouter();
-  const toast = useToast();
-  const { remove } = useSelling();
   const { query } = useListing(draft.id);
+  const openWizard = (step: WizardStep, listingId: string) => {
+    router.push({ pathname: `/sell/${step}`, params: { listingId } });
+  };
+  const { confirmRemoval } = useListingActions(openWizard);
   const photoCount = query.data?.photos.length;
   const open = () => {
-    const step = photoCount === undefined ? 'details' : nextStep(draft, photoCount);
-    router.push({ pathname: `/sell/${step}`, params: { listingId: draft.id } });
-  };
-  const confirmRemoval = () => {
-    Alert.alert('Smazat koncept?', 'Tuto akci nelze vrátit.', [
-      { text: 'Zrušit', style: 'cancel' },
-      {
-        text: 'Smazat',
-        style: 'destructive',
-        onPress: () => {
-          remove(draft.id).catch((error: unknown) => {
-            toast(errorNotice(error).text);
-          });
-        },
-      },
-    ]);
+    openWizard(photoCount === undefined ? 'details' : nextStep(draft, photoCount), draft.id);
   };
   return (
     <ListingRow
       listing={draft}
       detail={photoCount === undefined ? 'Koncept' : draftHint(draft, photoCount)}
       onPress={open}
-      onMenu={confirmRemoval}
+      onMenu={() => {
+        confirmRemoval(draft);
+      }}
     />
   );
 }
@@ -146,7 +134,7 @@ function BeingChecked() {
           listing={listing}
           detail={statusText(listing)}
           onPress={() => {
-            router.push({ pathname: '/listing/[id]', params: { id: listing.id } });
+            router.push({ pathname: '/sell/result/[listingId]', params: { listingId: listing.id } });
           }}
         />
       ))}

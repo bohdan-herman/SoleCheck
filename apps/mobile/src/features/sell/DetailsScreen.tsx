@@ -1,18 +1,9 @@
 import type { ListingDetail } from '@solecheck/contracts';
 import { radius, spacing } from '@solecheck/design/tokens';
-import {
-  formatCzk,
-  formatSize,
-  fromEu,
-  LISTING_DESCRIPTION_MAX,
-  SIZE_EU_MAX,
-  SIZE_EU_MIN,
-} from '@solecheck/domain';
-import { useQuery } from '@tanstack/react-query';
+import { formatSize, fromEu, SIZE_EU_MAX, SIZE_EU_MIN } from '@solecheck/domain';
 import { useRouter } from 'expo-router';
 import { useRef, useState, type ReactNode } from 'react';
 import { View, type ScrollViewInstance } from 'react-native';
-import { fetchConfig } from '../../api/catalog';
 import { errorNotice, type Notice } from '../../api/error-notice';
 import { CONDITION_LABELS } from '../../labels/catalog';
 import { OFFLINE_HINT, useOnline } from '../../net/online';
@@ -32,15 +23,13 @@ import {
   FIELD_ERRORS,
   formOf,
   GRID_SIZES,
-  groupedPrice,
   missingFields,
-  priceDigits,
-  priceOf,
   sizeOf,
   type DetailsField,
   type DetailsForm,
 } from './draft';
 import { DraftLoader } from './DraftLoader';
+import { DescriptionField, ErrorText, PriceField } from './fields';
 import { Thumb } from './Thumb';
 import { useSelling } from './useSelling';
 import { WizardScreen } from './WizardScreen';
@@ -49,26 +38,6 @@ const CONDITIONS = [
   { value: 'new', label: CONDITION_LABELS.new },
   { value: 'used', label: CONDITION_LABELS.used },
 ] as const;
-
-/** «Kupující zaplatí 2 500 Kč + doprava 100 Kč. Celá částka připadne vám.»; no guess about the shipping. */
-export function PriceHint({ priceCzk }: { priceCzk: number | null }) {
-  const config = useQuery({ queryKey: ['config'], queryFn: fetchConfig, staleTime: Infinity });
-  if (priceCzk === null) return null;
-  const shipping = config.data ? ` + doprava ${formatCzk(config.data.shippingFeeCzk)}` : '';
-  return (
-    <Text variant="footnote" tone="secondary" testID="price-hint">
-      {`Kupující zaplatí ${formatCzk(priceCzk)}${shipping}. Celá částka připadne vám.`}
-    </Text>
-  );
-}
-
-export function ErrorText({ text }: { text: string }) {
-  return (
-    <Text variant="footnote" tone="danger" accessibilityRole="alert">
-      {text}
-    </Text>
-  );
-}
 
 function sizeHint(listing: ListingDetail, sizeEu: number | null): string | null {
   if (sizeEu === null) return null;
@@ -277,34 +246,23 @@ function DetailsEditor({ listing }: { listing: ListingDetail }) {
       {field(
         'price',
         <>
-          <Input
-            testID="price"
-            label="Cena"
-            suffix="Kč"
-            keyboardType="number-pad"
-            value={groupedPrice(form.price)}
-            onChangeText={(text) => {
-              change({ price: priceDigits(text) });
+          <PriceField
+            value={form.price}
+            onChange={(price) => {
+              change({ price });
             }}
             onBlur={() => {
               if (form.price !== '') setShown((current) => [...current, 'price']);
             }}
             error={errorOf('price')}
           />
-          <PriceHint priceCzk={priceOf(form)} />
         </>,
       )}
-      <Input
-        testID="description"
-        label="Popis (nepovinné)"
+      <DescriptionField
         value={form.description}
-        onChangeText={(description) => {
+        onChange={(description) => {
           change({ description });
         }}
-        multiline
-        maxLength={LISTING_DESCRIPTION_MAX}
-        placeholder="Např. nošené dvakrát, bez vad, původní tkaničky."
-        helper={`${form.description.length}/${LISTING_DESCRIPTION_MAX}`}
       />
       {notice ? <Banner tone="danger" {...notice} testID="details-error" /> : null}
     </WizardScreen>

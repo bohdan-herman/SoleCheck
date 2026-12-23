@@ -25,7 +25,7 @@ import { photoForm, withRetry } from '../../media/upload';
 import type { PreparedPhoto } from '../../media/compress';
 import { listingKey, visitorKey } from '../listing-detail/useListing';
 
-const MY_LISTINGS = 'my-listings';
+export const MY_LISTINGS = 'my-listings';
 
 /** The seller's own listings in these statuses, newest first. */
 export function useMyListings(statuses: readonly ListingStatus[]) {

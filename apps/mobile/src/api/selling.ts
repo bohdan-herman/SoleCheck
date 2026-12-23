@@ -1,5 +1,6 @@
 import {
   AiCheck,
+  AiCheckList,
   ListingDetail,
   ListingPhoto,
   MyListingsPage,
@@ -50,6 +51,11 @@ export function deleteListing(token: string, id: string): Promise<void> {
 
 export function submitListing(token: string, id: string): Promise<AiCheck> {
   return requestJson(`${path(id)}/submit`, AiCheck, { method: 'POST', token });
+}
+
+/** Every check of the listing, newest first. */
+export async function fetchAiChecks(token: string, id: string): Promise<AiCheck[]> {
+  return (await requestJson(`${path(id)}/ai-checks`, AiCheckList, { token })).items;
 }
 
 export type ListingMove = 'unsubmit' | 'withdraw' | 'reopen';

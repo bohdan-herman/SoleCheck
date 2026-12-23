@@ -26,7 +26,7 @@ import { OfflineBanner } from '../../ui/OfflineBanner';
 import { Skeleton, SkeletonBlock } from '../../ui/Skeleton';
 import { Text } from '../../ui/Text';
 import { useColors } from '../../ui/theme';
-import { AiCard } from './AiCard';
+import { AiCard, ManualCheckCard } from './AiCard';
 import { Description } from './Description';
 import { DetailActions } from './DetailActions';
 import { Gallery } from './Gallery';
@@ -159,9 +159,21 @@ function DetailSkeleton() {
   );
 }
 
+/** Nothing is published unchecked: without a result of the AI it was a person who approved it. */
+function Check({
+  listing,
+  onOpenAngle,
+}: {
+  listing: ListingDetail;
+  onOpenAngle: (angle: PhotoAngle) => void;
+}) {
+  if (listing.aiCard) return <AiCard card={listing.aiCard} onOpenAngle={onOpenAngle} />;
+  return listing.status === 'active' || listing.status === 'sold' ? <ManualCheckCard /> : null;
+}
+
 function Detail({ listing }: { listing: ListingDetail }) {
   const router = useRouter();
-  const { product, photos, aiCard, description } = listing;
+  const { product, photos, description } = listing;
   const openPhoto = (position: number) => {
     router.push({ pathname: '/listing/[id]/photos', params: { id: listing.id, photo: position } });
   };
@@ -196,7 +208,7 @@ function Detail({ listing }: { listing: ListingDetail }) {
             <Size listing={listing} />
           </View>
           {listing.status === 'sold' ? <Banner tone="info" text="Tento pár je prodaný." /> : null}
-          {aiCard ? <AiCard card={aiCard} onOpenAngle={openAngle} /> : null}
+          <Check listing={listing} onOpenAngle={openAngle} />
           {description ? <Description text={description} /> : null}
           <Seller seller={listing.seller} />
           <Parameters product={product} />

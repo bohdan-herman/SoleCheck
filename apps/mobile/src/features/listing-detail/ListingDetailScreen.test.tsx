@@ -187,9 +187,18 @@ describe('AI card (design.md § 8.6)', () => {
     expect(screen.getByText('stav · Opotřebený')).toBeOnTheScreen();
   });
 
-  it('is absent without a check, and explains itself in a sheet', async () => {
+  it('says who checked a published pair the AI has no result for', async () => {
     await renderDetail({ aiCard: null });
+    expect(screen.getByText('Ověřeno ručně')).toBeOnTheScreen();
+    expect(screen.getByText('Zkontrolováno týmem SoleCheck')).toBeOnTheScreen();
+    expect(screen.queryByText('Ověřeno AI')).toBeNull();
+    expect(screen.queryByText(/%/)).toBeNull();
+  });
+
+  it('is absent without a check, and explains itself in a sheet', async () => {
+    await renderDetail({ aiCard: null, status: 'withdrawn' });
     expect(screen.queryByTestId('ai-card')).toBeNull();
+    expect(screen.queryByTestId('manual-check-card')).toBeNull();
     const view = await renderDetail();
     await press('ai-info');
     expect(mockRouter.push).toHaveBeenCalledWith('/ai-info');
@@ -240,24 +249,11 @@ describe('actions of C5', () => {
     expect(screen.getByTestId('ai-card')).toBeOnTheScreen();
   });
 
-  it('gives the owner their own actions, asked for with the session', async () => {
+  it('asks for the listing with the session of its owner', async () => {
     await renderDetail({ isOwn: true }, {});
     expect(screen.queryByTestId('buyer-bar')).toBeNull();
     const headers = listingCalls().at(-1)?.[1]?.headers as Record<string, string>;
     expect(headers.authorization).toBe('Bearer token-1');
-    for (const cta of ['cta-edit', 'cta-withdraw']) {
-      await press(cta);
-      expect(screen.getByTestId('toast')).toHaveTextContent('Připravujeme.');
-    }
-  });
-
-  it('shows the owner a withdrawn listing and the state of one being checked', async () => {
-    const view = await renderDetail({ isOwn: true, status: 'withdrawn' }, {});
-    expect(screen.getByText('Staženo z prodeje')).toBeOnTheScreen();
-    expect(screen.getByTestId('cta-reopen')).toBeOnTheScreen();
-    await view.unmount();
-    await renderDetail({ isOwn: true, status: 'checking', aiCard: null }, {});
-    expect(screen.getByTestId('status-bar')).toHaveTextContent('Stav: Kontroluje AI');
   });
 
   it('disables everything that needs the network when it goes away', async () => {

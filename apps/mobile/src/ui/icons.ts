@@ -24,6 +24,7 @@ export { default as ScanSearchIcon } from 'lucide-react-native/icons/scan-search
 export { default as SearchIcon } from 'lucide-react-native/icons/search';
 export { default as SearchXIcon } from 'lucide-react-native/icons/search-x';
 export { default as ShieldCheckIcon } from 'lucide-react-native/icons/shield-check';
+export { default as ShieldXIcon } from 'lucide-react-native/icons/shield-x';
 export { default as ShoppingBagIcon } from 'lucide-react-native/icons/shopping-bag';
 export { default as SlidersHorizontalIcon } from 'lucide-react-native/icons/sliders-horizontal';
 export { default as TrashIcon } from 'lucide-react-native/icons/trash-2';

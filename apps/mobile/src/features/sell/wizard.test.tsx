@@ -113,6 +113,8 @@ describe('P0 Prodat', () => {
       expect(screen.getByText('Čeká na ruční kontrolu')).toBeOnTheScreen();
     });
     expect(screen.queryByText('Rozpracované')).toBeNull();
+    await press(`my-listing-${params.listingId}`);
+    expect(mockRouter.push).toHaveBeenLastCalledWith({ pathname: '/sell/result/[listingId]', params });
   });
 });
 
@@ -357,8 +359,9 @@ describe('P4 Souhrn', () => {
       expect(api.sent('POST')).toEqual([`POST /listings/${params.listingId}/submit`]);
     });
     await waitFor(() => {
-      expect(mockRouter.dismissTo).toHaveBeenLastCalledWith('/sell');
+      expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: '/sell/result/[listingId]', params });
     });
+    expect(mockRouter.dismissAll).toHaveBeenCalledTimes(1);
   });
 
   it('explains the daily limit and keeps the draft', async () => {

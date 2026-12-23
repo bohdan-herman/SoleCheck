@@ -1,11 +1,15 @@
 import type { ListingDetail } from '@solecheck/contracts';
+import { useRouter } from 'expo-router';
 import { useAuthGate } from '../../auth/gate';
-import { STATUS_LABELS } from '../../labels/catalog';
 import { OFFLINE_HINT, useOnline } from '../../net/online';
+import { useActionMenu } from '../../ui/ActionMenu';
 import { BottomBar } from '../../ui/BottomBar';
 import { Button } from '../../ui/Button';
 import { Text } from '../../ui/Text';
 import { useToast } from '../../ui/Toast';
+import { nextStep, type WizardStep } from '../sell/draft';
+import { statusText } from '../sell/status';
+import { useListingActions } from '../sell/useListingActions';
 
 const RESERVED_HINT = 'Někdo tento pár právě kupuje. Pokud platbu nedokončí, za několik minut se uvolní.';
 
@@ -17,83 +21,163 @@ function useComingSoon(): () => void {
   };
 }
 
-function statusLabel({ status, latestAiCheck }: ListingDetail): string {
-  if (status === 'checking' && latestAiCheck?.status === 'needs_review') return 'Čeká na ruční kontrolu';
-  return STATUS_LABELS[status];
+function useOpenWizard() {
+  const router = useRouter();
+  return (step: WizardStep, listingId: string) => {
+    router.push({ pathname: `/sell/${step}`, params: { listingId } });
+  };
 }
 
-function OwnerActions({ listing }: { listing: ListingDetail }) {
-  const online = useOnline();
-  const comingSoon = useComingSoon();
-  const offlineHint = online ? null : (
+function OfflineHint() {
+  return useOnline() ? null : (
     <Text variant="footnote" tone="secondary" align="center">
       {OFFLINE_HINT}
     </Text>
   );
-  if (listing.status === 'active') {
-    return (
-      <BottomBar
-        testID="owner-bar"
-        // TODO(M3): price and description, photos (M3.4) and withdrawal of the listing.
-        secondary={
-          <Button
-            testID="cta-edit"
-            label="Upravit"
-            variant="secondary"
-            onPress={comingSoon}
-            disabled={!online}
-          />
-        }
-        primary={
-          <Button
-            testID="cta-withdraw"
-            label="Stáhnout z prodeje"
-            variant="secondary"
-            onPress={comingSoon}
-            disabled={!online}
-          />
-        }
-      >
-        {offlineHint}
-      </BottomBar>
-    );
-  }
-  if (listing.status === 'withdrawn') {
-    return (
-      <BottomBar
-        testID="owner-bar"
-        // TODO(M3): reopen the listing with all its data, or delete it.
-        secondary={
-          <Button
-            testID="cta-delete"
-            label="Smazat"
-            variant="secondary"
-            onPress={comingSoon}
-            disabled={!online}
-          />
-        }
-        primary={
-          <Button
-            testID="cta-reopen"
-            label="Upravit a vrátit do prodeje"
-            onPress={comingSoon}
-            disabled={!online}
-          />
-        }
-      >
-        {offlineHint}
-      </BottomBar>
-    );
-  }
-  return <StatusBar listing={listing} />;
 }
 
-/** TODO(M3): a button to the result of the check (P5) or to the seller's listings (U4). */
-function StatusBar({ listing }: { listing: ListingDetail }) {
+function ActiveActions({ listing }: { listing: ListingDetail }) {
+  const router = useRouter();
+  const online = useOnline();
+  const { menu, openMenu } = useActionMenu();
+  const { busy, confirmEditPhotos, confirmWithdraw } = useListingActions(useOpenWizard());
+  const { id } = listing;
+  const edit = () => {
+    openMenu({
+      title: 'Upravit inzerát',
+      items: [
+        {
+          label: 'Cena a popis',
+          onPress: () => {
+            router.push({ pathname: '/listing/[id]/edit', params: { id } });
+          },
+        },
+        {
+          label: 'Fotky',
+          onPress: () => {
+            confirmEditPhotos(id);
+          },
+        },
+      ],
+    });
+  };
   return (
-    <BottomBar testID="status-bar">
+    <BottomBar
+      testID="owner-bar"
+      secondary={
+        <Button
+          testID="cta-edit"
+          label="Upravit"
+          variant="secondary"
+          onPress={edit}
+          disabled={!online || busy}
+        />
+      }
+      primary={
+        <Button
+          testID="cta-withdraw"
+          label="Stáhnout z prodeje"
+          variant="secondary"
+          loading={busy}
+          disabled={!online}
+          onPress={() => {
+            confirmWithdraw(id);
+          }}
+        />
+      }
+    >
+      <OfflineHint />
+      {menu}
+    </BottomBar>
+  );
+}
+
+function WithdrawnActions({ listing }: { listing: ListingDetail }) {
+  const router = useRouter();
+  const online = useOnline();
+  const { busy, reopen, confirmRemoval } = useListingActions(useOpenWizard());
+  return (
+    <BottomBar
+      testID="owner-bar"
+      secondary={
+        <Button
+          testID="cta-delete"
+          label="Smazat"
+          variant="secondary"
+          disabled={!online || busy}
+          onPress={() => {
+            confirmRemoval(listing, () => {
+              if (router.canGoBack()) router.back();
+              else router.dismissTo('/');
+            });
+          }}
+        />
+      }
+      primary={
+        <Button
+          testID="cta-reopen"
+          label="Upravit a vrátit do prodeje"
+          loading={busy}
+          disabled={!online}
+          onPress={() => void reopen(listing.id, 'summary')}
+        />
+      }
+    >
+      <OfflineHint />
+    </BottomBar>
+  );
+}
+
+function OwnerActions({ listing }: { listing: ListingDetail }) {
+  const router = useRouter();
+  const openWizard = useOpenWizard();
+  switch (listing.status) {
+    case 'active':
+      return <ActiveActions listing={listing} />;
+    case 'withdrawn':
+      return <WithdrawnActions listing={listing} />;
+    case 'draft':
+      return (
+        <StatusBar
+          listing={listing}
+          action={{
+            label: 'Pokračovat',
+            onPress: () => {
+              openWizard(nextStep(listing, listing.photos.length), listing.id);
+            },
+          }}
+        />
+      );
+    default:
+      return (
+        <StatusBar
+          listing={listing}
+          action={{
+            label: 'Výsledek kontroly',
+            onPress: () => {
+              router.push({ pathname: '/sell/result/[listingId]', params: { listingId: listing.id } });
+            },
+          }}
+        />
+      );
+  }
+}
+
+function StatusBar({
+  listing,
+  action,
+}: {
+  listing: ListingDetail;
+  action?: { label: string; onPress: () => void };
+}) {
+  const { status, latestAiCheck } = listing;
+  return (
+    <BottomBar
+      testID="status-bar"
+      primary={action ? <Button testID="cta-status" size="md" variant="secondary" {...action} /> : undefined}
+    >
       <Text variant="bodyStrong" align="center">
-        {`Stav: ${statusLabel(listing)}`}
+        {`Stav: ${statusText({ status, aiCheckStatus: latestAiCheck?.status ?? null })}`}
       </Text>
     </BottomBar>
   );

@@ -393,7 +393,7 @@
   контракт: фикстуры Mistral из S2 (`packages/contracts/src/fixtures/ai/`) проходят zod и
   нормализацию; workerd: консьюмер с мок-AI (успех, мусор, таймаут, DLQ, дубликат сообщения).
 
-**M3.6 · Мобильное: P5 Výsledek kontroly** (0,5 д)
+[x] **M3.6 · Мобильное: P5 Výsledek kontroly** (0,5 д)
 - *Зависит от:* M3.5, M3.3
 - *Файлы:* `app/sell/result/[listingId].tsx`, `src/features/ai-check/`.
 - *Критерии:* обновление по WS `ai_check.updated`, запасной опрос `GET /listings/{id}/ai-checks`

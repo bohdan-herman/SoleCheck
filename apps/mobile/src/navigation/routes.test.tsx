@@ -6,7 +6,7 @@ import { resetMock } from '../../__mocks__/expo-secure-store';
 import { saveToken } from '../auth/token-store';
 import { installFetch, json, type FetchMock } from '../test/api';
 import { listingCard, listingDetail, listingPage } from '../test/listings';
-import { draft, sellingServer } from '../test/selling';
+import { aiCheck, draft, sellingServer } from '../test/selling';
 
 let fetchMock: FetchMock;
 
@@ -84,6 +84,57 @@ describe('the selling wizard with the real layouts', () => {
       expect(app.getPathname()).toBe('/sell');
     });
     expect(screen.getByTestId('sell-screen')).toBeOnTheScreen();
+  });
+
+  it('leads from the result to the published listing and back to P0', async () => {
+    await saveToken('token-1');
+    const check = aiCheck({ status: 'completed' });
+    sellingServer(fetchMock, listingDetail({ isOwn: true, latestAiCheck: check }));
+    const app = await renderRouter('./app', { initialUrl: '/sell' });
+    await shows('new-listing');
+    await act(() => {
+      router.push({ pathname: '/sell/result/[listingId]', params: { listingId: id } });
+    });
+    await shows('result-published');
+    await fireEvent.press(screen.getByTestId('show-listing'));
+    await shows('owner-bar');
+    expect(app.getPathname()).toBe(`/listing/${id}`);
+    await fireEvent.press(screen.getByTestId('detail-back'));
+    expect(app.getPathname()).toBe('/sell');
+    await act(() => Promise.resolve());
+  });
+
+  it('goes from the summary to the result, and closes it to P0', async () => {
+    await saveToken('token-1');
+    sellingServer(fetchMock, draft({ ...FILLED, photos }));
+    const app = await renderRouter('./app', { initialUrl: '/sell' });
+    await shows('new-listing');
+    await act(() => {
+      router.push({ pathname: '/sell/photos', params: { listingId: id } });
+    });
+    await shows('sell-photos');
+    await fireEvent.press(screen.getByTestId('photos-continue'));
+    await shows('submit');
+    await fireEvent.press(screen.getByTestId('submit'));
+    await shows('result-waiting');
+    expect(app.getPathname()).toBe(`/sell/result/${id}`);
+    await act(() => {
+      router.back();
+    });
+    expect(app.getPathname()).toBe('/sell');
+    await act(() => Promise.resolve());
+  });
+
+  it('goes from a rejected listing back to its photos', async () => {
+    await saveToken('token-1');
+    const latestAiCheck = aiCheck({ status: 'reviewed', reviewNote: 'Rozmazaný štítek.' });
+    sellingServer(fetchMock, listingDetail({ isOwn: true, status: 'rejected', aiCard: null, latestAiCheck }));
+    const app = await renderRouter('./app', { initialUrl: `/sell/result/${id}` });
+    await shows('retry-listing');
+    await fireEvent.press(screen.getByTestId('retry-listing'));
+    await shows('sell-photos');
+    expect(app.getPathname()).toBe('/sell/photos');
+    await act(() => Promise.resolve());
   });
 
   it('has nothing to show without a draft', async () => {

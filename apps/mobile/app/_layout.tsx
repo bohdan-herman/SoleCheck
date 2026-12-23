@@ -35,6 +35,7 @@ function Navigator() {
         <Stack.Screen name="saved-filters" options={sheet([0.5, 1])} />
         <Stack.Screen name="listing/[id]" />
         <Stack.Screen name="listing/[id]/photos" options={{ presentation: 'fullScreenModal' }} />
+        <Stack.Screen name="listing/[id]/edit" options={sheet([0.7, 1])} />
         <Stack.Screen
           name="sell"
           options={{ presentation: Platform.OS === 'ios' ? 'fullScreenModal' : 'card' }}

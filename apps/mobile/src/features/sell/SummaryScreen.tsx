@@ -17,9 +17,9 @@ import { Text } from '../../ui/Text';
 import { TextButton } from '../../ui/TextButton';
 import { useColors } from '../../ui/theme';
 import { useToast } from '../../ui/Toast';
-import { PriceHint } from './DetailsScreen';
 import { DraftLoader } from './DraftLoader';
 import { nextStep } from './draft';
+import { PriceHint } from './fields';
 import { useSelling } from './useSelling';
 import { WizardScreen } from './WizardScreen';
 
@@ -118,8 +118,9 @@ function Summary({ listing }: { listing: ListingDetail }) {
     setSending(true);
     try {
       await submit(listing.id);
-      toast('Fotky jsme odeslali ke kontrole.');
-      router.dismissTo('/sell');
+      // The steps before it belong to a draft that is no more: «back» from the result closes the wizard.
+      router.dismissAll();
+      router.replace({ pathname: '/sell/result/[listingId]', params });
     } catch (error) {
       showError(error);
     } finally {

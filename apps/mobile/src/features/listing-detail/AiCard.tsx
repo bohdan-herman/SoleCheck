@@ -21,10 +21,15 @@ import { authenticityPercent, severityLabel } from './ai-text';
 
 const METER = 6;
 const SUMMARY_LINES = 3;
+const CHECKED_BY_TEAM = 'Zkontrolováno týmem SoleCheck';
+
+function ManualBadge() {
+  return <Badge tone="accent" icon={UserRoundCheckIcon} label="Ověřeno ručně" />;
+}
 
 /** «Ověřeno AI» or, after a person looked at it, «Ověřeno ručně» (architecture.md § 9.1). */
-function VerdictBadge({ card }: { card: AiCardPublic }) {
-  if (card.reviewedByHuman) return <Badge tone="accent" icon={UserRoundCheckIcon} label="Ověřeno ručně" />;
+export function VerdictBadge({ card }: { card: AiCardPublic }) {
+  if (card.reviewedByHuman) return <ManualBadge />;
   if (card.verdict === 'ok') return <Badge tone="accent" icon={ShieldCheckIcon} label="Ověřeno AI" />;
   return null;
 }
@@ -141,21 +146,23 @@ function Defects({
   );
 }
 
-type Props = {
-  card: AiCardPublic;
-  /** Opens C6 at the photo of a defect. */
-  onOpenAngle: (angle: PhotoAngle) => void;
-};
-
-/** The public AI card (design.md § 8.6): dark in both themes, an estimate and never a promise. */
-export function AiCard({ card, onOpenAngle }: Props) {
+/** What every AI card has: the dark surface, the title with a badge, the footer and «Jak funguje AI kontrola». */
+function CardFrame({
+  badge,
+  footer,
+  testID,
+  children,
+}: {
+  badge: ReactNode;
+  footer: string;
+  testID: string;
+  children?: ReactNode;
+}) {
   const { ai } = useColors();
   const router = useRouter();
-  const percent = authenticityPercent(card.authenticityPct);
-  const { word } = conditionLevel(card.conditionScore);
   return (
     <View
-      testID="ai-card"
+      testID={testID}
       style={{
         backgroundColor: ai.cardBg,
         borderRadius: radius.xl,
@@ -174,8 +181,60 @@ export function AiCard({ card, onOpenAngle }: Props) {
             AI kontrola SoleCheck
           </Text>
         </View>
-        <VerdictBadge card={card} />
+        {badge}
       </View>
+      {children}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing[2] }}>
+        <View style={{ flex: 1 }}>
+          <Text variant="footnote" color={ai.cardTextSecondary}>
+            {footer}
+          </Text>
+        </View>
+        <IconButton
+          testID="ai-info"
+          icon={InfoIcon}
+          label="Jak funguje AI kontrola"
+          color={ai.cardText}
+          onPress={() => {
+            router.push('/ai-info');
+          }}
+        />
+      </View>
+    </View>
+  );
+}
+
+/**
+ * A published pair without a result of the AI: its automatic check failed and
+ * a person approved it, so there are no numbers to show.
+ */
+export function ManualCheckCard() {
+  return <CardFrame testID="manual-check-card" badge={<ManualBadge />} footer={CHECKED_BY_TEAM} />;
+}
+
+type Props = {
+  card: AiCardPublic;
+  /** Opens C6 at the photo of a defect. */
+  onOpenAngle: (angle: PhotoAngle) => void;
+  /** Between the defects and the footer, e.g. the seller's photos with remarks (P5). */
+  children?: ReactNode;
+};
+
+/** The public AI card (design.md § 8.6): dark in both themes, an estimate and never a promise. */
+export function AiCard({ card, onOpenAngle, children }: Props) {
+  const { ai } = useColors();
+  const percent = authenticityPercent(card.authenticityPct);
+  const { word } = conditionLevel(card.conditionScore);
+  return (
+    <CardFrame
+      testID="ai-card"
+      badge={<VerdictBadge card={card} />}
+      footer={
+        card.reviewedByHuman
+          ? CHECKED_BY_TEAM
+          : `Kontrola ${formatDay(new Date(card.checkedAt), new Date())} · ${card.modelVersion}`
+      }
+    >
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing[3] }}>
         <Tile
           value={String(percent)}
@@ -198,24 +257,7 @@ export function AiCard({ card, onOpenAngle }: Props) {
         </Text>
       ) : null}
       <Defects defects={card.defects} onOpen={onOpenAngle} />
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing[2] }}>
-        <View style={{ flex: 1 }}>
-          <Text variant="footnote" color={ai.cardTextSecondary}>
-            {card.reviewedByHuman
-              ? 'Zkontrolováno týmem SoleCheck'
-              : `Kontrola ${formatDay(new Date(card.checkedAt), new Date())} · ${card.modelVersion}`}
-          </Text>
-        </View>
-        <IconButton
-          testID="ai-info"
-          icon={InfoIcon}
-          label="Jak funguje AI kontrola"
-          color={ai.cardText}
-          onPress={() => {
-            router.push('/ai-info');
-          }}
-        />
-      </View>
-    </View>
+      {children}
+    </CardFrame>
   );
 }

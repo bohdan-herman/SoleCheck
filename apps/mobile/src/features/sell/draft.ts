@@ -75,7 +75,7 @@ export function sizeOf({ sizeEu, otherSize }: DetailsForm): number | null {
   return parsed.success ? parsed.data : null;
 }
 
-export function priceOf({ price }: DetailsForm): number | null {
+export function priceOf({ price }: Pick<DetailsForm, 'price'>): number | null {
   const czk = price === '' ? null : Number(price);
   return czk !== null && czk >= LISTING_PRICE_MIN_CZK && czk <= LISTING_PRICE_MAX_CZK ? czk : null;
 }

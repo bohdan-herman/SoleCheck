@@ -171,6 +171,10 @@ export const AiCheck = z.object({
 });
 export type AiCheck = z.infer<typeof AiCheck>;
 
+/** `GET /listings/{id}/ai-checks`, newest first. */
+export const AiCheckList = z.object({ items: z.array(AiCheck) });
+export type AiCheckList = z.infer<typeof AiCheckList>;
+
 export const OtherSize = z.object({
   listingId: Uuid,
   sizeEu: SizeEu,
