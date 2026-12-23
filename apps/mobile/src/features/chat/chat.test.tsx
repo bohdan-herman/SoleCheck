@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import type { SendMessageInput } from '@solecheck/contracts';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
+import { setStringAsync } from 'expo-clipboard';
 import * as Network from 'expo-network';
 import type * as React from 'react';
 import { AppState } from 'react-native';
@@ -17,7 +18,6 @@ import { menuItems, pressMenu, spyOnMenu } from '../../test/selling';
 import { FakeSocket } from '../../test/socket';
 import { ChatPhotoScreen } from './ChatPhotoScreen';
 import { ChatScreen } from './ChatScreen';
-import { copyText } from './clipboard';
 import { ConversationList } from './ConversationList';
 import { OpenChatScreen } from './OpenChatScreen';
 import { ReportSheet } from './ReportSheet';
@@ -33,7 +33,7 @@ jest.mock('expo-router', () => {
     },
   };
 });
-jest.mock('./clipboard', () => ({ copyText: jest.fn() }));
+jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(() => Promise.resolve(true)) }));
 jest.mock('../../media/capture', () => ({ capturePhoto: jest.fn() }));
 jest.mock('../../media/compress', () => ({
   preparePhoto: (photo: { uri: string }) => Promise.resolve({ uri: photo.uri, full: 'AQID', thumb: 'AQID' }),
@@ -344,7 +344,7 @@ describe('M2 Chat', () => {
     await act(() => {
       pressMenu(menu, 'Kopírovat');
     });
-    expect(copyText).toHaveBeenCalledWith('zpráva 1');
+    expect(setStringAsync).toHaveBeenCalledWith('zpráva 1');
     menu.mockClear();
     await fireEvent(screen.getByTestId(`message-${message(2).id}`), 'longPress');
     expect(menu).not.toHaveBeenCalled();
@@ -380,6 +380,21 @@ describe('M2 Chat', () => {
     });
     await appears('chat-photo');
     expect(JSON.stringify(screen.getByTestId('chat-photo-image').props)).toContain('Bearer token-1');
+  });
+});
+
+describe('copying', () => {
+  it('says so when the clipboard refuses', async () => {
+    jest.mocked(setStringAsync).mockRejectedValueOnce(new Error('clipboard is blocked'));
+    await openChat({ messages: [message(1)] });
+    await appears(`message-${message(1).id}`);
+    await fireEvent(screen.getByTestId(`message-${message(1).id}`), 'longPress');
+    await act(() => {
+      pressMenu(menu, 'Kopírovat');
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('toast')).toBeOnTheScreen();
+    });
   });
 });
 

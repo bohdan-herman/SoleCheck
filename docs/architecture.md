@@ -297,7 +297,7 @@ sequenceDiagram
 Состояние: React Query для серверных данных, `zustand` + AsyncStorage для корзины и фильтров,
 токен сессии только в SecureStore. Модули Expo, используемые приложением, обязаны входить в Expo Go
 (проверка `pnpm check:expo-go`, как в «Здравке»): `expo-router`, `expo-secure-store`,
-`expo-image`, `expo-image-picker`, `expo-camera`, `expo-image-manipulator`, `expo-web-browser`,
+`expo-clipboard`, `expo-image`, `expo-image-picker`, `expo-camera`, `expo-image-manipulator`, `expo-web-browser`,
 `expo-linking`, `expo-notifications`, `expo-haptics`, `@stripe/stripe-react-native`,
 `react-native-webview`, `@react-native-async-storage/async-storage`, `@shopify/flash-list`,
 `react-native-reanimated`, `react-native-gesture-handler`, `react-native-svg`.
@@ -576,7 +576,8 @@ listings 1:1 order_items) обеспечивает `listings.sold_order_id UNIQU
 `(buyer_id, last_message_at DESC)`, `(seller_id, last_message_at DESC)`.
 Ч: только покупатель и продавец; админ — **только** конверсации с жалобой, и только через
 жалобу. З: создаёт покупатель (не продавец своего объявления, только по `active`/`sold`
-объявлению); `last_message_at` — система.
+объявлению); `last_message_at` — система. У: продавец, только без сообщений и только вместе с
+объявлением (миграция 0009); с сообщениями объявление не удаляется (409).
 
 ### 5.12 `messages` (ТЗ)
 
@@ -612,7 +613,8 @@ listings 1:1 order_items) обеспечивает `listings.sold_order_id UNIQU
 | resolved_at | timestamptz | NULL |
 | created_at | timestamptz | NOT NULL |
 
-Индексы: UNIQUE `(message_id, reporter_id)`, частичный `(created_at) WHERE status = 'open'`.
+Индексы: UNIQUE `(message_id, reporter_id)`, частичные `(created_at) WHERE status = 'open'` и
+`(created_at, id) WHERE status <> 'open'`.
 Ч: автор жалобы — свои; админ — все. З: получатель сообщения создаёт; админ закрывает.
 
 ### 5.14 `push_tokens` (+)
@@ -1372,11 +1374,14 @@ sequenceDiagram
 ```
 
 - **Аутентификация WS:** `POST /api/v1/realtime/ticket` (Bearer) → тикет = HMAC-подписанный
-  `{userId, deviceId, nonce, exp = now + 60 s}`. Подключение `GET /api/v1/realtime?ticket=…`
+  `{userId, sessionId, deviceId, nonce, issuedAt, expiresAt = now + 60 s}`. Подключение `GET /api/v1/realtime?ticket=…`
   (Upgrade). Worker проверяет подпись и срок и передаёт запрос в `UserHub(userId)`, который
   отклоняет повторный nonce (атомарно, DO однопоточен). Токен сессии в URL не попадает.
 - **Сессия отозвана:** при выходе (`POST /auth/logout`) Worker вызывает
-  `UserHub.disconnect(deviceId)`; при смене пароля — `disconnectAll()`.
+  `UserHub.disconnectSession(sessionId)`: закрываются сокеты этой сессии, а её ещё не использованные
+  тикеты больше не принимаются. Смена и сброс пароля — `disconnectAll()`. Отметки об отзыве, как и
+  использованные nonce, лежат в `ctx.storage`, пока не истекут все выданные до них тикеты; их убирает
+  alarm.
 - **Пропущенные события:** WS — только подсказка. После переподключения приложение делает
   `GET /conversations` и `GET /conversations/{id}/messages?after=<последний id>`.
 - **Фото в чате:** `POST /conversations/{id}/images` (загрузка через Worker, § 12) → `imageKey`,
@@ -1558,7 +1563,7 @@ localhost:8787/api/v1/webhooks/stripe`. Миграции применяются 
 | `STRIPE_SECRET_KEY` | `wrangler secret put` (`sk_test_…`) | **да** | Stripe API |
 | `STRIPE_WEBHOOK_SECRET` | `wrangler secret put` | **да** | подпись вебхука |
 | `RESEND_API_KEY` | `wrangler secret put` | **да** | почта |
-| `EXPO_ACCESS_TOKEN` | `wrangler secret put` | **да** | Expo Push (enhanced security) |
+| `EXPO_ACCESS_TOKEN` | `wrangler secret put`; не в `secrets.required`: без него push выключены | **да** | Expo Push (enhanced security) |
 | `PAYOUT_DETAILS_KEY` | `wrangler secret put` (32 байта base64) | **да** | шифрование IBAN |
 | `LOG_HASH_SALT` | `wrangler secret put` | **да** | хэш IP в логах |
 | `DATABASE_URL` | `.env` (local), GitHub secret на окружение | **да** | владелец, только Prisma Migrate / seed / admin-grant |

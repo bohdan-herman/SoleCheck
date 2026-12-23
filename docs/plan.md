@@ -494,7 +494,7 @@
 [x] **M4.6 · Жалобы: M3 Nahlásit zprávu, AD3/AD4** (1 д)
 - *Зависит от:* M4.1, M3.7
 - *Файлы:* `server/chat/reports.ts`, `server/admin/reports.ts`, `app/chat/report.tsx`,
-  `app/admin/reports/{index,[messageId]}.tsx`.
+  `app/admin/reports/{index,[reportId]}.tsx`.
 - *Критерии:* жалобу подаёт только получатель (на своё → 422); повтор → 200; отправитель о жалобе
   не узнаёт; AD3 — `adminListReports`, AD4 — `adminGetReport`; админ видит сообщение + до 5 до и 5 после из той же конверсации и больше ничего;
   действия «Vyřešeno» (`resolve`) и «Skrýt zprávu» (`hide_message`: у обоих, WS `message.hidden`);
@@ -504,6 +504,11 @@
 ---
 
 ## M5. Корзина, оформление, оплата, заказы
+
+**Перенесено из M4** (сделать в этом блоке):
+
+- Добавить `isReserved` в `Conversation.listing` (`docs/api.yaml`, контракты, API): без него «Koupit» в
+  чате не знает, что пара зарезервирована (`TODO(M5)` в `PairCard.tsx`).
 
 **M5.1 · K1 Košík (таб) и `POST /checkout/quote`** (0,5 д)
 - *Зависит от:* M2.4
@@ -784,7 +789,8 @@
 
 **M8.7 · Релиз prod** (0,5 д) 👤
 - *Зависит от:* M8.3, M8.4, M8.6
-- *Критерии:* миграции применены к Neon `prod` из CI после merge; секреты prod заданы; seed
+- *Критерии:* миграции применены к Neon `prod` из CI после merge; секреты prod заданы; **`EXPO_ACCESS_TOKEN`
+  задан в prod** (деплой без него проходит, но push выключены); seed
   каталога (без dev-seed); **свой домен подключён к Resend и `EMAIL_FROM` переключён** (D2-1), письмо
   с кодом доходит на произвольный адрес; тексты условий, политики и дисклеймера AI получены от
   заказчика и заменили заглушки (D2-3); smoke-тест prod; APK `apk`-профиля в GitHub Release.

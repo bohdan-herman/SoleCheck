@@ -1,7 +1,7 @@
 import { ApiErrorBody, Conversation, ConversationPage, MessagePage } from '@solecheck/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withRequestContext, withSystemContext, type RequestActor } from '../server/db/request-context.ts';
-import { apiJson } from '../test/auth.ts';
+import { apiJson, withinOneMinute } from '../test/auth.ts';
 import { bodyOf, get, open, post, send, startChat, type Chat } from '../test/chat.ts';
 import { testPrisma } from '../test/db.ts';
 import { createActiveListing, createDraft } from '../test/fixtures.ts';
@@ -242,13 +242,14 @@ describe('POST /conversations/{id}/messages', () => {
     expect(await errorOf(await post(chat.id, chat.buyer.token, input))).toBe('400 validation_failed');
   });
 
-  it('needs a confirmed e-mail and slows a flood down', async () => {
+  it('needs a confirmed e-mail and slows a flood down', { timeout: 40_000 }, async () => {
     const chat = await startChat(prisma);
     await system((tx) => tx.user.update({ where: { id: chat.buyer.id }, data: { emailVerified: false } }));
     expect(await errorOf(await post(chat.id, chat.buyer.token, { body: 'x' }))).toBe(
       '403 email_not_verified',
     );
 
+    await withinOneMinute();
     const statuses: number[] = [];
     for (let n = 0; n < 31; n += 1) {
       const res = await post(chat.id, chat.seller.token, { body: `Zpráva ${n}` });

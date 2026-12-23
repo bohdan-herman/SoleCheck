@@ -92,6 +92,7 @@
 
   // Declared so `wrangler types` gives the same Env with or without a local .dev.vars,
   // and so a deploy fails while one is unset. env.preview does not inherit this list.
+  // Not EXPO_ACCESS_TOKEN: without it only push notifications are off (server/notify/expo-push.ts warns).
   "secrets": {
     "required": [
       "BETTER_AUTH_SECRET",
@@ -100,7 +101,6 @@
       "STRIPE_SECRET_KEY",
       "STRIPE_WEBHOOK_SECRET",
       "RESEND_API_KEY",
-      "EXPO_ACCESS_TOKEN",
       "PAYOUT_DETAILS_KEY",
       "LOG_HASH_SALT",
     ],
@@ -173,6 +173,7 @@
         { "name": "RL_CHECKOUT", "namespace_id": "4015", "simple": { "limit": 10, "period": 60 } },
         { "name": "RL_AI_SUBMIT", "namespace_id": "4016", "simple": { "limit": 20, "period": 60 } },
       ],
+      // Not EXPO_ACCESS_TOKEN, as above.
       "secrets": {
         "required": [
           "BETTER_AUTH_SECRET",
@@ -181,7 +182,6 @@
           "STRIPE_SECRET_KEY",
           "STRIPE_WEBHOOK_SECRET",
           "RESEND_API_KEY",
-          "EXPO_ACCESS_TOKEN",
           "PAYOUT_DETAILS_KEY",
           "LOG_HASH_SALT",
         ],

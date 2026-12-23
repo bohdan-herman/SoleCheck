@@ -1,9 +1,11 @@
 import type { Conversation } from '@solecheck/contracts';
 import { layout, spacing } from '@solecheck/design/tokens';
+import { setStringAsync } from 'expo-clipboard';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { errorNotice } from '../../api/error-notice';
 import { useRefreshErrorToast } from '../../api/useRefreshErrorToast';
 import { useOnline } from '../../net/online';
 import { useDisconnectedFor } from '../../realtime/status';
@@ -19,9 +21,9 @@ import { Skeleton, SkeletonBlock } from '../../ui/Skeleton';
 import { Text } from '../../ui/Text';
 import { TextButton } from '../../ui/TextButton';
 import { useColors } from '../../ui/theme';
+import { useToast } from '../../ui/Toast';
 import { Bubble } from './Bubble';
 import { counterpart, me } from './cache';
-import { copyText } from './clipboard';
 import { Composer } from './Composer';
 import { feedOf, type ChatMessage } from './feed';
 import { PairCard } from './PairCard';
@@ -113,6 +115,7 @@ type FeedProps = { conversation: Conversation; onScroll: (offset: number) => voi
 
 function Feed({ conversation, onScroll }: FeedProps) {
   const router = useRouter();
+  const toast = useToast();
   const { menu, openMenu } = useActionMenu();
   const { query, messages } = useMessages(conversation.id);
   useRefreshErrorToast(query);
@@ -134,7 +137,9 @@ function Feed({ conversation, onScroll }: FeedProps) {
       items.push({
         label: 'Kopírovat',
         onPress: () => {
-          copyText(body);
+          setStringAsync(body).catch((error: unknown) => {
+            toast(errorNotice(error).text);
+          });
         },
       });
     }

@@ -7,7 +7,7 @@ import { saveListingPhoto } from '../server/listings/photos.ts';
 import { cleanJpeg } from '../server/media/jpeg.ts';
 import { MAX_UPLOAD_BYTES } from '../server/media/upload.ts';
 import { callApi } from '../test/api.ts';
-import { randomIp } from '../test/auth.ts';
+import { randomIp, withinOneMinute } from '../test/auth.ts';
 import { testPrisma } from '../test/db.ts';
 import { addAllPhotos, createActiveListing, createDraft } from '../test/fixtures.ts';
 import { EXIF_SECRETS, testJpeg } from '../test/jpeg.ts';
@@ -251,8 +251,9 @@ describe('PUT /listings/{listingId}/photos/{angle}', () => {
     expect(await objectsOf(id)).toEqual([]);
   });
 
-  it('allows 30 uploads a minute', async () => {
+  it('allows 30 uploads a minute', { timeout: 40_000 }, async () => {
     const { token, listingId } = await freshDraft();
+    await withinOneMinute();
     const statuses: number[] = [];
     for (let i = 0; i < 31; i += 1) {
       const res = await put(listingId, 'side', token, 'x');

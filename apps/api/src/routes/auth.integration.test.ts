@@ -3,7 +3,14 @@ import { TERMS_VERSION } from '@solecheck/domain';
 import { afterAll, describe, expect, it } from 'vitest';
 import { responseSchemaPointer, validateAgainst } from '../../test/openapi.ts';
 import { withSystemContext } from '../server/db/request-context.ts';
-import { apiJson, randomIp, registerUser, STRONG_PASSWORD, uniqueEmail } from '../test/auth.ts';
+import {
+  apiJson,
+  randomIp,
+  registerUser,
+  STRONG_PASSWORD,
+  uniqueEmail,
+  withinOneMinute,
+} from '../test/auth.ts';
 import { testPrisma } from '../test/db.ts';
 import { createUser } from '../test/fixtures.ts';
 
@@ -166,7 +173,8 @@ describe('POST /auth/login', () => {
     expect(await errorCode(res)).toBe('google_account');
   });
 
-  it('limits sign-in attempts to 10 per minute per IP (RL_AUTH)', async () => {
+  it('limits sign-in attempts to 10 per minute per IP (RL_AUTH)', { timeout: 40_000 }, async () => {
+    await withinOneMinute();
     const ip = randomIp();
     const body = { email: uniqueEmail(), password: 'Spatne-Heslo-123' };
     for (let i = 0; i < 10; i += 1) expect((await apiJson('/auth/login', body, { ip })).status).toBe(401);
