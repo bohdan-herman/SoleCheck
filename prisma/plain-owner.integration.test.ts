@@ -133,10 +133,11 @@ describe('migrations under an owner without BYPASSRLS', () => {
       `select set_config('app.user_id', $1, true), set_config('app.role', 'customer', true)`,
       [ids.buyer],
     );
-    const { rows } = await runtime.query(`select model, status, thumb_key from app.chat_listing($1)`, [
-      ids.quiet,
-    ]);
+    const { rows } = await runtime.query(
+      `select model, status, is_reserved, thumb_key from app.chat_listing($1)`,
+      [ids.quiet],
+    );
     await runtime.query('rollback');
-    expect(rows).toEqual([{ model: 'Dunk', status: 'withdrawn', thumb_key: null }]);
+    expect(rows).toEqual([{ model: 'Dunk', status: 'withdrawn', is_reserved: false, thumb_key: null }]);
   });
 });

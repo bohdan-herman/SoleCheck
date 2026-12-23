@@ -1,5 +1,6 @@
 /** Pure domain logic shared by the app and the Worker (architecture.md § 3): no platform imports. */
 export * from './ai-rules.ts';
+export * from './checkout.ts';
 export * from './colors.ts';
 export * from './date-format.ts';
 export * from './ledger.ts';

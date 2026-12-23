@@ -1,6 +1,3 @@
-import { ComingSoon } from '../../src/features/placeholder/ComingSoon';
+import { CartScreen } from '../../src/features/cart/CartScreen';
 
-/** Košík — arrives with plan.md M5.1. */
-export default function CartTab() {
-  return <ComingSoon title="Košík" testID="cart-screen" />;
-}
+export default CartScreen;

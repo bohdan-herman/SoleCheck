@@ -1,8 +1,5 @@
 import {
-  ListingCondition,
-  ListingStatus,
   ProductGender,
-  type ListingCard,
   type ListingPage,
   type ListingSort,
   type SearchListingsQuery,
@@ -11,7 +8,7 @@ import { euSizesFor } from '@solecheck/domain';
 import { z } from 'zod';
 import { Prisma } from '../../generated/prisma/client.ts';
 import type { Tx } from '../db/request-context.ts';
-import { mediaUrl } from '../media/keys.ts';
+import { CARD_COLUMNS, CardRow, toCard } from './cards.ts';
 import { decodeCursor, encodeCursor, queryFingerprint } from './cursor.ts';
 import { searchConditions, whereAll } from './sql.ts';
 
@@ -154,15 +151,7 @@ export async function buildListingSearch(
   const from = Prisma.sql`from public.listings l join public.products p on p.id = l.product_id`;
   return {
     page: Prisma.sql`
-      select l.id, l.product_id as "productId", p.brand, p.model, p.colorway,
-             l.size_eu::float8 as "sizeEu", l.condition::text as condition, l.price_czk as "priceCzk",
-             l.status::text as status,
-             (l.status = 'active' and coalesce(l.reserved_until > now(), false)) as "isReserved",
-             (select ph.thumb_url from public.listing_photos ph where ph.listing_id = l.id
-              order by ph.position limit 1) as "thumbKey",
-             l.ai_condition_score::int as "aiConditionScore",
-             l.ai_authenticity_pct::float8 as "aiAuthenticityPct",
-             l.published_at as "publishedAt", ${key} as "sortKey"
+      select ${CARD_COLUMNS}, ${key} as "sortKey"
       ${from}
       ${whereAll([...filters, ...position])}
       order by ${orderBy}
@@ -171,41 +160,7 @@ export async function buildListingSearch(
   };
 }
 
-const CardRow = z.object({
-  id: z.uuid(),
-  productId: z.uuid(),
-  brand: z.string(),
-  model: z.string(),
-  colorway: z.string(),
-  sizeEu: z.number(),
-  condition: ListingCondition,
-  priceCzk: z.number().int(),
-  status: ListingStatus,
-  isReserved: z.boolean(),
-  /** R2 key of the first photo; the object itself may be missing, the app has a placeholder. */
-  thumbKey: z.string().nullable(),
-  aiConditionScore: z.number().int().nullable(),
-  aiAuthenticityPct: z.number().nullable(),
-  publishedAt: z.date(),
-  sortKey: z.union([z.string(), z.number()]),
-});
-type CardRow = z.infer<typeof CardRow>;
-
-function toCard(row: CardRow, publicApiUrl: string): ListingCard {
-  return {
-    id: row.id,
-    product: { id: row.productId, brand: row.brand, model: row.model, colorway: row.colorway },
-    sizeEu: row.sizeEu,
-    condition: row.condition,
-    priceCzk: row.priceCzk,
-    status: row.status,
-    isReserved: row.isReserved,
-    thumbUrl: row.thumbKey === null ? null : mediaUrl(publicApiUrl, row.thumbKey),
-    aiConditionScore: row.aiConditionScore,
-    aiAuthenticityPct: row.aiAuthenticityPct,
-    publishedAt: row.publishedAt.toISOString(),
-  };
-}
+const SearchRow = CardRow.extend({ sortKey: z.union([z.string(), z.number()]) });
 
 const TotalRows = z.tuple([z.object({ total: z.number().int() })]);
 
@@ -217,7 +172,7 @@ export async function searchListings(
 ): Promise<ListingPage> {
   const fingerprint = await queryFingerprint(query);
   const search = await buildListingSearch(tx, query, fingerprint);
-  const rows = z.array(CardRow).parse(await tx.$queryRaw(search.page));
+  const rows = z.array(SearchRow).parse(await tx.$queryRaw(search.page));
   const total =
     query.cursor === undefined ? TotalRows.parse(await tx.$queryRaw(search.total))[0].total : null;
   const page = rows.slice(0, query.limit);

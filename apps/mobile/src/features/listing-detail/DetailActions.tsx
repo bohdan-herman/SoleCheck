@@ -1,23 +1,63 @@
 import type { ListingDetail } from '@solecheck/contracts';
+import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { useAuthGate } from '../../auth/gate';
 import { OFFLINE_HINT, useOnline } from '../../net/online';
+import { useCartItems } from '../../state/cart';
 import { useActionMenu } from '../../ui/ActionMenu';
 import { BottomBar } from '../../ui/BottomBar';
 import { Button } from '../../ui/Button';
 import { Text } from '../../ui/Text';
 import { useToast } from '../../ui/Toast';
+import { useAddToCart, useOpenCart } from '../cart/useAddToCart';
 import { nextStep } from '../sell/draft';
 import { statusText } from '../sell/status';
 import { useListingActions, useOpenWizard } from '../sell/useListingActions';
 
 const RESERVED_HINT = 'Někdo tento pár právě kupuje. Pokud platbu nedokončí, za několik minut se uvolní.';
 
-/** The button leads nowhere yet: it says so and changes nothing. */
-function useComingSoon(): () => void {
+/** «Přidat do košíku», or the way to it once the pair is there. */
+function CartButton({
+  listing,
+  isInCart,
+  canAdd,
+}: {
+  listing: ListingDetail;
+  isInCart: boolean;
+  canAdd: boolean;
+}) {
   const toast = useToast();
-  return () => {
-    toast('Připravujeme.');
+  const addToCart = useAddToCart();
+  const openCart = useOpenCart();
+  const item = toCartItem(listing);
+  if (isInCart) return <Button testID="cta-cart" label="V košíku · Zobrazit" onPress={openCart} />;
+  const add = async () => {
+    if (!item || (await addToCart(item)) !== 'added') return;
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    toast('Přidáno do košíku', { label: 'Zobrazit', onPress: openCart });
+  };
+  return (
+    <Button
+      testID="cta-cart"
+      label="Přidat do košíku"
+      disabled={!canAdd || !item}
+      onPress={() => void add()}
+    />
+  );
+}
+
+/** What the cart remembers; a published listing always has a price and a size. */
+function toCartItem({ id, product, sizeEu, priceCzk, condition, aiCard, photos, seller }: ListingDetail) {
+  if (sizeEu === null || priceCzk === null) return null;
+  return {
+    listingId: id,
+    title: `${product.brand} ${product.model} „${product.colorway}“`,
+    sizeEu,
+    condition,
+    aiConditionScore: aiCard?.conditionScore ?? null,
+    priceCzk,
+    thumbUrl: photos[0]?.thumbUrl ?? null,
+    seller: { id: seller.id, name: seller.name },
   };
 }
 
@@ -179,10 +219,11 @@ function StatusBar({
 function BuyerActions({ listing }: { listing: ListingDetail }) {
   const router = useRouter();
   const online = useOnline();
-  const comingSoon = useComingSoon();
   const requireVerifiedUser = useAuthGate();
   const chat = `/chat/new?listingId=${listing.id}` as const;
-  const hint = online ? (listing.isReserved ? RESERVED_HINT : null) : OFFLINE_HINT;
+  const isInCart = useCartItems()?.some(({ listingId }) => listingId === listing.id) ?? false;
+  // The reservation of a pair in the cart may be the reader's own: the cart knows (`POST /checkout/quote`).
+  const hint = online ? (listing.isReserved && !isInCart ? RESERVED_HINT : null) : OFFLINE_HINT;
   return (
     <BottomBar
       testID="buyer-bar"
@@ -197,15 +238,8 @@ function BuyerActions({ listing }: { listing: ListingDetail }) {
           }}
         />
       }
-      primary={
-        <Button
-          testID="cta-cart"
-          label="Přidat do košíku"
-          disabled={!online || listing.isReserved}
-          // TODO(M5): the cart is on the device and open to guests, so there is no gate (design.md § 3.3).
-          onPress={comingSoon}
-        />
-      }
+      // The cart is on the device and open to guests, so there is no gate (design.md § 3.3).
+      primary={<CartButton listing={listing} isInCart={isInCart} canAdd={online && !listing.isReserved} />}
     >
       {hint ? (
         <Text variant="footnote" tone="secondary" align="center">

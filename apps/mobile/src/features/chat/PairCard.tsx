@@ -2,12 +2,13 @@ import type { Conversation } from '@solecheck/contracts';
 import { layout, radius, spacing } from '@solecheck/design/tokens';
 import { isPublicListing } from '@solecheck/domain';
 import { Pressable, View } from 'react-native';
+import { useCartItems } from '../../state/cart';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
-import { EyeOffIcon, PackageIcon } from '../../ui/icons';
+import { ClockIcon, EyeOffIcon, PackageIcon } from '../../ui/icons';
 import { Text } from '../../ui/Text';
 import { useColors } from '../../ui/theme';
-import { useToast } from '../../ui/Toast';
+import { useAddToCart, useOpenCart } from '../cart/useAddToCart';
 import { Thumb } from '../sell/Thumb';
 import { pairFacts } from './facts';
 
@@ -20,19 +21,15 @@ type Props = {
   onOpen: () => void;
 };
 
-function Buy() {
-  const toast = useToast();
-  return (
-    <Button
-      testID="chat-buy"
-      label="Koupit"
-      size="sm"
-      onPress={() => {
-        // TODO(M5): put the pair into the cart and open K1, unless somebody has it reserved.
-        toast('Připravujeme.');
-      }}
-    />
-  );
+function Buy({ conversation: { listing, seller } }: { conversation: Conversation }) {
+  const addToCart = useAddToCart();
+  const openCart = useOpenCart();
+  const buy = async () => {
+    const { id: listingId, title, sizeEu, aiConditionScore, priceCzk, thumbUrl } = listing;
+    const item = { listingId, title, sizeEu, condition: null, aiConditionScore, priceCzk, thumbUrl };
+    if ((await addToCart({ ...item, seller: { id: seller.id, name: seller.name } })) !== null) openCart();
+  };
+  return <Button testID="chat-buy" label="Koupit" size="sm" onPress={() => void buy()} />;
 }
 
 /** The pair the conversation is about (design.md M2). */
@@ -41,7 +38,9 @@ export function PairCard({ conversation, collapsed, onOpen }: Props) {
   const { listing, myRole } = conversation;
   const { facts, price } = pairFacts(listing);
   const { status } = listing;
-  const canBuy = status === 'active' && myRole === 'buyer';
+  const isInCart = useCartItems()?.some(({ listingId }) => listingId === listing.id) ?? false;
+  // The reservation may be the reader's own: what is in the cart already is for the cart to explain.
+  const canBuy = status === 'active' && myRole === 'buyer' && (!listing.isReserved || isInCart);
   return (
     <View
       style={{
@@ -77,7 +76,10 @@ export function PairCard({ conversation, collapsed, onOpen }: Props) {
           )}
         </View>
       </Pressable>
-      {canBuy ? <Buy /> : null}
+      {canBuy ? <Buy conversation={conversation} /> : null}
+      {status === 'active' && listing.isReserved && !canBuy ? (
+        <Badge tone="warning" icon={ClockIcon} label="Rezervováno" />
+      ) : null}
       {status === 'sold' ? <Badge tone="inverse" icon={PackageIcon} label="Prodáno" /> : null}
       {isPublicListing(status) ? null : <Badge icon={EyeOffIcon} label="Staženo z prodeje" />}
     </View>

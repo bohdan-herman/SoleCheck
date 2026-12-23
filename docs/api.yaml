@@ -1266,7 +1266,6 @@ paths:
     post:
       tags: [checkout]
       operationId: quoteCheckout
-      x-not-implemented-yet: M5.1
       summary: Проверить корзину и посчитать заказы по продавцам (ничего не резервирует)
       security: [{ bearer: [] }, {}]
       requestBody:
@@ -2779,13 +2778,14 @@ components:
         id: { type: string, format: uuid }
         listing:
           type: object
-          required: [id, title, sizeEu, priceCzk, status, thumbUrl, aiConditionScore]
+          required: [id, title, sizeEu, priceCzk, status, isReserved, thumbUrl, aiConditionScore]
           properties:
             id: { type: string, format: uuid }
             title: { type: string, description: 'brand + model + "colorway"' }
             sizeEu: { $ref: '#/components/schemas/SizeEu' }
             priceCzk: { type: integer }
             status: { $ref: '#/components/schemas/ListingStatus' }
+            isReserved: { type: boolean, description: Пару прямо сейчас кто-то оплачивает (кто — не сообщается) }
             thumbUrl: { type: [string, 'null'], format: uri }
             aiConditionScore: { type: [integer, 'null'] }
         buyer: { $ref: '#/components/schemas/PublicUser' }
@@ -2912,7 +2912,9 @@ components:
               totalCzk: { type: integer }
         unavailable:
           type: array
-          description: Пары, которые нельзя купить (проданы, сняты, зарезервированы, свои)
+          description: |
+            Пары, которые нельзя купить (проданы, сняты, зарезервированы, свои). Пара, которую держит
+            собственная незавершённая оплата покупателя, доступна: новое оформление заменит прежнее.
           items:
             type: object
             required: [listingId, reason]

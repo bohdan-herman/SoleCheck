@@ -6,6 +6,8 @@ import { resetMock } from '../../../__mocks__/expo-secure-store';
 import { saveToken } from '../../auth/token-store';
 import { peekPendingIntent, clearPendingIntent } from '../../auth/pending-intent';
 import { apiError, installFetch, json, ME, type FetchMock } from '../../test/api';
+import { useCart } from '../../state/cart';
+import { cartItem, resetCart } from '../../test/cart';
 import { AI_CARD, listingDetail } from '../../test/listings';
 import { renderWithProviders } from '../../test/render';
 import { createMockRouter, type MockRouter } from '../../test/router';
@@ -32,8 +34,9 @@ let answer: () => Response;
 let configAnswer: () => Response;
 const network = jest.spyOn(Network, 'useNetworkState');
 
-beforeEach(() => {
+beforeEach(async () => {
   resetMock();
+  await resetCart();
   clearPendingIntent();
   mockRouter = createMockRouter();
   network.mockReturnValue({ isConnected: true, isInternetReachable: true });
@@ -231,13 +234,29 @@ describe('actions of C5', () => {
     expect(mockRouter.push).toHaveBeenCalledWith(CHAT);
   });
 
-  it('admits that the cart is not there yet, and does nothing else', async () => {
-    await renderDetail({}, {});
+  it('puts the pair into the cart of a guest, once, and leads there', async () => {
+    await renderDetail();
     const calls = fetchMock.mock.calls.length;
     await press('cta-cart');
-    expect(screen.getByTestId('toast')).toHaveTextContent('Připravujeme.');
-    expect(mockRouter.push).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(screen.getByTestId('toast')).toHaveTextContent(/Přidáno do košíku/);
+    });
+    expect(useCart.getState().items).toEqual([
+      expect.objectContaining({ listingId: listingDetail().id, priceCzk: 5890, sizeEu: 43 }),
+    ]);
     expect(fetchMock.mock.calls).toHaveLength(calls);
+    expect(screen.getByTestId('cta-cart')).toHaveTextContent('V košíku · Zobrazit');
+    await press('cta-cart');
+    expect(mockRouter.dismissTo).toHaveBeenCalledWith('/cart');
+    expect(useCart.getState().items).toHaveLength(1);
+  });
+
+  it('leaves a reserved pair that is in the cart for the cart to explain', async () => {
+    const pair = cartItem(1, { listingId: listingDetail().id });
+    await useCart.getState().add(pair);
+    await renderDetail({ isReserved: true });
+    expect(screen.queryByText(/Někdo tento pár právě kupuje/)).toBeNull();
+    expect(screen.getByTestId('cta-cart')).toBeEnabled();
   });
 
   it('lets nobody buy a reserved pair, but still write about it', async () => {

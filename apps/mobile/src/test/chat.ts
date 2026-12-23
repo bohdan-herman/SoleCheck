@@ -17,6 +17,7 @@ export function conversation(overrides: Partial<Conversation> = {}): Conversatio
       sizeEu: 43,
       priceCzk: 5890,
       status: 'active',
+      isReserved: false,
       thumbUrl: null,
       aiConditionScore: 9,
     },

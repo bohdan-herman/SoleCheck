@@ -7,10 +7,17 @@ import { useUiTheme } from './theme';
 /** From this text size two buttons no longer fit side by side (design.md § 9). */
 const STACK_FONT_SCALE = 1.6;
 
-type Props = { secondary?: ReactNode; primary?: ReactNode; children?: ReactNode; testID?: string };
+type Props = {
+  secondary?: ReactNode;
+  primary?: ReactNode;
+  children?: ReactNode;
+  /** In a tab: the tab bar under it already keeps clear of the screen's edge. */
+  isAboveTabs?: boolean;
+  testID?: string;
+};
 
 /** The sticky bar with the screen's actions: secondary 40 % on the left, primary 60 % (design.md § 8.1). */
-export function BottomBar({ secondary, primary, children, testID }: Props) {
+export function BottomBar({ secondary, primary, children, isAboveTabs = false, testID }: Props) {
   const { colors, scheme } = useUiTheme();
   const insets = useSafeAreaInsets();
   const stacked = useWindowDimensions().fontScale >= STACK_FONT_SCALE;
@@ -23,7 +30,7 @@ export function BottomBar({ secondary, primary, children, testID }: Props) {
         backgroundColor: colors.bg.raised,
         paddingHorizontal: layout.gutter,
         paddingTop: spacing[3],
-        paddingBottom: Math.max(insets.bottom, spacing[3]),
+        paddingBottom: isAboveTabs ? spacing[3] : Math.max(insets.bottom, spacing[3]),
         gap: spacing[2],
         ...elevation[scheme].level1,
       }}

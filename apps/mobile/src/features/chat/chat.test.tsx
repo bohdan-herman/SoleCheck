@@ -9,8 +9,10 @@ import { memory, resetMock } from '../../../__mocks__/expo-secure-store';
 import { saveToken } from '../../auth/token-store';
 import { capturePhoto } from '../../media/capture';
 import { RealtimeConnection } from '../../realtime/RealtimeConnection';
+import { useCart } from '../../state/cart';
 import { useOutbox } from '../../state/outbox';
 import { API_BASE, apiError, installFetch, json, ME, type FetchMock } from '../../test/api';
+import { cartItem, resetCart } from '../../test/cart';
 import { chatServer, conversation, message, mine, SELLER, TICKET } from '../../test/chat';
 import { renderWithProviders } from '../../test/render';
 import { createMockRouter, type MockRouter } from '../../test/router';
@@ -54,6 +56,7 @@ let changeAppState: (state: string) => void;
 beforeEach(async () => {
   jest.clearAllMocks();
   resetMock();
+  await resetCart();
   FakeSocket.install();
   useOutbox.setState({ messages: [] });
   mockRouter = { ...createMockRouter(), navigate: jest.fn() };
@@ -350,10 +353,26 @@ describe('M2 Chat', () => {
     expect(menu).not.toHaveBeenCalled();
   });
 
+  it('offers no «Koupit» while somebody else is paying', async () => {
+    const reserved = conversation({ listing: { ...CHAT.listing, isReserved: true } });
+    const { view } = await openChat({ conversation: reserved });
+    expect(screen.queryByTestId('chat-buy')).toBeNull();
+    expect(screen.getByText('Rezervováno')).toBeOnTheScreen();
+    await view.unmount();
+    await useCart.getState().add(cartItem(1, { listingId: CHAT.listing.id }));
+    await openChat({ conversation: reserved });
+    expect(screen.getByTestId('chat-buy')).toBeOnTheScreen();
+  });
+
   it('offers «Koupit» to the buyer of an active pair only', async () => {
     const { view } = await openChat();
     await press('chat-buy');
-    expect(screen.getByTestId('toast')).toHaveTextContent('Připravujeme.');
+    await waitFor(() => {
+      expect(mockRouter.dismissTo).toHaveBeenCalledWith('/cart');
+    });
+    expect(useCart.getState().items).toEqual([
+      expect.objectContaining({ listingId: CHAT.listing.id, priceCzk: 5890, seller: expect.anything() }),
+    ]);
     await view.unmount();
     await openChat({ conversation: conversation({ myRole: 'seller', buyer: SELLER, seller: CHAT.buyer }) });
     expect(screen.queryByTestId('chat-buy')).toBeNull();

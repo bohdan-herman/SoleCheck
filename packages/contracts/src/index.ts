@@ -8,5 +8,6 @@ export * from './catalog.ts';
 export * from './ai.ts';
 export * from './auth.ts';
 export * from './chat.ts';
+export * from './checkout.ts';
 export * from './me.ts';
 export * from './realtime.ts';

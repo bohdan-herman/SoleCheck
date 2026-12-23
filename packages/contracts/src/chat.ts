@@ -49,6 +49,8 @@ export const Conversation = z.object({
     sizeEu: SizeEu,
     priceCzk: z.number().int(),
     status: ListingStatus,
+    /** Somebody is paying for the pair right now. */
+    isReserved: z.boolean(),
     thumbUrl: z.url().nullable(),
     aiConditionScore: z.number().int().nullable(),
   }),

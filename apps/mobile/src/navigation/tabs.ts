@@ -23,7 +23,7 @@ export type TabName = (typeof TABS)[number]['name'];
 /** A tab's badge: a number (9+ caps the text) or a dot without a number (Účet). */
 export type TabBadge = { kind: 'count'; count: number } | { kind: 'dot' } | null;
 
-/** Inputs of the badges (design.md § 3.2): `GET /me/badges` and the local cart (M5.1). */
+/** Inputs of the badges (design.md § 3.2): `GET /me/badges` and the local cart. */
 export type BadgeSources = {
   pendingAiChecks: number;
   unreadConversations: number;

@@ -507,12 +507,12 @@
 
 **Перенесено из M4** (сделать в этом блоке):
 
-- Добавить `isReserved` в `Conversation.listing` (`docs/api.yaml`, контракты, API): без него «Koupit» в
-  чате не знает, что пара зарезервирована (`TODO(M5)` в `PairCard.tsx`).
+- [x] Добавить `isReserved` в `Conversation.listing` (`docs/api.yaml`, контракты, API): без него «Koupit» в
+  чате не знает, что пара зарезервирована. Миграция `0010`.
 
-**M5.1 · K1 Košík (таб) и `POST /checkout/quote`** (0,5 д)
+[x] **M5.1 · K1 Košík (таб) и `POST /checkout/quote`** (0,5 д)
 - *Зависит от:* M2.4
-- *Файлы:* `src/state/cart.ts` (zustand + AsyncStorage), `server/checkout/quote.ts`,
+- *Файлы:* `src/state/cart.ts` (zustand + AsyncStorage), `server/checkout/cart.ts`,
   `app/(tabs)/cart.tsx`, `packages/domain/src/checkout.ts`.
 - *Критерии:* корзина — таб (D2-12) с бейджем числа пар, переживает перезапуск; группы «Prodává
   {jméno}»; «Doprava N × 100 Kč» — 100 Kč с каждого заказа-продавца (D2-4); недоступные пары
