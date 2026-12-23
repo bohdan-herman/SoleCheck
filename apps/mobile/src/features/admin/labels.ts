@@ -1,4 +1,5 @@
-import type { AiReviewReason, AiVerdict } from '@solecheck/contracts';
+import type { AiReviewReason, AiVerdict, ReportReason, ReportStatus } from '@solecheck/contracts';
+import { formatDay, formatTime } from '@solecheck/domain';
 
 /** design.md § 11.3: words only for administrators, never shown to a seller or a buyer. */
 export const REASON_LABELS: Readonly<Record<AiReviewReason, string>> = {
@@ -17,6 +18,25 @@ export const VERDICT_LABELS: Readonly<Record<AiVerdict, string>> = {
 };
 
 export const VERDICT_TONES = { ok: 'neutral', suspicious: 'warning', fake: 'danger' } as const;
+
+export const REPORT_REASON_LABELS: Readonly<Record<ReportReason, string>> = {
+  spam: 'Spam',
+  abuse: 'Urážky',
+  scam: 'Podvod',
+  other: 'Jiné',
+};
+
+export const REPORT_STATUS_LABELS: Readonly<Record<ReportStatus, string>> = {
+  open: 'Otevřené',
+  resolved: 'Vyřešeno',
+  message_hidden: 'Zpráva skryta',
+};
+
+/** «nahlášeno 12. 3. 14:20». */
+export function reportedAt(createdAt: string, now: Date): string {
+  const date = new Date(createdAt);
+  return `nahlášeno ${formatDay(date, now)} ${formatTime(date)}`;
+}
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;

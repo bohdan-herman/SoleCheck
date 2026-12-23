@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { Cursor, cursorPage, Limit } from './common.ts';
+import { Message, MessageReport } from './chat.ts';
+import { Cursor, cursorPage, Limit, ReportStatus, Uuid } from './common.ts';
 import { AiCardDefect, AiCheck, ListingDetail, PublicUser } from './listings.ts';
 
 /** `GET /admin/ai-reviews`, parsed from the URL. */
@@ -38,3 +39,32 @@ export const AiReviewDecision = z
     error: 'a rejection needs a reason',
   });
 export type AiReviewDecision = z.output<typeof AiReviewDecision>;
+
+/** An admin sees this many messages before and after a reported one, and no others (D2-13). */
+export const REPORT_CONTEXT = 5;
+
+/** `GET /admin/reports`, parsed from the URL. */
+export const AdminReportsQuery = z.object({
+  status: ReportStatus.optional(),
+  cursor: Cursor.optional(),
+  limit: Limit,
+});
+export type AdminReportsQuery = z.output<typeof AdminReportsQuery>;
+
+/** api.yaml `AdminReportItem`: the reported message and what stands around it, in the order it was written. */
+export const AdminReportItem = z.object({
+  report: MessageReport,
+  message: Message,
+  context: z.array(Message).max(2 * REPORT_CONTEXT),
+  reporter: PublicUser,
+  sender: PublicUser,
+  listingId: Uuid,
+});
+export type AdminReportItem = z.infer<typeof AdminReportItem>;
+
+export const AdminReportsPage = cursorPage(AdminReportItem);
+export type AdminReportsPage = z.infer<typeof AdminReportsPage>;
+
+/** `POST /admin/reports/{id}/resolve`: nothing to do, or the message disappears for both people. */
+export const ResolveReportInput = z.strictObject({ action: z.enum(['resolve', 'hide_message']) });
+export type ResolveReportInput = z.infer<typeof ResolveReportInput>;

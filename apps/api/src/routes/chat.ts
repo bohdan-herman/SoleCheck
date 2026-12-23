@@ -3,6 +3,7 @@ import {
   ListMessagesQuery,
   MarkReadInput,
   OpenConversationInput,
+  ReportMessageInput,
   SendMessageInput,
   type UploadedImage,
 } from '@solecheck/contracts';
@@ -23,6 +24,7 @@ import { assertOwnUpload, saveChatImage } from '../server/chat/images.ts';
 import { findSent, listMessages, sendMessage } from '../server/chat/messages.ts';
 import { assertParticipant } from '../server/chat/participants.ts';
 import { markRead } from '../server/chat/read.ts';
+import { reportMessage } from '../server/chat/reports.ts';
 import { withRequestContext, type Tx } from '../server/db/request-context.ts';
 import { parseJsonBody, parseQuery, resourceId } from '../server/http/validate.ts';
 import { mediaUrl } from '../server/media/keys.ts';
@@ -117,4 +119,14 @@ export const conversationRoutes = new Hono<AppEnv>()
       services.defer(announceRead(services.delivery, read));
     }
     return c.body(null, 204);
+  });
+
+/** `/messages/{id}/…`: what can be done with one message, wherever it is. */
+export const messageRoutes = new Hono<AppEnv>()
+  .use(requireAuth)
+  .post('/:messageId/report', apiRateLimit, requirePolicy('conversation.use'), async (c) => {
+    const id = resourceId(c.req.param('messageId'));
+    const input = await parseJsonBody(c, ReportMessageInput);
+    const { report, created } = await asUser(c, (tx, { userId }) => reportMessage(tx, userId, id, input));
+    return c.json(report, created ? 201 : 200);
   });

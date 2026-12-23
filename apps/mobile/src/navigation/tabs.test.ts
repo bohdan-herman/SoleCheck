@@ -24,7 +24,7 @@ describe('tabs (D2-12, design.md § 3.2)', () => {
     expect(badgeText({ kind: 'dot' })).toBeNull();
   });
 
-  it('take their numbers from the server; admin queues count together', () => {
+  it('take their numbers from the server; admin queues count together, the catalogue does not', () => {
     const badges = {
       unreadConversations: 3,
       salesToShip: 0,
@@ -38,7 +38,7 @@ describe('tabs (D2-12, design.md § 3.2)', () => {
       unreadConversations: 3,
       pendingAiChecks: 1,
     });
-    const adminQueues = { aiReviews: 1, reports: 2, payouts: 0, products: 0 };
+    const adminQueues = { aiReviews: 1, reports: 2, payouts: 0, products: 60 };
     expect(badgeSources({ ...badges, adminQueues }).adminQueueTotal).toBe(3);
   });
 

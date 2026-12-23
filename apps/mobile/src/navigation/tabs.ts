@@ -45,10 +45,9 @@ export const NO_BADGES: BadgeSources = {
 export function badgeSources(badges: Badges | undefined): BadgeSources {
   if (!badges) return NO_BADGES;
   const { pendingAiChecks, unreadConversations, salesToShip, adminQueues } = badges;
-  const adminQueueTotal = Object.values(adminQueues ?? {}).reduce<number>(
-    (sum, queue) => sum + (queue ?? 0),
-    0,
-  );
+  // `products` is the size of the catalogue: nothing there waits for anybody.
+  const { aiReviews = 0, reports = 0, payouts = 0, ledgerMismatches = 0 } = adminQueues ?? {};
+  const adminQueueTotal = aiReviews + reports + payouts + ledgerMismatches;
   return { ...NO_BADGES, pendingAiChecks, unreadConversations, salesToShip, adminQueueTotal };
 }
 

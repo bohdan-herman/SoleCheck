@@ -138,6 +138,19 @@ function Feed({ conversation, onScroll }: FeedProps) {
         },
       });
     }
+    const { sent } = message;
+    if (sent && !message.isMine && !message.isHidden && !message.isReported) {
+      items.push({
+        label: 'Nahlásit zprávu',
+        danger: true,
+        onPress: () => {
+          router.push({
+            pathname: '/chat/report',
+            params: { conversationId: conversation.id, messageId: sent.id },
+          });
+        },
+      });
+    }
     if (items.length > 0) openMenu({ title: 'Zpráva', items });
   };
 

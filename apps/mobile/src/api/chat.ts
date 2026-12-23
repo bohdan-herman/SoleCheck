@@ -4,11 +4,13 @@ import {
   ConversationPage,
   Message,
   MessagePage,
+  MessageReport,
   RealtimeTicket,
   UploadedImage,
   type MarkReadInput,
   type OpenConversationInput,
   type RealtimeTicketInput,
+  type ReportMessageInput,
   type SendMessageInput,
 } from '@solecheck/contracts';
 import { chatPhotoForm } from '../media/upload';
@@ -64,6 +66,18 @@ export function uploadChatPhoto(token: string, id: string, photo: PreparedPhoto)
 export function markConversationRead(token: string, id: string, lastMessageId: string): Promise<void> {
   const body: MarkReadInput = { lastMessageId };
   return requestNoContent(`${path(id)}/read`, { method: 'POST', token, body });
+}
+
+export function reportMessage(
+  token: string,
+  messageId: string,
+  body: ReportMessageInput,
+): Promise<MessageReport> {
+  return requestJson(`/messages/${encodeURIComponent(messageId)}/report`, MessageReport, {
+    method: 'POST',
+    token,
+    body,
+  });
 }
 
 export function fetchBadges(token: string): Promise<Badges> {

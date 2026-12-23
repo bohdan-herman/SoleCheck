@@ -1,4 +1,5 @@
 import type { Message } from '@solecheck/contracts';
+import { withSystemContext } from '../db/request-context.ts';
 import { deliverBadges, quietly, type Delivery } from '../notify/delivery.ts';
 import { enqueueNotification } from '../notify/job.ts';
 
@@ -43,5 +44,25 @@ export function announceRead(
       delivery.hub.deliver(counterpartId, [event]),
     ]);
     if (reached > 0) await deliverBadges(delivery, readerId);
+  });
+}
+
+/** An admin has hidden a message: it disappears at once from every open screen of both people. */
+export function announceHidden(
+  delivery: Delivery,
+  hidden: { conversationId: string; messageId: string },
+): Promise<void> {
+  return quietly('message.hidden', async () => {
+    const people = await withSystemContext(delivery.prisma, (tx) =>
+      tx.conversation.findUnique({
+        where: { id: hidden.conversationId },
+        select: { buyerId: true, sellerId: true },
+      }),
+    );
+    if (!people) return;
+    const event = { type: 'message.hidden', data: hidden } as const;
+    await Promise.all(
+      [people.buyerId, people.sellerId].map((userId) => delivery.hub.deliver(userId, [event])),
+    );
   });
 }

@@ -9,7 +9,7 @@ import { saveToken } from '../../auth/token-store';
 import { capturePhoto } from '../../media/capture';
 import { RealtimeConnection } from '../../realtime/RealtimeConnection';
 import { useOutbox } from '../../state/outbox';
-import { API_BASE, apiError, installFetch, ME, type FetchMock } from '../../test/api';
+import { API_BASE, apiError, installFetch, json, ME, type FetchMock } from '../../test/api';
 import { chatServer, conversation, message, mine, SELLER, TICKET } from '../../test/chat';
 import { renderWithProviders } from '../../test/render';
 import { createMockRouter, type MockRouter } from '../../test/router';
@@ -20,6 +20,7 @@ import { ChatScreen } from './ChatScreen';
 import { copyText } from './clipboard';
 import { ConversationList } from './ConversationList';
 import { OpenChatScreen } from './OpenChatScreen';
+import { ReportSheet } from './ReportSheet';
 
 let mockRouter: MockRouter & { navigate: jest.Mock };
 jest.mock('expo-router', () => {
@@ -379,6 +380,63 @@ describe('M2 Chat', () => {
     });
     await appears('chat-photo');
     expect(JSON.stringify(screen.getByTestId('chat-photo-image').props)).toContain('Bearer token-1');
+  });
+});
+
+describe('M3 Nahlásit zprávu', () => {
+  it('is offered for the other person’s messages only, and only once', async () => {
+    await openChat({ messages: [message(1), mine(2), message(3, { reportedByMe: true })] });
+    await appears(`message-${message(1).id}`);
+    const itemsOf = async (key: string) => {
+      await fireEvent(screen.getByTestId(`message-${key}`), 'longPress');
+      return menuItems(menu);
+    };
+    expect(await itemsOf(mine(2).clientMessageId)).toEqual(['Kopírovat', 'Zrušit']);
+    expect(await itemsOf(message(3).id)).toEqual(['Kopírovat', 'Zrušit']);
+    expect(screen.getByText('Nahlášeno')).toBeOnTheScreen();
+    expect(await itemsOf(message(1).id)).toEqual(['Kopírovat', 'Nahlásit zprávu', 'Zrušit']);
+    await act(() => {
+      pressMenu(menu, 'Nahlásit zprávu');
+    });
+    expect(mockRouter.push).toHaveBeenCalledWith({
+      pathname: '/chat/report',
+      params: { conversationId: CHAT.id, messageId: message(1).id },
+    });
+  });
+
+  it('quotes the message, needs a reason and says that it is done', async () => {
+    const api = chatServer(fetchMock, { messages: [message(1)] });
+    const line = `POST /messages/${message(1).id}/report`;
+    await renderWithProviders(<ReportSheet conversationId={CHAT.id} messageId={message(1).id} />);
+    await waitFor(() => {
+      expect(screen.getByTestId('report-quote')).toHaveTextContent('zpráva 1');
+    });
+    expect(screen.getByText(/Odesílatel se o nahlášení nedozví/)).toBeOnTheScreen();
+    expect(screen.getByTestId('report-send')).toBeDisabled();
+    await press('report-scam');
+    await fireEvent.changeText(screen.getByTestId('report-note'), 'chce platbu mimo');
+    api.next(line, apiError(500, 'internal_error'));
+    await press('report-send');
+    await waitFor(() => {
+      expect(screen.getByTestId('report-error')).toBeOnTheScreen();
+    });
+    expect(mockRouter.back).not.toHaveBeenCalled();
+    api.next(
+      line,
+      json(201, {
+        id: message(9).id,
+        messageId: message(1).id,
+        reason: 'scam',
+        status: 'open',
+        createdAt: message(9).createdAt,
+      }),
+    );
+    await press('report-send');
+    await waitFor(() => {
+      expect(screen.getByTestId('toast')).toHaveTextContent('Zpráva nahlášena');
+    });
+    expect(api.sent(line).at(-1)?.body).toEqual({ reason: 'scam', note: 'chce platbu mimo' });
+    expect(mockRouter.back).toHaveBeenCalled();
   });
 });
 

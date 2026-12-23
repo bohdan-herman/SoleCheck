@@ -1175,7 +1175,6 @@ paths:
     post:
       tags: [chat]
       operationId: reportMessage
-      x-not-implemented-yet: M4.6
       summary: Пожаловаться на входящее сообщение (только получатель; повтор — 200)
       requestBody:
         required: true
@@ -1723,7 +1722,6 @@ paths:
     get:
       tags: [admin]
       operationId: adminListReports
-      x-not-implemented-yet: M4.6
       summary: Жалобы на сообщения
       parameters:
         - name: status
@@ -1754,7 +1752,6 @@ paths:
     get:
       tags: [admin]
       operationId: adminGetReport
-      x-not-implemented-yet: M4.6
       summary: AD4 Detail hlášení
       responses:
         '200':
@@ -1775,7 +1772,6 @@ paths:
     post:
       tags: [admin]
       operationId: adminResolveReport
-      x-not-implemented-yet: M4.6
       summary: Закрыть жалобу
       requestBody:
         required: true

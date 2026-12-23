@@ -1,12 +1,21 @@
-import { AdminAiReviewsQuery, AiCheck, AiReviewDecision } from '@solecheck/contracts';
+import {
+  AdminAiReviewsQuery,
+  AdminReportsQuery,
+  AiCheck,
+  AiReviewDecision,
+  ResolveReportInput,
+} from '@solecheck/contracts';
 import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../env.ts';
 import { decideAiReview, getAiReview, listAiReviews } from '../server/admin/ai-reviews.ts';
+import { getReport, listReports, resolveReport } from '../server/admin/reports.ts';
 import { actorOf, authOf, requireAuth } from '../server/auth/context.ts';
 import { requirePolicy } from '../server/auth/policies.ts';
 import type { DetailContext } from '../server/catalog/listing-detail.ts';
+import { announceHidden } from '../server/chat/fanout.ts';
 import { withRequestContext, type Tx } from '../server/db/request-context.ts';
 import { announceCheck, announceListing } from '../server/listings/announce.ts';
+import { deliverBadges, quietly } from '../server/notify/delivery.ts';
 import { parseJsonBody, parseQuery, resourceId } from '../server/http/validate.ts';
 import { idempotencyKey, idempotently } from '../server/security/idempotency.ts';
 import { apiRateLimit } from '../server/security/rate-limit.ts';
@@ -56,4 +65,28 @@ export const adminRoutes = new Hono<AppEnv>()
       services.defer(announceListing(services.delivery, check.listingId));
     }
     return c.json(check);
+  })
+  .get('/reports', async (c) => {
+    const query = parseQuery(c, AdminReportsQuery);
+    return c.json(
+      await asAdmin(c, (tx, { publicApiUrl }, adminId) => listReports(tx, { adminId, publicApiUrl }, query)),
+    );
+  })
+  .get('/reports/:reportId', async (c) => {
+    const id = resourceId(c.req.param('reportId'));
+    return c.json(
+      await asAdmin(c, (tx, { publicApiUrl }, adminId) => getReport(tx, { adminId, publicApiUrl }, id)),
+    );
+  })
+  .post('/reports/:reportId/resolve', async (c) => {
+    const id = resourceId(c.req.param('reportId'));
+    const input = await parseJsonBody(c, ResolveReportInput);
+    const { userId } = authOf(c);
+    const { report, hidden } = await asAdmin(c, (tx, { publicApiUrl }) =>
+      resolveReport(tx, { adminId: userId, publicApiUrl }, id, input),
+    );
+    const services = c.get('services');
+    if (hidden) services.defer(announceHidden(services.delivery, hidden));
+    services.defer(quietly('badges', () => deliverBadges(services.delivery, userId)));
+    return c.json(report);
   });

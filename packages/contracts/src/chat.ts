@@ -100,6 +100,13 @@ export type UploadedImage = z.infer<typeof UploadedImage>;
 export const MarkReadInput = z.strictObject({ lastMessageId: Uuid });
 export type MarkReadInput = z.infer<typeof MarkReadInput>;
 
+/** `POST /messages/{id}/report`: by the recipient; the sender is never told. */
+export const ReportMessageInput = z.strictObject({
+  reason: ReportReason,
+  note: freeText(REPORT_NOTE_MAX).optional(),
+});
+export type ReportMessageInput = z.output<typeof ReportMessageInput>;
+
 /** api.yaml `MessageReport`, for whoever wrote it and for admins. */
 export const MessageReport = z.object({
   id: Uuid,

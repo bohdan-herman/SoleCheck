@@ -181,6 +181,12 @@ export function chatCache(client: QueryClient, visitor: string) {
       }));
     },
 
+    markReported(id: string, messageId: string) {
+      patchMessages(id, (message) =>
+        message.id === messageId ? { ...message, reportedByMe: true } : message,
+      );
+    },
+
     setListingStatus(id: string, status: ListingStatus) {
       patchConversation(id, (conversation) => ({
         ...conversation,

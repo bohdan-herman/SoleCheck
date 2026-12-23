@@ -491,7 +491,7 @@
   «Nahlásit zprávu».
 - *Тесты:* jest-expo: оптимистичная отправка, дедупликация по `clientMessageId`, переподключение (мок WS).
 
-**M4.6 · Жалобы: M3 Nahlásit zprávu, AD3/AD4** (1 д)
+[x] **M4.6 · Жалобы: M3 Nahlásit zprávu, AD3/AD4** (1 д)
 - *Зависит от:* M4.1, M3.7
 - *Файлы:* `server/chat/reports.ts`, `server/admin/reports.ts`, `app/chat/report.tsx`,
   `app/admin/reports/{index,[messageId]}.tsx`.

@@ -1,4 +1,4 @@
-import { layout } from '@solecheck/design/tokens';
+import { layout, spacing } from '@solecheck/design/tokens';
 import { useRouter } from 'expo-router';
 import { View } from 'react-native';
 import { ListRow } from '../../ui/ListRow';
@@ -12,12 +12,19 @@ export function AdminHomeScreen() {
   const router = useRouter();
   return (
     <TitledScreen title="Administrace" testID="admin-home">
-      <View style={{ padding: layout.gutter }}>
+      <View style={{ padding: layout.gutter, gap: spacing[2] }}>
         <ListRow
           testID="admin-reviews"
           label="Ruční kontrola"
           onPress={() => {
             router.push('/admin/reviews');
+          }}
+        />
+        <ListRow
+          testID="admin-reports"
+          label="Nahlášené zprávy"
+          onPress={() => {
+            router.push('/admin/reports');
           }}
         />
       </View>

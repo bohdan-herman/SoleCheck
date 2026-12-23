@@ -15,10 +15,13 @@ export function buildUnreadConversations(userId: string): Prisma.Sql {
   return Prisma.sql`select (${side(Prisma.sql`c.buyer_id`)} + ${side(Prisma.sql`c.seller_id`)})::int as count`;
 }
 
-async function adminQueues(tx: Tx): Promise<NonNullable<Badges['adminQueues']>> {
+/** Without reports of the admin's own messages, as in the queue itself (server/admin/reports.ts). */
+async function adminQueues(tx: Tx, userId: string): Promise<NonNullable<Badges['adminQueues']>> {
   return {
     aiReviews: await tx.aiCheck.count({ where: { status: 'needs_review' } }),
-    reports: await tx.messageReport.count({ where: { status: 'open' } }),
+    reports: await tx.messageReport.count({
+      where: { status: 'open', message: { senderId: { not: userId } } },
+    }),
     payouts: await tx.payoutRequest.count({ where: { status: { in: ['requested', 'approved'] } } }),
     products: await tx.product.count(),
   };
@@ -33,6 +36,6 @@ export async function getBadges(tx: Tx, userId: string, role: UserRole): Promise
     ordersInTransit: await tx.order.count({ where: { buyerId: userId, status: 'shipped' } }),
     activeListings: await tx.listing.count({ where: { sellerId: userId, status: 'active' } }),
     pendingAiChecks: await tx.listing.count({ where: { sellerId: userId, status: 'checking' } }),
-    adminQueues: role === 'admin' ? await adminQueues(tx) : null,
+    adminQueues: role === 'admin' ? await adminQueues(tx, userId) : null,
   };
 }
