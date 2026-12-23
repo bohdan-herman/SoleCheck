@@ -7,6 +7,7 @@ import {
   createMarketplace,
   createUser,
 } from '../../test/fixtures.ts';
+import type { Prisma } from '../../generated/prisma/client.ts';
 import { withRequestContext, withSystemContext, type RequestActor } from './request-context.ts';
 
 /** plan.md M0.5: the database refuses what the state machines and journals forbid, for any actor. */
@@ -156,6 +157,21 @@ describe('integrity triggers (migration 0002)', () => {
         (tx) => tx.message.update({ where: { id: m.message.id }, data: { readAt: new Date() } }),
       );
       expect(read.readAt).not.toBeNull();
+    });
+
+    it('lets the recipient read and report, and only an admin hide', async () => {
+      const update = (userId: string, role: 'customer' | 'admin', data: Prisma.MessageUpdateInput) =>
+        withRequestContext(prisma, { kind: 'user', userId, role }, (tx) =>
+          tx.message.update({ where: { id: m.message.id }, data }),
+        );
+      const { seller, buyer, admin } = m.users;
+      await expect(update(seller.id, 'customer', { readAt: null })).rejects.toThrow(/only the recipient/);
+      await expect(update(seller.id, 'customer', { reported: false })).rejects.toThrow(/only the recipient/);
+      for (const { id } of [seller, buyer]) {
+        await expect(update(id, 'customer', { hiddenAt: new Date() })).rejects.toThrow(/only an admin/);
+      }
+      expect((await update(buyer.id, 'customer', { reported: true })).reported).toBe(true);
+      expect((await update(admin.id, 'admin', { hiddenAt: new Date() })).hiddenAt).not.toBeNull();
     });
   });
 

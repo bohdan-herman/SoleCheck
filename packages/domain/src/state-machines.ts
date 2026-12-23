@@ -34,6 +34,15 @@ export function isPublicListing(status: ListingState): boolean {
   return status === 'active' || status === 'sold';
 }
 
+/**
+ * What the other side of a chat is told about a listing. That it is off sale,
+ * but not whether it is being checked again or was rejected (D2-10); the same
+ * rule as in `app.chat_listing` (migration 0007).
+ */
+export function listingStatusForBuyer(status: ListingState): ListingState {
+  return isPublicListing(status) ? status : 'withdrawn';
+}
+
 /** A listing without orders may be deleted by its seller in these statuses (§ 6.1). */
 export function isDeletableListing(status: ListingState): boolean {
   return status === 'draft' || status === 'rejected' || status === 'withdrawn';

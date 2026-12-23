@@ -7,3 +7,4 @@ export * from './system.ts';
 export * from './catalog.ts';
 export * from './ai.ts';
 export * from './auth.ts';
+export * from './chat.ts';

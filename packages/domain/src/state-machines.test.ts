@@ -8,6 +8,7 @@ import {
   isPublicListing,
   LISTING_ACTORS,
   LISTING_STATUSES,
+  listingStatusForBuyer,
 } from './state-machines.ts';
 
 /** The table of architecture.md § 6.1, written out by hand; every other combination is refused. */
@@ -41,6 +42,17 @@ describe('listing state machine (architecture.md § 6.1)', () => {
   it('knows which statuses are public and which may be deleted', () => {
     expect(LISTING_STATUSES.filter(isPublicListing)).toEqual(['active', 'sold']);
     expect(LISTING_STATUSES.filter(isDeletableListing)).toEqual(['draft', 'rejected', 'withdrawn']);
+  });
+
+  it('tells a buyer only that a pair is off sale, never why (D2-10)', () => {
+    expect(LISTING_STATUSES.map(listingStatusForBuyer)).toEqual([
+      'withdrawn',
+      'withdrawn',
+      'active',
+      'sold',
+      'withdrawn',
+      'withdrawn',
+    ]);
   });
 });
 

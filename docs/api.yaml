@@ -965,7 +965,6 @@ paths:
     get:
       tags: [chat]
       operationId: listConversations
-      x-not-implemented-yet: M4.1
       summary: Мои конверсации (как покупатель и как продавец), по last_message_at убыв.
       parameters:
         - $ref: '#/components/parameters/Cursor'
@@ -985,7 +984,6 @@ paths:
     post:
       tags: [chat]
       operationId: openConversation
-      x-not-implemented-yet: M4.1
       summary: Получить или создать конверсацию покупателя по объявлению (одна на пару и объявление)
       requestBody:
         required: true
@@ -1027,7 +1025,6 @@ paths:
     get:
       tags: [chat]
       operationId: getConversation
-      x-not-implemented-yet: M4.1
       summary: Конверсация
       responses:
         '200':
@@ -1044,7 +1041,6 @@ paths:
     get:
       tags: [chat]
       operationId: listMessages
-      x-not-implemented-yet: M4.1
       summary: Сообщения. По умолчанию новые первыми (cursor назад); `after` — догрузка новых после переподключения
       parameters:
         - name: after
@@ -1069,7 +1065,6 @@ paths:
     post:
       tags: [chat]
       operationId: sendMessage
-      x-not-implemented-yet: M4.1
       summary: Отправить сообщение (идемпотентно по clientMessageId)
       requestBody:
         required: true
@@ -1158,7 +1153,6 @@ paths:
     post:
       tags: [chat]
       operationId: markConversationRead
-      x-not-implemented-yet: M4.1
       summary: Отметить входящие до lastMessageId включительно как прочитанные
       requestBody:
         required: true

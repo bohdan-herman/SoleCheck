@@ -7,6 +7,7 @@ import { adminRoutes } from './routes/admin.ts';
 import { authRoutes } from './routes/auth.ts';
 import { betterAuthCallbackRoutes } from './routes/better-auth.ts';
 import { catalogRoutes } from './routes/catalog.ts';
+import { conversationRoutes } from './routes/chat.ts';
 import { configRoutes } from './routes/config.ts';
 import { healthRoutes } from './routes/health.ts';
 import { listingRoutes } from './routes/listings.ts';
@@ -57,6 +58,7 @@ export const app = new Hono<AppEnv>()
   .route(`${API_BASE_PATH}/listings`, listingRoutes)
   .route(`${API_BASE_PATH}/listings`, listingPhotoRoutes)
   .route(`${API_BASE_PATH}/media`, mediaRoutes)
+  .route(`${API_BASE_PATH}/conversations`, conversationRoutes)
   .route(`${API_BASE_PATH}/admin`, adminRoutes)
   .route(`${BETTER_AUTH_BASE_PATH}/callback`, betterAuthCallbackRoutes)
   .notFound(notFound)

@@ -24,6 +24,8 @@ export const POLICIES = {
   'listing.submit': { roles: EVERY_USER, verifiedEmail: true },
   // Editing, photos, withdrawing and deleting: api.yaml documents no 403 there.
   'listing.manage': { roles: EVERY_USER, verifiedEmail: false },
+  // Reading one's conversations, photos for them and reports: api.yaml documents no 403 there.
+  'conversation.use': { roles: EVERY_USER, verifiedEmail: false },
   'conversation.create': { roles: EVERY_USER, verifiedEmail: true },
   'message.send': { roles: EVERY_USER, verifiedEmail: true },
   'checkout.create': { roles: EVERY_USER, verifiedEmail: true },

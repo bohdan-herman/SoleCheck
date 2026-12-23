@@ -441,7 +441,7 @@
   `features/ai-check/useCheckResult.ts`): тексты P5 уже обещают «dáme vám vědět». Опрос раз в 5 с
   остаётся запасным.
 
-**M4.1 · Конверсации и сообщения (REST)** (1 д)
+[x] **M4.1 · Конверсации и сообщения (REST)** (1 д)
 - *Зависит от:* M2.4, M1.2
 - *Файлы:* `server/chat/{conversations.ts,messages.ts,read.ts}`, `routes/chat.ts`.
 - *Критерии:* get-or-create (одна на `listing × buyer`), свой листинг → 422; отправка идемпотентна

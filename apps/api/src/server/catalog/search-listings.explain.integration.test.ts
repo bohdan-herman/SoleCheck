@@ -1,8 +1,7 @@
 import { SearchListingsQuery } from '@solecheck/contracts';
 import { afterAll, describe, expect, it } from 'vitest';
-import { z } from 'zod';
-import type { Prisma } from '../../generated/prisma/client.ts';
 import { ownerPrisma } from '../../test/db.ts';
+import { explain, type Plan } from '../../test/explain.ts';
 import type { Tx } from '../db/request-context.ts';
 import { encodeCursor } from './cursor.ts';
 import { buildListingSearch } from './search-listings.ts';
@@ -14,29 +13,6 @@ import { buildListingSearch } from './search-listings.ts';
  */
 const owner = ownerPrisma();
 afterAll(() => owner.$disconnect());
-
-type Plan = {
-  'Node Type': string;
-  'Relation Name'?: string | undefined;
-  'Index Name'?: string | undefined;
-  Plans?: Plan[] | undefined;
-};
-const PlanNode: z.ZodType<Plan> = z.lazy(() =>
-  z.object({
-    'Node Type': z.string(),
-    'Relation Name': z.string().optional(),
-    'Index Name': z.string().optional(),
-    Plans: z.array(PlanNode).optional(),
-  }),
-);
-const Explained = z.tuple([z.object({ 'QUERY PLAN': z.tuple([z.object({ Plan: PlanNode })]) })]);
-
-const flatten = (node: Plan): Plan[] => [node, ...(node.Plans ?? []).flatMap(flatten)];
-
-async function explain(tx: Tx, statement: Prisma.Sql): Promise<Plan[]> {
-  const rows = await tx.$queryRaw`explain (format json) ${statement}`;
-  return flatten(Explained.parse(rows)[0]['QUERY PLAN'][0].Plan);
-}
 
 async function insertListings(tx: Tx): Promise<void> {
   // Status guards, foreign keys and photos do not matter to the planner.
