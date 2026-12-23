@@ -1,7 +1,9 @@
 import { readAuthConfig, type AuthConfig } from './auth/config.ts';
 import { createAuth, type Auth, type GoogleIdentity } from './auth/better-auth.ts';
 import { createPrismaClient, type AppPrismaClient } from './db/client.ts';
+import type { Delivery } from './notify/delivery.ts';
 import { createMailer, type Mailer } from './notify/mailer.ts';
+import { createHub } from './realtime/hub.ts';
 
 /**
  * What one request may need, built on first use: `/health` never opens a
@@ -40,6 +42,11 @@ export class RequestServices {
       this.googleIdentity = identity;
     });
     return this.#auth;
+  }
+
+  /** For telling people about what has just been committed. */
+  get delivery(): Delivery {
+    return { prisma: this.prisma, hub: createHub(this.env.USER_HUB) };
   }
 
   /** Work the response does not wait for, but which still needs this request's connection. */

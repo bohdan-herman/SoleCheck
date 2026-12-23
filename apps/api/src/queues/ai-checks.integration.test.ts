@@ -14,6 +14,7 @@ import { readAiConfig } from '../server/ai/config.ts';
 import { mockModel, ModelTimeoutError, type VisionModel } from '../server/ai/model-client.ts';
 import type { AiCheckMessage } from '../server/ai/queue-message.ts';
 import { withSystemContext } from '../server/db/request-context.ts';
+import { createHub } from '../server/realtime/hub.ts';
 import { callApi } from '../test/api.ts';
 import { apiJson } from '../test/auth.ts';
 import { testPrisma } from '../test/db.ts';
@@ -73,6 +74,7 @@ async function deliver(queue: string, ...bodies: unknown[]) {
 
 const deps = (model: VisionModel): AiCheckDeps => ({
   prisma,
+  delivery: { prisma, hub: createHub(env.USER_HUB) },
   bucket: env.MEDIA,
   model,
   config: readAiConfig(env),

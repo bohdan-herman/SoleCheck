@@ -457,7 +457,7 @@
   админ при жалобе; неиспользованные ключи удаляются Cron через 24 ч.
 - *Тесты:* workerd + integration.
 
-**M4.3 · Durable Object `UserHub` и тикеты** (1 д)
+[x] **M4.3 · Durable Object `UserHub` и тикеты** (1 д)
 - *Зависит от:* M4.1, S5
 - *Файлы:* `src/durable/user-hub.ts`, `routes/realtime.ts`, `server/chat/fanout.ts`,
   `packages/contracts/src/realtime.ts`, `wrangler.jsonc` (durable_objects, migrations).

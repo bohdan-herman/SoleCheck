@@ -444,7 +444,6 @@ paths:
     get:
       tags: [me]
       operationId: getBadges
-      x-not-implemented-yet: M7.4
       summary: Счётчики для бейджей вкладок
       responses:
         '200':
@@ -1214,7 +1213,6 @@ paths:
     post:
       tags: [realtime]
       operationId: createRealtimeTicket
-      x-not-implemented-yet: M4.3
       summary: Одноразовый тикет (60 с) для подключения к WebSocket
       requestBody:
         required: true
@@ -1245,7 +1243,6 @@ paths:
     get:
       tags: [realtime]
       operationId: connectRealtime
-      x-not-implemented-yet: M4.3
       security: []
       summary: WebSocket upgrade (протокол — architecture.md § 11.3)
       parameters:

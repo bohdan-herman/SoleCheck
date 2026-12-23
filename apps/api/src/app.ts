@@ -14,6 +14,7 @@ import { listingRoutes } from './routes/listings.ts';
 import { listingPhotoRoutes } from './routes/listings-photos.ts';
 import { meRoutes } from './routes/me.ts';
 import { mediaRoutes } from './routes/media.ts';
+import { realtimeRoutes } from './routes/realtime.ts';
 import { API_BASE_PATH } from './server/http/paths.ts';
 import { errorResponse, notFound, onError } from './server/security/errors.ts';
 import { securityHeaders } from './server/security/headers.ts';
@@ -62,6 +63,7 @@ export const app = new Hono<AppEnv>()
   .route(`${API_BASE_PATH}/listings`, listingPhotoRoutes)
   .route(`${API_BASE_PATH}/media`, mediaRoutes)
   .route(`${API_BASE_PATH}/conversations`, conversationRoutes)
+  .route(`${API_BASE_PATH}/realtime`, realtimeRoutes)
   .route(`${API_BASE_PATH}/admin`, adminRoutes)
   .route(`${BETTER_AUTH_BASE_PATH}/callback`, betterAuthCallbackRoutes)
   .notFound(notFound)

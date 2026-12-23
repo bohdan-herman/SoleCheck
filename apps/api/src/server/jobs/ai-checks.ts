@@ -2,6 +2,7 @@ import { giveUpCheck } from '../ai/check.ts';
 import { enqueueAiChecks } from '../ai/queue-message.ts';
 import type { AppPrismaClient } from '../db/client.ts';
 import { withSystemContext } from '../db/request-context.ts';
+import type { Delivery } from '../notify/delivery.ts';
 import { log } from '../security/log.ts';
 
 /** A message is normally picked up within seconds; after this long it probably never reached the queue. */
@@ -44,8 +45,8 @@ export const STUCK_AFTER_MS = 30 * 60_000;
  * in the middle or the retry got lost. A person takes over; asking the model
  * again could go on, and cost, forever.
  */
-export async function giveUpStuckChecks(prisma: AppPrismaClient, now = new Date()): Promise<void> {
-  const stuck = await withSystemContext(prisma, (tx) =>
+export async function giveUpStuckChecks(delivery: Delivery, now = new Date()): Promise<void> {
+  const stuck = await withSystemContext(delivery.prisma, (tx) =>
     tx.aiCheck.findMany({
       where: {
         status: { in: ['queued', 'running'] },
@@ -57,5 +58,5 @@ export async function giveUpStuckChecks(prisma: AppPrismaClient, now = new Date(
       take: MAX_PER_RUN,
     }),
   );
-  for (const { id, listingId } of stuck) await giveUpCheck(prisma, { aiCheckId: id, listingId });
+  for (const { id, listingId } of stuck) await giveUpCheck(delivery, { aiCheckId: id, listingId });
 }

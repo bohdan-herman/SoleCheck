@@ -1,5 +1,5 @@
 import type { Me, ResetPasswordInput } from '@solecheck/contracts';
-import { withRequestContext } from '../db/request-context.ts';
+import { withRequestContext, withSystemContext } from '../db/request-context.ts';
 import { ApiError } from '../security/errors.ts';
 import type { RequestServices } from '../services.ts';
 import { actorOf, type AuthContext } from './context.ts';
@@ -77,14 +77,19 @@ export async function forgotPassword(services: RequestServices, email: string): 
   if (!(await sendCode(services, email.toLowerCase(), 'forget-password'))) throw quotaSpent();
 }
 
-/** `POST /auth/password/reset` → every session of the user is revoked (Better Auth option). */
+/** `POST /auth/password/reset` → every session of the user is revoked (Better Auth option), and their sockets close. */
 export async function resetPassword(services: RequestServices, input: ResetPasswordInput): Promise<void> {
   assertStrongPassword(input.newPassword);
+  const email = input.email.toLowerCase();
   try {
     await services.auth.api.resetPasswordEmailOTP({
-      body: { email: input.email.toLowerCase(), otp: input.code, password: input.newPassword },
+      body: { email, otp: input.code, password: input.newPassword },
     });
   } catch (error) {
     throw otpError(error) ?? error;
   }
+  const user = await withSystemContext(services.prisma, (tx) =>
+    tx.user.findFirst({ where: { email }, select: { id: true } }),
+  );
+  if (user) await services.delivery.hub.disconnectAll(user.id);
 }

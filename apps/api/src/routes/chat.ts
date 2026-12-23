@@ -18,6 +18,7 @@ import {
   openConversation,
   type ChatContext,
 } from '../server/chat/conversations.ts';
+import { announceMessage, announceRead } from '../server/chat/fanout.ts';
 import { assertOwnUpload, saveChatImage } from '../server/chat/images.ts';
 import { findSent, listMessages, sendMessage } from '../server/chat/messages.ts';
 import { assertParticipant } from '../server/chat/participants.ts';
@@ -84,7 +85,9 @@ export const conversationRoutes = new Hono<AppEnv>()
     const id = resourceId(c.req.param('conversationId'));
     const input = await parseJsonBody(c, SendMessageInput);
     await assertSendableImage(c, id, input);
-    const { message, created } = await asUser(c, (tx, ctx) => sendMessage(tx, ctx, id, input));
+    const { message, created, recipientId } = await asUser(c, (tx, ctx) => sendMessage(tx, ctx, id, input));
+    const services = c.get('services');
+    if (created) services.defer(announceMessage(services.delivery, message, recipientId));
     return c.json(message, created ? 201 : 200);
   })
   .post(
@@ -106,6 +109,12 @@ export const conversationRoutes = new Hono<AppEnv>()
   .post('/:conversationId/read', apiRateLimit, requirePolicy('conversation.use'), async (c) => {
     const id = resourceId(c.req.param('conversationId'));
     const { lastMessageId } = await parseJsonBody(c, MarkReadInput);
-    await asUser(c, (tx, ctx) => markRead(tx, ctx.userId, id, lastMessageId));
+    const { userId } = authOf(c);
+    const { counterpartId, readAt } = await asUser(c, (tx) => markRead(tx, userId, id, lastMessageId));
+    if (readAt !== null) {
+      const services = c.get('services');
+      const read = { conversationId: id, readerId: userId, counterpartId, lastMessageId, readAt };
+      services.defer(announceRead(services.delivery, read));
+    }
     return c.body(null, 204);
   });

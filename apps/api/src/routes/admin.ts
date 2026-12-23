@@ -6,6 +6,7 @@ import { actorOf, authOf, requireAuth } from '../server/auth/context.ts';
 import { requirePolicy } from '../server/auth/policies.ts';
 import type { DetailContext } from '../server/catalog/listing-detail.ts';
 import { withRequestContext, type Tx } from '../server/db/request-context.ts';
+import { announceCheck, announceListing } from '../server/listings/announce.ts';
 import { parseJsonBody, parseQuery, resourceId } from '../server/http/validate.ts';
 import { idempotencyKey, idempotently } from '../server/security/idempotency.ts';
 import { apiRateLimit } from '../server/security/rate-limit.ts';
@@ -36,12 +37,23 @@ export const adminRoutes = new Hono<AppEnv>()
     const key = idempotencyKey(c);
     const decision = await parseJsonBody(c, AiReviewDecision);
     const route = 'POST /admin/ai-reviews/{aiCheckId}/decision';
-    // TODO(M4): UserHub.notify(seller, ai_check.updated) and the push message; until then P5 polls.
-    return c.json(
-      await asAdmin(c, (tx, _ctx, userId) =>
-        idempotently(tx, { userId, key, route, input: { aiCheckId, ...decision } }, AiCheck, () =>
-          decideAiReview(tx, userId, aiCheckId, decision),
-        ),
-      ),
-    );
+    const { check, isNew } = await asAdmin(c, async (tx, _ctx, userId) => {
+      let isNew = false;
+      const check = await idempotently(
+        tx,
+        { userId, key, route, input: { aiCheckId, ...decision } },
+        AiCheck,
+        () => {
+          isNew = true;
+          return decideAiReview(tx, userId, aiCheckId, decision);
+        },
+      );
+      return { check, isNew };
+    });
+    const services = c.get('services');
+    if (isNew) {
+      services.defer(announceCheck(services.delivery, aiCheckId));
+      services.defer(announceListing(services.delivery, check.listingId));
+    }
+    return c.json(check);
   });

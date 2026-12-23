@@ -34,4 +34,6 @@ export async function changePassword(
     await tx.authAccount.update({ where: { id: account.id }, data: { password: hash } });
     await tx.authSession.deleteMany({ where: { userId: ctx.userId, id: { not: ctx.sessionId } } });
   });
+  // This device's socket as well: it comes back at once with a new ticket, the others cannot get one.
+  await services.delivery.hub.disconnectAll(ctx.userId);
 }

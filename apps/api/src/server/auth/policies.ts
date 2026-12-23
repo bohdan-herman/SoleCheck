@@ -28,6 +28,7 @@ export const POLICIES = {
   'conversation.use': { roles: EVERY_USER, verifiedEmail: false },
   'conversation.create': { roles: EVERY_USER, verifiedEmail: true },
   'message.send': { roles: EVERY_USER, verifiedEmail: true },
+  'realtime.connect': { roles: EVERY_USER, verifiedEmail: false },
   'checkout.create': { roles: EVERY_USER, verifiedEmail: true },
   'admin.access': { roles: ['admin'], verifiedEmail: false },
 } as const satisfies Record<string, Rule>;

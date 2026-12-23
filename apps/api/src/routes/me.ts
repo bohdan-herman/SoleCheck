@@ -6,6 +6,7 @@ import { getMe, updateMe } from '../server/auth/me.ts';
 import { requirePolicy } from '../server/auth/policies.ts';
 import { withRequestContext } from '../server/db/request-context.ts';
 import { parseJsonBody, parseQuery } from '../server/http/validate.ts';
+import { getBadges } from '../server/notify/badges.ts';
 import { listMyListings } from '../server/listings/mine.ts';
 import { apiRateLimit } from '../server/security/rate-limit.ts';
 
@@ -27,6 +28,14 @@ export const meRoutes = new Hono<AppEnv>()
     return c.json(
       await withRequestContext(c.get('services').prisma, actorOf(ctx), (tx) =>
         updateMe(tx, ctx.userId, input),
+      ),
+    );
+  })
+  .get('/badges', requirePolicy('me.read'), async (c) => {
+    const ctx = authOf(c);
+    return c.json(
+      await withRequestContext(c.get('services').prisma, actorOf(ctx), (tx) =>
+        getBadges(tx, ctx.userId, ctx.role),
       ),
     );
   })

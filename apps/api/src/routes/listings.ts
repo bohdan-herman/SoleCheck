@@ -10,6 +10,7 @@ import { getListingDetail, type DetailContext } from '../server/catalog/listing-
 import { searchListings } from '../server/catalog/search-listings.ts';
 import { withRequestContext, type Tx } from '../server/db/request-context.ts';
 import { ifMatchVersion, parseJsonBody, parseQuery, resourceId } from '../server/http/validate.ts';
+import { announceCheck, announceListing } from '../server/listings/announce.ts';
 import { createListing } from '../server/listings/create.ts';
 import { deleteListing } from '../server/listings/delete.ts';
 import { reopenListing, unsubmitListing, withdrawListing } from '../server/listings/lifecycle.ts';
@@ -28,6 +29,12 @@ function asSeller<T>(
   const auth = authOf(c);
   const ctx = { actor: actorOf(auth), publicApiUrl: c.get('config').PUBLIC_API_URL };
   return withRequestContext(c.get('services').prisma, ctx.actor, (tx) => fn(tx, ctx, auth.userId));
+}
+
+/** A pair has left the shop: whoever talks about it learns it once the response is out. */
+function announceAfter(c: Context<AppEnv>, listingId: string): void {
+  const services = c.get('services');
+  services.defer(announceListing(services.delivery, listingId));
 }
 
 /** Listings as buyers see them (api.yaml tag `catalog`), open without signing in (D2-11). */
@@ -84,6 +91,8 @@ const sellingRoutes = new Hono<AppEnv>()
     const config = readAiConfig(c.env);
     const check = await asSeller(c, (tx, _ctx, sellerId) => submitListing(tx, sellerId, listingId, config));
     await enqueueAiChecks(c.env.AI_CHECKS_QUEUE, [{ aiCheckId: check.id, listingId }]);
+    const services = c.get('services');
+    services.defer(announceCheck(services.delivery, check.id));
     return c.json(check, 202);
   })
   .get('/:listingId/ai-checks', requireAuth, apiRateLimit, async (c) => {
@@ -102,12 +111,14 @@ const sellingRoutes = new Hono<AppEnv>()
     const listingId = resourceId(c.req.param('listingId'));
     const listing = await asSeller(c, (tx, ctx, sellerId) => withdrawListing(tx, ctx, sellerId, listingId));
     await forgetVisibility(c.env.CACHE, listingId);
+    announceAfter(c, listingId);
     return c.json(listing);
   })
   .post('/:listingId/reopen', requireAuth, apiRateLimit, requirePolicy('listing.manage'), async (c) => {
     const listingId = resourceId(c.req.param('listingId'));
     const listing = await asSeller(c, (tx, ctx, sellerId) => reopenListing(tx, ctx, sellerId, listingId));
     await forgetVisibility(c.env.CACHE, listingId);
+    announceAfter(c, listingId);
     return c.json(listing);
   });
 

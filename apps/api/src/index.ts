@@ -13,10 +13,10 @@ export default {
   /** Every 5 minutes; expired reservations, auto-delivery and reconciliation join in M5 and M6. */
   async scheduled(_controller, env) {
     const services = new RequestServices(env);
-    const { prisma } = services;
+    const { prisma, delivery } = services;
     try {
       await runJobs([
-        ['give_up_stuck_checks', () => giveUpStuckChecks(prisma)],
+        ['give_up_stuck_checks', () => giveUpStuckChecks(delivery)],
         ['resend_lost_checks', () => resendLostChecks(prisma, env.AI_CHECKS_QUEUE)],
         ['remove_unsent_images', () => removeUnsentImages({ prisma, bucket: env.MEDIA, cache: env.CACHE })],
       ]);

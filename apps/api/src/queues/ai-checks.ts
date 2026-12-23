@@ -48,16 +48,18 @@ async function withServices(env: Env, run: (services: RequestServices) => Promis
 export async function consumeAiChecks(batch: MessageBatch, env: Env): Promise<void> {
   const config = readAiConfig(env);
   const model = createVisionModel(env, config);
-  await withServices(env, ({ prisma }) =>
-    eachMessage(batch, (message) => runAiCheck({ prisma, bucket: env.MEDIA, model, config }, message)),
+  await withServices(env, ({ prisma, delivery }) =>
+    eachMessage(batch, (message) =>
+      runAiCheck({ prisma, delivery, bucket: env.MEDIA, model, config }, message),
+    ),
   );
 }
 
 /** Its dead letters: whatever went wrong, a person decides. */
 export async function consumeDeadAiChecks(batch: MessageBatch, env: Env): Promise<void> {
-  await withServices(env, ({ prisma }) =>
+  await withServices(env, ({ delivery }) =>
     eachMessage(batch, async (message) => {
-      await giveUpCheck(prisma, message);
+      await giveUpCheck(delivery, message);
       return { retryAfterSeconds: null };
     }),
   );

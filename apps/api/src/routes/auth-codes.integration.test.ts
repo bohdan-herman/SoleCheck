@@ -7,6 +7,7 @@ import { LogRedactedMailer, type MailMessage } from '../server/notify/mailer.ts'
 import { apiJson, randomIp, registerUser, STRONG_PASSWORD, uniqueEmail } from '../test/auth.ts';
 import { testPrisma } from '../test/db.ts';
 import { createUser } from '../test/fixtures.ts';
+import { connect, eventually } from '../test/sockets.ts';
 import { TEST_BINDINGS } from '../../vitest.shared.ts';
 
 /**
@@ -164,12 +165,16 @@ describe('password reset', () => {
     const other = await signIn(email, password);
     await apiJson('/auth/password/forgot', { email });
     const newPassword = 'Zelene-Boty-Na-Strese-42';
+    const device = await connect(token);
     const res = await apiJson('/auth/password/reset', {
       email,
       code: lastCode(email, 'password_reset'),
       newPassword,
     });
     expect(res.status).toBe(204);
+    await eventually(() => {
+      expect(device.close?.code).toBe(4401);
+    });
     expect((await apiJson('/auth/logout', {}, { token })).status).toBe(401);
     expect((await apiJson('/auth/logout', {}, { token: other.session?.token ?? '' })).status).toBe(401);
     expect((await signIn(email, password)).status).toBe(401);

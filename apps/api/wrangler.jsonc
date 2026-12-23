@@ -25,6 +25,9 @@
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,
+    // Cloudflare's own line per invocation has the whole URL, and that of a WebSocket carries
+    // its ticket (§ 11.2). Ours (server/security/log.ts) has the route pattern only.
+    "logs": { "enabled": true, "invocation_logs": false },
   },
 
   // Postgres (Neon branch prod) as role solecheck_app through Hyperdrive, caching

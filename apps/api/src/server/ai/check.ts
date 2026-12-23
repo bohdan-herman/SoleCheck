@@ -9,7 +9,9 @@ import {
 import { Buffer } from 'node:buffer';
 import type { AppPrismaClient } from '../db/client.ts';
 import { withSystemContext, type Tx } from '../db/request-context.ts';
+import { announceCheck, announceListing } from '../listings/announce.ts';
 import { transitionListing } from '../listings/transition.ts';
+import type { Delivery } from '../notify/delivery.ts';
 import { log } from '../security/log.ts';
 import type { AiConfig } from './config.ts';
 import type { VisionModel } from './model-client.ts';
@@ -25,6 +27,8 @@ import { askModel } from './run.ts';
  */
 export type AiCheckDeps = {
   prisma: AppPrismaClient;
+  /** The seller may have P5 open, waiting. */
+  delivery: Delivery;
   bucket: R2Bucket;
   model: VisionModel;
   config: AiConfig;
@@ -174,36 +178,40 @@ async function saveResult(
 
 /** After a failed attempt: back to the queue, or to a person once the attempts are used up. */
 async function saveFailure(
-  prisma: AppPrismaClient,
+  delivery: Delivery,
   { aiCheckId, listingId }: AiCheckMessage,
   attempt: number,
 ): Promise<AiCheckOutcome> {
   const delay = RETRY_DELAYS_SECONDS[attempt - 1];
   if (delay === undefined) {
-    await giveUpCheck(prisma, { aiCheckId, listingId });
+    await giveUpCheck(delivery, { aiCheckId, listingId });
     return DONE;
   }
-  const { count } = await withSystemContext(prisma, (tx) =>
+  const { count } = await withSystemContext(delivery.prisma, (tx) =>
     tx.aiCheck.updateMany({
       where: { id: aiCheckId, listingId, status: 'running' },
       data: { status: 'queued' },
     }),
   );
-  return count === 1 ? { retryAfterSeconds: delay } : DONE;
+  if (count === 0) return DONE;
+  await announceCheck(delivery, aiCheckId);
+  return { retryAfterSeconds: delay };
 }
 
 /** An unfinished check becomes the administrators' work (`ai_failed`); a finished one stays as it is. */
 export async function giveUpCheck(
-  prisma: AppPrismaClient,
+  delivery: Delivery,
   { aiCheckId, listingId }: AiCheckMessage,
 ): Promise<void> {
-  const { count } = await withSystemContext(prisma, (tx) =>
+  const { count } = await withSystemContext(delivery.prisma, (tx) =>
     tx.aiCheck.updateMany({
       where: { id: aiCheckId, listingId, status: { in: ['queued', 'running'] } },
       data: { status: 'needs_review', reviewReason: 'ai_failed', completedAt: new Date() },
     }),
   );
-  if (count === 1) log('error', { event: 'ai_check_gave_up', aiCheckId });
+  if (count === 0) return;
+  log('error', { event: 'ai_check_gave_up', aiCheckId });
+  await announceCheck(delivery, aiCheckId);
 }
 
 function countFilteredTexts(output: AiCheckOutput): number {
@@ -213,9 +221,10 @@ function countFilteredTexts(output: AiCheckOutput): number {
 }
 
 export async function runAiCheck(deps: AiCheckDeps, message: AiCheckMessage): Promise<AiCheckOutcome> {
-  const { prisma, bucket, model, config } = deps;
+  const { prisma, delivery, bucket, model, config } = deps;
   const claimed = await claimCheck(prisma, message, config);
   if (!claimed) return DONE;
+  await announceCheck(delivery, message.aiCheckId);
 
   // Neither photos nor anything the model said: only ids, numbers and codes (§ 13.5).
   const about = {
@@ -236,7 +245,8 @@ export async function runAiCheck(deps: AiCheckDeps, message: AiCheckMessage): Pr
     log('info', { event: 'ai_calls', ...about, count: calls, outcome, durationMs });
     const filtered = countFilteredTexts(output);
     if (filtered > 0) log('info', { event: 'ai_text_filtered', ...about, count: filtered });
-    // TODO(M4): UserHub.notify(seller, ai_check.updated) and the push message; until then P5 polls.
+    if (outcome !== 'discarded') await announceCheck(delivery, message.aiCheckId);
+    if (outcome === 'published') await announceListing(delivery, message.listingId);
     return DONE;
   } catch (error) {
     log('warn', {
@@ -247,6 +257,6 @@ export async function runAiCheck(deps: AiCheckDeps, message: AiCheckMessage): Pr
       errorName: error instanceof Error ? error.name : 'unknown',
       durationMs: Date.now() - started,
     });
-    return saveFailure(prisma, message, claimed.attempt);
+    return saveFailure(delivery, message, claimed.attempt);
   }
 }

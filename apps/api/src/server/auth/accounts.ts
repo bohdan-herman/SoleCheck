@@ -87,7 +87,7 @@ export async function login(
 
 /**
  * `POST /auth/logout`: revokes the current session and forgets this device's
- * push token. Closing the device's WebSocket arrives with the UserHub (M4.3).
+ * push token. Its WebSocket closes once the session is gone, so it cannot come back.
  */
 export async function logout(services: RequestServices, ctx: AuthContext, input: LogoutInput): Promise<void> {
   const { pushToken } = input;
@@ -99,4 +99,5 @@ export async function logout(services: RequestServices, ctx: AuthContext, input:
   await withSystemContext(services.prisma, (tx) =>
     tx.authSession.deleteMany({ where: { id: ctx.sessionId, userId: ctx.userId } }),
   );
+  await services.delivery.hub.disconnectSession(ctx.userId, ctx.sessionId);
 }
