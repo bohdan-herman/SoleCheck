@@ -1,7 +1,7 @@
-import type { AdminReportItem, ResolveReportInput } from '@solecheck/contracts';
+import type { AdminReportItem, ReportStatus, ResolveReportInput } from '@solecheck/contracts';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { fetchReport, fetchReports, resolveReport } from '../../api/admin';
 import { ApiError } from '../../api/client';
 import { errorNotice } from '../../api/error-notice';
@@ -14,31 +14,22 @@ const ALREADY_RESOLVED = 'Toto hlášení už vyřídil jiný administrátor.';
 
 export type ReportTab = 'open' | 'closed';
 
-/**
- * The queue of open reports, or the closed ones from the newest. The API has
- * two closed statuses and filters by one, so for those all are asked for and
- * the open ones left out here.
- */
+const STATUSES: Readonly<Record<ReportTab, readonly ReportStatus[]>> = {
+  open: ['open'],
+  closed: ['resolved', 'message_hidden'],
+};
+
+/** The queue of open reports, or the closed ones from the newest. */
 export function useReports(tab: ReportTab) {
   const { state, withToken } = useSession();
   const query = useInfiniteQuery({
     queryKey: [REPORTS, visitorKey(state), tab],
-    queryFn: ({ pageParam }) =>
-      withToken((token) => fetchReports(token, tab === 'open' ? 'open' : null, pageParam)),
+    queryFn: ({ pageParam }) => withToken((token) => fetchReports(token, STATUSES[tab], pageParam)),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
   });
-  const reports: AdminReportItem[] = (query.data?.pages ?? [])
-    .flatMap((page) => page.items)
-    .filter(({ report }) => (report.status === 'open') === (tab === 'open'));
-
-  // A page of nothing but open ones leaves nothing to scroll: go on until there is something.
-  const { hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } = query;
-  const isLooking = reports.length === 0 && hasNextPage && !isFetchNextPageError;
-  useEffect(() => {
-    if (isLooking && !isFetching) void fetchNextPage();
-  }, [fetchNextPage, isFetching, isLooking]);
-  return { query, reports, isLoading: query.isPending || isLooking };
+  const reports: AdminReportItem[] = (query.data?.pages ?? []).flatMap((page) => page.items);
+  return { query, reports };
 }
 
 export function useReport(reportId: string) {

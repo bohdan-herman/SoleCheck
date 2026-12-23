@@ -49,8 +49,8 @@ afterEach(async () => {
   fetchMock.mockReset();
 });
 
-/** The reports in memory, `pageSize` at a time, as the API gives them: by one status, or all. */
-function reportsServer(reports: AdminReportItem[], pageSize = 20) {
+/** The reports in memory, as the API gives them: those of the statuses asked for. */
+function reportsServer(reports: AdminReportItem[]) {
   const server = { reports, refusal: null as Response | null };
   const decisions: { id: string; body: unknown }[] = [];
   fetchMock.mockImplementation((input, init) => {
@@ -58,12 +58,9 @@ function reportsServer(reports: AdminReportItem[], pageSize = 20) {
     const path = pathname.replace('/api/v1', '');
     if (path === '/me') return Promise.resolve(json(200, ADMIN));
     if (path === '/admin/reports') {
-      const status = searchParams.get('status');
-      const start = Number(searchParams.get('cursor') ?? 0);
-      const all = server.reports.filter((item) => status === null || item.report.status === status);
-      const end = start + pageSize;
-      const nextCursor = all.length > end ? String(end) : null;
-      return Promise.resolve(json(200, { items: all.slice(start, end), nextCursor }));
+      const statuses = searchParams.getAll('status');
+      const items = server.reports.filter((item) => statuses.includes(item.report.status));
+      return Promise.resolve(json(200, { items, nextCursor: null }));
     }
     const [, id, resolution] = /^\/admin\/reports\/([^/]+)(\/resolve)?$/.exec(path) ?? [];
     const item = server.reports.find((other) => other.report.id === id);
@@ -109,9 +106,9 @@ describe('AD3', () => {
     expect(screen.queryByTestId(row(2))).toBeNull();
   });
 
-  it('finds the closed ones among all, also behind a page of open ones', async () => {
+  it('asks for both kinds of closed ones at once', async () => {
     const closed = [report(3, { status: 'resolved' }), report(4, { status: 'message_hidden' })];
-    reportsServer([report(1), report(2), ...closed], 2);
+    reportsServer([report(1), report(2), ...closed]);
     await renderRouter('./app', { initialUrl: '/admin/reports' });
     await shows(row(1));
     await fireEvent.press(screen.getByLabelText('Vyřízené'));

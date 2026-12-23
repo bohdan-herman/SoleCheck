@@ -67,7 +67,7 @@ export const adminRoutes = new Hono<AppEnv>()
     return c.json(check);
   })
   .get('/reports', async (c) => {
-    const query = parseQuery(c, AdminReportsQuery);
+    const query = parseQuery(c, AdminReportsQuery, ['status']);
     return c.json(
       await asAdmin(c, (tx, { publicApiUrl }, adminId) => listReports(tx, { adminId, publicApiUrl }, query)),
     );

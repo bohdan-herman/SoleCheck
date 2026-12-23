@@ -62,14 +62,15 @@ async function detail(reportId: string, token = admin.token) {
 const STARTED = new Date(Date.now() - 60_000).toISOString();
 
 /** The reports of this run, page by page: the local database keeps those of the earlier ones. */
-async function recent(status?: ReportStatus, token = admin.token, limit = 50) {
+async function recent(statuses: ReportStatus[] = [], token = admin.token, limit = 50) {
   const items: AdminReportItem[] = [];
   // Open ones start with the oldest, so the first page is asked for from the start of the run.
   const start = { key: STARTED.replace('Z', '000Z'), id: '00000000-0000-7000-8000-000000000000' };
-  let cursor = status === 'open' ? encodeCursor(await queryFingerprint({ status }), start) : null;
+  const isQueue = statuses.join() === 'open';
+  let cursor = isQueue ? encodeCursor(await queryFingerprint({ status: statuses }), start) : null;
   do {
     const query = new URLSearchParams({ limit: String(limit) });
-    if (status) query.set('status', status);
+    for (const status of statuses) query.append('status', status);
     if (cursor !== null) query.set('cursor', cursor);
     const body = await bodyOf(await get(`${LIST}?${query.toString()}`, token), 'get', LIST);
     const page = AdminReportsPage.parse(body);
@@ -159,13 +160,15 @@ describe('the queue of reports', () => {
     const ids = chats.map(({ reportId }) => reportId);
     const mine = (items: AdminReportItem[]) =>
       items.map((item) => item.report.id).filter((id) => ids.includes(id));
-    expect(mine(await recent('open', admin.token, 2))).toEqual(ids);
-    expect(mine(await recent(undefined, admin.token, 2))).toEqual([...ids].reverse());
+    expect(mine(await recent(['open'], admin.token, 2))).toEqual(ids);
+    expect(mine(await recent([], admin.token, 2))).toEqual([...ids].reverse());
     await resolved(ids[0] ?? '', 'resolve');
     await resolved(ids[1] ?? '', 'hide_message');
-    expect(mine(await recent('open'))).toEqual([ids[2]]);
-    expect(mine(await recent('resolved'))).toEqual([ids[0]]);
-    expect(mine(await recent('message_hidden'))).toEqual([ids[1]]);
+    expect(mine(await recent(['open']))).toEqual([ids[2]]);
+    expect(mine(await recent(['resolved']))).toEqual([ids[0]]);
+    expect(mine(await recent(['message_hidden']))).toEqual([ids[1]]);
+    // «Vyřízené»: both closed ones in one list, also page by page.
+    expect(mine(await recent(['resolved', 'message_hidden'], admin.token, 1))).toEqual([ids[1], ids[0]]);
     expect(await errorOf(await get(`${LIST}?status=dismissed`, admin.token))).toBe('400 validation_failed');
   });
 
@@ -180,7 +183,7 @@ describe('the queue of reports', () => {
       sender: { id: chat.seller.id },
       listingId: chat.listingId,
     });
-    expect((await recent('open')).find(({ report }) => report.id === reportId)).toEqual(item);
+    expect((await recent(['open'])).find(({ report }) => report.id === reportId)).toEqual(item);
     expect(JSON.stringify(item)).not.toContain('@example.test');
   });
 
@@ -195,7 +198,7 @@ describe('the queue of reports', () => {
     const before = await queue(seller.token);
     const { id: reportId } = await reported(message.id, buyer.token);
     expect(await queue(seller.token)).toBe(before);
-    expect((await recent('open', seller.token)).map(({ report }) => report.id)).not.toContain(reportId);
+    expect((await recent(['open'], seller.token)).map(({ report }) => report.id)).not.toContain(reportId);
     expect(await errorOf(await get(`${LIST}/${reportId}`, seller.token))).toBe('404 not_found');
     expect(await errorOf(await resolve(reportId, 'resolve', seller.token))).toBe('404 not_found');
     expect((await detail(reportId)).message.id).toBe(message.id);
@@ -220,7 +223,7 @@ describe('what an admin sees of a conversation', () => {
     expect((await detail(early.id)).context.map(({ body }) => body)).toEqual(
       [0, 1, 3, 4, 5, 6, 7].map((n) => `zpráva ${n}`),
     );
-    const listed = (await recent('open')).find(({ report }) => report.id === id);
+    const listed = (await recent(['open'])).find(({ report }) => report.id === id);
     expect(listed?.context).toEqual(context);
   });
 

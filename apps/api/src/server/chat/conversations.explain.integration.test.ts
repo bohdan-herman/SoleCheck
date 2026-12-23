@@ -67,8 +67,11 @@ describe('query plans of the chat', () => {
           plans.set('report context', await explain(tx, buildReportContext([at.id, crypto.randomUUID()])));
           plans.set(
             'open reports',
-            await explain(tx, buildReportKeys({ status: 'open', limit: 20 }, ME, null)),
+            await explain(tx, buildReportKeys({ status: ['open'], limit: 20 }, ME, null)),
           );
+          const closed = { status: ['resolved' as const, 'message_hidden' as const], limit: 20 };
+          plans.set('closed reports', await explain(tx, buildReportKeys(closed, ME, null)));
+          plans.set('more closed reports', await explain(tx, buildReportKeys(closed, ME, at)));
           throw ROLLBACK;
         },
         { timeout: 60_000 },
@@ -77,7 +80,7 @@ describe('query plans of the chat', () => {
         if (error !== ROLLBACK) throw error;
       });
 
-    expect(plans.size).toBe(6);
+    expect(plans.size).toBe(8);
     for (const [name, nodes] of plans) {
       for (const node of nodes)
         expect(node['Node Type'], `${name}: ${JSON.stringify(node)}`).not.toBe('Seq Scan');
@@ -91,6 +94,8 @@ describe('query plans of the chat', () => {
     expect(indexes('rows')).toContain('messages_conversation_id_id_idx');
     expect(indexes('rows')).toContain('messages_unread_idx');
     expect(indexes('open reports')).toContain('message_reports_open_idx');
+    expect(indexes('closed reports')).toContain('message_reports_closed_idx');
+    expect(indexes('more closed reports')).toContain('message_reports_closed_idx');
     expect(indexes('report context')).toContain('messages_conversation_id_id_idx');
   });
 });

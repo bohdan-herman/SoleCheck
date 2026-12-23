@@ -5,6 +5,7 @@ import type {
   Message,
   MessageReport,
   PublicUser,
+  ReportStatus,
   ResolveReportInput,
 } from '@solecheck/contracts';
 import { z } from 'zod';
@@ -68,21 +69,28 @@ async function toItems(
 const Timestamp = z.string().regex(/^20\d{2}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/);
 const Position = z.object({ key: Timestamp.pipe(z.iso.datetime()), id: z.uuid() });
 
+/**
+ * Written out, not sent as parameters: only so can the planner prove that a
+ * query fits one of the two partial indexes.
+ */
+const LITERALS: Readonly<Record<ReportStatus, Prisma.Sql>> = {
+  open: Prisma.sql`'open'`,
+  resolved: Prisma.sql`'resolved'`,
+  message_hidden: Prisma.sql`'message_hidden'`,
+};
+
 /** Open ones as a queue, the longest waiting first; closed ones, or all of them, from the newest. */
 export function buildReportKeys(
   { status, limit }: AdminReportsQuery,
   adminId: string,
   at: z.output<typeof Position> | null,
 ): Prisma.Sql {
-  const isQueue = status === 'open';
+  const isQueue = status?.length === 1 && status[0] === 'open';
   const direction = isQueue ? Prisma.sql`asc` : Prisma.sql`desc`;
   const beyond = isQueue ? Prisma.sql`>` : Prisma.sql`<`;
-  const ofStatus = isQueue
-    ? // The words of the partial index `message_reports_open_idx`.
-      Prisma.sql`and r.status = 'open'`
-    : status === undefined
-      ? Prisma.empty
-      : Prisma.sql`and r.status = ${status}::public.report_status`;
+  const ofStatus = status?.length
+    ? Prisma.sql`and r.status in (${Prisma.join(status.map((one) => LITERALS[one]))})`
+    : Prisma.empty;
   const after = at
     ? Prisma.sql`and (r.created_at, r.id) ${beyond} (${at.key}::timestamptz, ${at.id}::uuid)`
     : Prisma.empty;

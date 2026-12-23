@@ -2,9 +2,12 @@ import { ApiErrorBody, ListingDetail, MyListingsPage } from '@solecheck/contract
 import { env } from 'cloudflare:workers';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { responseSchemaPointer, validateAgainst } from '../../test/openapi.ts';
-import { withSystemContext } from '../server/db/request-context.ts';
+import { sendMessage } from '../server/chat/messages.ts';
+import { withRequestContext, withSystemContext } from '../server/db/request-context.ts';
+import { deleteListing } from '../server/listings/delete.ts';
 import { callApi, queryString } from '../test/api.ts';
 import { apiJson, randomIp } from '../test/auth.ts';
+import { open as startConversation, post, send, startChat } from '../test/chat.ts';
 import { testPrisma } from '../test/db.ts';
 import {
   addAllPhotos,
@@ -16,7 +19,7 @@ import {
 import { signedIn, type Person } from '../test/sellers.ts';
 
 /** plan.md M3.1: drafts, edits by status, versions, deleting, and nobody touching anyone else's listing. */
-const prisma = testPrisma(2);
+const prisma = testPrisma(4);
 afterAll(() => prisma.$disconnect());
 
 async function errorOf(res: Response) {
@@ -294,6 +297,122 @@ describe('DELETE /listings/{listingId}', () => {
       code: 'invalid_state',
     });
     expect(await rowOf(listing.id)).not.toBeNull();
+  });
+});
+
+describe('a listing somebody has opened a chat about', () => {
+  const conversations = (listingId: string) =>
+    withSystemContext(prisma, (tx) => tx.conversation.findMany({ where: { listingId } }));
+  const withdraw = (listingId: string) =>
+    withSystemContext(prisma, (tx) =>
+      tx.listing.update({ where: { id: listingId }, data: { status: 'withdrawn' } }),
+    );
+  /** The runtime role as this person, the way requests run. */
+  const asUser = <T>(userId: string, fn: Parameters<typeof withRequestContext<T>>[2]) =>
+    withRequestContext(prisma, { kind: 'user', userId, role: 'customer' }, fn);
+  const tick = () => scheduler.wait(300);
+  function gate() {
+    let open: () => void = () => undefined;
+    const opened = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    return { open, opened };
+  }
+
+  it('is deleted together with the chats nobody has written in', async () => {
+    const chat = await startChat(prisma);
+    await startConversation(chat.listingId, stranger.token);
+    await withdraw(chat.listingId);
+    expect(await conversations(chat.listingId)).toHaveLength(2);
+    expect((await remove(chat.listingId, chat.seller.token)).status).toBe(204);
+    expect(await rowOf(chat.listingId)).toBeNull();
+    expect(await conversations(chat.listingId)).toEqual([]);
+    expect((await apiJson(`/conversations/${chat.id}`, undefined, { token: chat.buyer.token })).status).toBe(
+      404,
+    );
+  });
+
+  it('stays when there is a message, and so does every chat about it', async () => {
+    const chat = await startChat(prisma);
+    await startConversation(chat.listingId, stranger.token);
+    await send(chat.id, chat.buyer.token, { body: 'Ahoj' });
+    await withdraw(chat.listingId);
+    expect(await errorOf(await remove(chat.listingId, chat.seller.token))).toEqual({
+      status: 409,
+      code: 'invalid_state',
+    });
+    expect(await rowOf(chat.listingId)).not.toBeNull();
+    expect(await conversations(chat.listingId)).toHaveLength(2);
+  });
+
+  it('waits for a first message on its way, and then stays', async () => {
+    const chat = await startChat(prisma);
+    await withdraw(chat.listingId);
+    const inserted = gate();
+    const commit = gate();
+    const sending = asUser(chat.buyer.id, async (tx) => {
+      await sendMessage(tx, { userId: chat.buyer.id, publicApiUrl: 'http://localhost' }, chat.id, {
+        clientMessageId: crypto.randomUUID(),
+        body: 'Ještě je?',
+      });
+      inserted.open();
+      await commit.opened;
+    });
+    await inserted.opened;
+    let answered = false;
+    const removing = remove(chat.listingId, chat.seller.token).finally(() => {
+      answered = true;
+    });
+    await tick();
+    expect(answered).toBe(false);
+    commit.open();
+    await sending;
+    expect(await errorOf(await removing)).toEqual({ status: 409, code: 'invalid_state' });
+    expect(
+      await withSystemContext(prisma, (tx) => tx.message.count({ where: { conversationId: chat.id } })),
+    ).toBe(1);
+  });
+
+  it('is gone for a first message that comes while it is being deleted', async () => {
+    const chat = await startChat(prisma);
+    await withdraw(chat.listingId);
+    const deleted = gate();
+    const commit = gate();
+    const removing = asUser(chat.seller.id, async (tx) => {
+      await deleteListing(tx, chat.seller.id, chat.listingId);
+      deleted.open();
+      await commit.opened;
+    });
+    await deleted.opened;
+    let answered = false;
+    const sending = post(chat.id, chat.buyer.token, { body: 'Ještě je?' }).finally(() => {
+      answered = true;
+    });
+    await tick();
+    expect(answered).toBe(false);
+    commit.open();
+    await removing;
+    expect(await errorOf(await sending)).toEqual({ status: 404, code: 'not_found' });
+    expect(await rowOf(chat.listingId)).toBeNull();
+  });
+
+  it('is protected by RLS: only the seller deletes a chat, and only an empty one', async () => {
+    const empty = await startChat(prisma);
+    const used = await startChat(prisma);
+    await send(used.id, used.buyer.token, { body: 'Ahoj' });
+    // Should `last_message_at` ever be wrong, the messages themselves decide.
+    const unmarked = await startChat(prisma);
+    await send(unmarked.id, unmarked.buyer.token, { body: 'Ahoj' });
+    await withSystemContext(prisma, (tx) =>
+      tx.conversation.update({ where: { id: unmarked.id }, data: { lastMessageAt: null } }),
+    );
+    const deleteAs = async (userId: string, id: string) =>
+      (await asUser(userId, (tx) => tx.conversation.deleteMany({ where: { id } }))).count;
+    expect(await deleteAs(empty.buyer.id, empty.id)).toBe(0);
+    expect(await deleteAs(stranger.id, empty.id)).toBe(0);
+    expect(await deleteAs(used.seller.id, used.id)).toBe(0);
+    expect(await deleteAs(unmarked.seller.id, unmarked.id)).toBe(0);
+    expect(await deleteAs(empty.seller.id, empty.id)).toBe(1);
   });
 });
 

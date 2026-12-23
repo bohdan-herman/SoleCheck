@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { Message, MessageReport } from './chat.ts';
 import { Cursor, cursorPage, Limit, ReportStatus, Uuid } from './common.ts';
+import { listParam } from './query.ts';
 import { AiCardDefect, AiCheck, ListingDetail, PublicUser } from './listings.ts';
 
 /** `GET /admin/ai-reviews`, parsed from the URL. */
@@ -45,7 +46,7 @@ export const REPORT_CONTEXT = 5;
 
 /** `GET /admin/reports`, parsed from the URL. */
 export const AdminReportsQuery = z.object({
-  status: ReportStatus.optional(),
+  status: listParam(ReportStatus, ReportStatus.options.length).optional(),
   cursor: Cursor.optional(),
   limit: Limit,
 });

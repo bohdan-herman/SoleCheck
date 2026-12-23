@@ -759,7 +759,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: '`invalid_state` — статус не позволяет удаление, либо у объявления есть заказ или переписка'
+          description: '`invalid_state` — статус не позволяет удаление, либо у объявления есть заказ или переписка (конверсация без сообщений не мешает и удаляется вместе с ним)'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1723,10 +1723,17 @@ paths:
       tags: [admin]
       operationId: adminListReports
       summary: Жалобы на сообщения
+      description: |
+        Только `open` — очередь, от самых старых. Закрытые (`resolved`, `message_hidden`) или все —
+        от самых новых.
       parameters:
         - name: status
           in: query
-          schema: { $ref: '#/components/schemas/ReportStatus' }
+          schema:
+            type: array
+            items: { $ref: '#/components/schemas/ReportStatus' }
+          style: form
+          explode: true
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
       responses:

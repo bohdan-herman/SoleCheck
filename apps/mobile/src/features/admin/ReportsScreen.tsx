@@ -64,13 +64,13 @@ function ReportRow({ item, onPress }: { item: AdminReportItem; onPress: () => vo
 
 function Reports({ tab }: { tab: ReportTab }) {
   const router = useRouter();
-  const { query, reports, isLoading } = useReports(tab);
+  const { query, reports } = useReports(tab);
   useRefetchOnFocus(query.refetch);
   useRefreshErrorToast(query);
 
   const nothing = () => {
     if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
-    if (isLoading) {
+    if (query.isPending) {
       return (
         <Skeleton testID="reports-loading">
           <View style={{ gap: spacing[3] }}>

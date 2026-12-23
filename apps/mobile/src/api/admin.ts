@@ -36,17 +36,16 @@ export function decideAiReview(
   });
 }
 
-/** Without a status all of them, the newest first; the open ones come as a queue. */
+/** The open ones alone come as a queue; the closed ones the newest first. */
 export function fetchReports(
   token: string,
-  status: ReportStatus | null,
+  statuses: readonly ReportStatus[],
   cursor: string | null,
 ): Promise<AdminReportsPage> {
   const params = new URLSearchParams();
-  if (status !== null) params.append('status', status);
+  for (const status of statuses) params.append('status', status);
   if (cursor !== null) params.append('cursor', cursor);
-  const query = params.toString();
-  return requestJson(`/admin/reports${query ? `?${query}` : ''}`, AdminReportsPage, { token });
+  return requestJson(`/admin/reports?${params.toString()}`, AdminReportsPage, { token });
 }
 
 export function fetchReport(token: string, reportId: string): Promise<AdminReportItem> {
