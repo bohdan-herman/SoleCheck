@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Prisma } from '../../generated/prisma/client.ts';
 import { testPrisma } from '../../test/db.ts';
 import { addAllPhotos, createMarketplace } from '../../test/fixtures.ts';
 import { withRequestContext, withSystemContext, type RequestActor, type Tx } from './request-context.ts';
@@ -171,19 +172,21 @@ describe('row level security (architecture.md § 10.4)', () => {
   }
 
   it('hides an unpaid order from its seller (only the buyer sees the cart)', async () => {
-    const pending = await withSystemContext(prisma, (tx) =>
-      tx.order.update({ where: { id: m.order.id }, data: { paymentStatus: 'pending' } }),
+    const { id: orderId, number, ...order } = m.order;
+    const { id } = await withSystemContext(prisma, (tx) =>
+      tx.order.create({ data: { ...order, number: number + 1n, paidAt: null, paymentStatus: 'pending' } }),
     );
+    expect(id).not.toBe(orderId);
+    const update = (data: Prisma.OrderUpdateInput) =>
+      withSystemContext(prisma, (tx) => tx.order.update({ where: { id }, data }));
     const count = (who: Who) =>
-      withRequestContext(prisma, actor(who), (tx) => tx.order.count({ where: { id: pending.id } }));
-    try {
-      expect(await count('seller')).toBe(0);
-      expect(await count('buyer')).toBe(1);
-    } finally {
-      await withSystemContext(prisma, (tx) =>
-        tx.order.update({ where: { id: m.order.id }, data: { paymentStatus: 'paid' } }),
-      );
-    }
+      withRequestContext(prisma, actor(who), (tx) => tx.order.count({ where: { id } }));
+    expect([await count('seller'), await count('buyer')]).toEqual([0, 1]);
+    await update({ status: 'cancelled' });
+    expect([await count('seller'), await count('buyer')]).toEqual([0, 1]);
+    // Paid too late and refunded: never a sale, so never the seller's business either.
+    await update({ paymentStatus: 'refunded' });
+    expect([await count('seller'), await count('buyer')]).toEqual([0, 1]);
   });
 
   it('shows no orders, messages or conversations at all without app.user_id; the system sees them', async () => {

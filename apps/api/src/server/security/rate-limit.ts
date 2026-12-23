@@ -8,7 +8,7 @@ import { errorResponse } from './errors.ts';
 /** Every Workers Rate Limiting binding of this Worker counts per 60 s (wrangler.jsonc). */
 export const RATE_LIMIT_PERIOD_SECONDS = 60;
 
-type LimiterName = 'RL_AUTH' | 'RL_API' | 'RL_UPLOAD' | 'RL_MSG' | 'RL_AI_SUBMIT';
+type LimiterName = 'RL_AUTH' | 'RL_API' | 'RL_UPLOAD' | 'RL_MSG' | 'RL_AI_SUBMIT' | 'RL_CHECKOUT';
 
 /**
  * 429 `rate_limited` with `Retry-After` once the binding's budget for the key
@@ -44,3 +44,6 @@ export const messageRateLimit = rateLimit('RL_MSG', (c) => authOf(c).userId);
 
 /** Every check costs money: a burst stops here, the hourly and daily budgets are in the database (§ 13.3). */
 export const aiSubmitRateLimit = rateLimit('RL_AI_SUBMIT', (c) => authOf(c).userId);
+
+/** Every checkout reserves pairs and asks Stripe for a payment (architecture.md § 13.3). */
+export const checkoutRateLimit = rateLimit('RL_CHECKOUT', (c) => authOf(c).userId);

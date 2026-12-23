@@ -48,7 +48,10 @@ export async function updateListing(
       ...(patch.productId === undefined ? {} : { productId: patch.productId }),
       ...(patch.sizeEu === undefined ? {} : { sizeEu: patch.sizeEu }),
       ...(patch.condition === undefined ? {} : { condition: patch.condition }),
-      ...(patch.priceCzk === undefined ? {} : { priceCzk: patch.priceCzk }),
+      // Whoever had the pair reserved until a moment ago was to pay another price.
+      ...(patch.priceCzk === undefined
+        ? {}
+        : { priceCzk: patch.priceCzk, reservedPaymentId: null, reservedUntil: null }),
       ...(patch.description === undefined ? {} : { description: patch.description }),
       version: { increment: 1 },
     },

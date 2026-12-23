@@ -1,5 +1,18 @@
 /** Rules of the cart and the checkout (architecture.md § 7.2), the same on the device and in the Worker. */
 
+/** «Nike Dunk Low „Panda“»: a pair in one line, in the chat, the cart and the orders. */
+export function pairTitle({
+  brand,
+  model,
+  colorway,
+}: {
+  brand: string;
+  model: string;
+  colorway: string;
+}): string {
+  return `${brand} ${model} „${colorway}“`;
+}
+
 /** Pairs in one cart, and in one checkout (api.yaml `CheckoutInput.listingIds`). */
 export const CART_MAX = 20;
 
@@ -34,6 +47,11 @@ export function groupBySeller<P extends Pair>(
   });
   const sum = (key: keyof Totals) => groups.reduce((total, group) => total + group[key], 0);
   return { groups, itemsCzk: sum('itemsCzk'), shippingCzk: sum('shippingCzk'), totalCzk: sum('totalCzk') };
+}
+
+/** How everybody calls an order. */
+export function orderDisplayNumber(number: number | bigint): string {
+  return `SC-${number}`;
 }
 
 /** The platform's share of an order in whole crowns, from the pairs only: shipping belongs to the seller (D2-4). */

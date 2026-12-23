@@ -453,7 +453,8 @@ model Order {
   paymentStatus   PaymentStatus         @default(pending) @map("payment_status")
   status          OrderStatus           @default(new)
   createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
-  number          BigInt                @unique
+  /// From `order_number_seq`, which starts at 10001 (migration 0011).
+  number          BigInt                @unique @default(autoincrement())
   sellerId        String                @map("seller_id") @db.Uuid
   paymentId       String                @map("payment_id") @db.Uuid
   itemsCzk        Int                   @map("items_czk")

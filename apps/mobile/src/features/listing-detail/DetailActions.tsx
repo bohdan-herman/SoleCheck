@@ -1,4 +1,5 @@
 import type { ListingDetail } from '@solecheck/contracts';
+import { pairTitle } from '@solecheck/domain';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { useAuthGate } from '../../auth/gate';
@@ -51,7 +52,7 @@ function toCartItem({ id, product, sizeEu, priceCzk, condition, aiCard, photos, 
   if (sizeEu === null || priceCzk === null) return null;
   return {
     listingId: id,
-    title: `${product.brand} ${product.model} „${product.colorway}“`,
+    title: pairTitle(product),
     sizeEu,
     condition,
     aiConditionScore: aiCard?.conditionScore ?? null,

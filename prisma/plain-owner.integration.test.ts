@@ -134,7 +134,7 @@ describe('migrations under an owner without BYPASSRLS', () => {
       [ids.buyer],
     );
     const { rows } = await runtime.query(
-      `select model, status, is_reserved, thumb_key from app.chat_listing($1)`,
+      `select model, status, is_reserved, thumb_key from app.conversation_listing($1)`,
       [ids.quiet],
     );
     await runtime.query('rollback');

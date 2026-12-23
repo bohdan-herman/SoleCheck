@@ -521,15 +521,15 @@
   design N3); вход (A0) и подтверждённый email (A6) требуются на «Pokračovat k doručení».
 - *Тесты:* unit: расчёт; integration: quote; jest-expo: корзина.
 
-**M5.2 · `POST /checkout`: резерв, заказы, PaymentIntent** (1 д)
+[x] **M5.2 · `POST /checkout`: резерв, заказы, PaymentIntent** (1 д)
 - *Зависит от:* M5.1, S3
-- *Файлы:* `server/checkout/create.ts`, `server/stripe/client.ts` (fetch-клиент, `createSubtleCryptoProvider`),
+- *Файлы:* `server/checkout/{create,reserve,cancel,dto}.ts`, `server/stripe/client.ts` (fetch-клиент, `createSubtleCryptoProvider`),
   `server/security/idempotency.ts`, `routes/checkout.ts`, миграция `order_number_seq`.
 - *Критерии:* один выбор доставки (`shipping`) копируется во все заказы (D2-4, D2-5); только пункты
   выдачи; сумма только серверная; `FOR UPDATE` + условный UPDATE резерва; занятые → 409
   `listing_unavailable` с `listingIds`; свой листинг → 409; `Idempotency-Key` обязателен (повтор —
   тот же ответ, другое тело → 422); у каждого заказа `number` из последовательности (`SC-10001`…);
-  PI: `currency=czk`, `amount = total×100`, `payment_method_types=['card']`, idempotency key =
+  PI: `currency=czk`, `amount = total×100`, `allowed_payment_method_types=['card']`, idempotency key =
   `payment.id`; ошибка Stripe → резерв снят, 502; ключ `sk_live` → Worker не стартует.
 - *Тесты:* integration: **20 параллельных checkout одной пары → ровно 1 успешный**; идемпотентность;
   уникальность номеров; workerd: мок Stripe (успех, 5xx).

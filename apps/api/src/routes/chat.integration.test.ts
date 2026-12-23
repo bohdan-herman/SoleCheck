@@ -139,7 +139,7 @@ describe('somebody else’s conversation', () => {
       const seen = await withRequestContext(prisma, actor, async (tx) => ({
         conversations: await tx.conversation.count({ where: { id: chat.id } }),
         messages: await tx.message.count({ where: { conversationId: chat.id } }),
-        listing: await tx.$queryRaw`select * from app.chat_listing(${chat.id}::uuid)`,
+        listing: await tx.$queryRaw`select * from app.conversation_listing(${chat.id}::uuid)`,
       }));
       expect(seen).toEqual({ conversations: 0, messages: 0, listing: [] });
     }

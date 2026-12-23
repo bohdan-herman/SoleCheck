@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { CheckoutQuote, ListingCard, UnavailableReason } from '@solecheck/contracts';
-import { groupBySeller } from '@solecheck/domain';
+import { groupBySeller, pairTitle } from '@solecheck/domain';
 import { useCart, type CartItem } from '../state/cart';
 import { listingCard } from './listings';
 
@@ -14,7 +14,7 @@ export function cartItem(n: number, overrides: Partial<CartItem> = {}): CartItem
   const { id, product, thumbUrl } = listingCard(n);
   return {
     listingId: id,
-    title: `${product.brand} ${product.model} „${product.colorway}“`,
+    title: pairTitle(product),
     sizeEu: 43,
     condition: 'used',
     aiConditionScore: 9,

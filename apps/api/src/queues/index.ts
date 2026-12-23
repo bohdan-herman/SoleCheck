@@ -1,3 +1,4 @@
+import { readConfig } from '../config.ts';
 import { log } from '../server/security/log.ts';
 import { consumeAiChecks, consumeDeadAiChecks } from './ai-checks.ts';
 import { consumeNotifications } from './notifications.ts';
@@ -6,6 +7,8 @@ import { consumeNotifications } from './notifications.ts';
 const PREVIEW_SUFFIX = /-preview$/;
 
 export async function handleQueue(batch: MessageBatch, env: Env): Promise<void> {
+  // Also refuses a live key of Stripe, as every request does.
+  readConfig(env);
   switch (batch.queue.replace(PREVIEW_SUFFIX, '')) {
     case 'ai-checks':
       return consumeAiChecks(batch, env);

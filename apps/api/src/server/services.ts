@@ -4,6 +4,7 @@ import { createPrismaClient, type AppPrismaClient } from './db/client.ts';
 import type { Delivery } from './notify/delivery.ts';
 import { createMailer, type Mailer } from './notify/mailer.ts';
 import { createHub } from './realtime/hub.ts';
+import { createStripeGateway, type StripeGateway } from './stripe/client.ts';
 
 /**
  * What one request may need, built on first use: `/health` never opens a
@@ -16,6 +17,7 @@ export class RequestServices {
   #authConfig: AuthConfig | undefined;
   #mailer: Mailer | undefined;
   #auth: Auth | undefined;
+  #stripe: StripeGateway | undefined;
   readonly #deferred: Promise<unknown>[] = [];
   /** Set while Better Auth handles the Google callback of this request. */
   googleIdentity: GoogleIdentity | undefined;
@@ -42,6 +44,12 @@ export class RequestServices {
       this.googleIdentity = identity;
     });
     return this.#auth;
+  }
+
+  /** Throws 502 `payment_provider_error` without a usable key: only payments need one. */
+  get stripe(): StripeGateway {
+    this.#stripe ??= createStripeGateway(this.env);
+    return this.#stripe;
   }
 
   /** For telling people about what has just been committed. */

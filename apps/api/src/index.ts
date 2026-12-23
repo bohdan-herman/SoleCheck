@@ -1,4 +1,5 @@
 import { app } from './app.ts';
+import { readConfig } from './config.ts';
 import { handleQueue } from './queues/index.ts';
 import { giveUpStuckChecks, resendLostChecks } from './server/jobs/ai-checks.ts';
 import { removeUnsentImages } from './server/jobs/chat-images.ts';
@@ -14,6 +15,8 @@ export default {
   queue: handleQueue,
   /** Every 5 minutes; expired reservations, auto-delivery and reconciliation join in M5 and M6. */
   async scheduled(_controller, env) {
+    // Also refuses a live key of Stripe, as every request does.
+    readConfig(env);
     const services = new RequestServices(env);
     const { prisma, delivery } = services;
     try {

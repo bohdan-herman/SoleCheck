@@ -893,7 +893,7 @@ sequenceDiagram
   W-->>A: заказы по продавцам, 100 Kč каждый, итог
   A->>W: POST /checkout {listingIds, shipping (один пункт на всё), recipient} + Idempotency-Key
   W->>P: BEGIN; SELECT … FOR UPDATE listings;<br/>UPDATE listings SET reserved_* WHERE status='active' AND (reserved_until IS NULL OR < now()) AND seller_id<>buyer;<br/>rowcount == n?; INSERT payments, orders, order_items; COMMIT
-  W->>S: PaymentIntent.create(amount=Kč×100, currency=czk, payment_method_types=[card],<br/>metadata.payment_id) Idempotency-Key=payment.id
+  W->>S: PaymentIntent.create(amount=Kč×100, currency=czk, allowed_payment_method_types=[card],<br/>metadata.payment_id) Idempotency-Key=payment.id
   W->>P: UPDATE payments SET stripe_payment_intent_id
   W-->>A: {paymentId, clientSecret, expiresAt}
   A->>S: PaymentSheet (карта, 3DS)

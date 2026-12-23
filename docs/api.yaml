@@ -1295,7 +1295,6 @@ paths:
     post:
       tags: [checkout]
       operationId: createCheckout
-      x-not-implemented-yet: M5.2
       summary: Резервирует пары, создаёт заказы (по продавцам) и Stripe PaymentIntent
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -1320,7 +1319,10 @@ paths:
         '409':
           description: |
             `listing_unavailable` — одна или несколько пар проданы, сняты или зарезервированы
-            (`details.listingIds`); `own_listing`.
+            (`details.listingIds`), либо `expectedTotalCzk` не совпал (`listingIds` пуст); `own_listing`.
+            `details.quote` — актуальная котировка (`CheckoutQuote`). `details.paymentId` есть, если пары уже
+            оплачены или оплачиваются прежним платежом этого же покупателя: приложение показывает его
+            результат (K5). Неоплаченная прежняя попытка на те же пары отменяется сама и ответа 409 не даёт.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }

@@ -1,4 +1,5 @@
 import type { Conversation, ConversationPage, ListConversationsQuery } from '@solecheck/contracts';
+import { pairTitle } from '@solecheck/domain';
 import { z } from 'zod';
 import type { Message as MessageRow } from '../../generated/prisma/client.ts';
 import { Prisma } from '../../generated/prisma/client.ts';
@@ -50,7 +51,7 @@ export function buildConversationRows(userId: string, ids: readonly string[]): P
            (select count(*)::int from public.messages m
             where m.conversation_id = c.id and m.sender_id <> ${userId}::uuid and m.read_at is null
            ) as "unreadCount"
-    from public.conversations c cross join lateral app.chat_listing(c.id) l
+    from public.conversations c cross join lateral app.conversation_listing(c.id) l
     where c.id = any(${[...ids]}::uuid[]) and ${userId}::uuid in (c.buyer_id, c.seller_id)`;
 }
 
@@ -88,7 +89,7 @@ async function readConversations(
           id: row.id,
           listing: {
             id: row.listingId,
-            title: `${row.brand} ${row.model} „${row.colorway}“`,
+            title: pairTitle(row),
             sizeEu: row.sizeEu,
             priceCzk: row.priceCzk,
             status: row.status,
