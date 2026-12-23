@@ -18,9 +18,9 @@ import { Skeleton, SkeletonBlock } from '../../ui/Skeleton';
 import { Text } from '../../ui/Text';
 import { TextButton } from '../../ui/TextButton';
 import { useColors } from '../../ui/theme';
+import { TitledScreen } from '../../ui/TitledScreen';
 import { AngleChecks } from '../ai-check/AngleChecks';
 import { CardFrame, Defects, Tile } from '../listing-detail/AiCard';
-import { AdminScreen } from './AdminScreen';
 import { exactPercent, REASON_LABELS, VERDICT_LABELS, VERDICT_TONES } from './labels';
 import { approvalOf, correctionsOf, ReviewEdits } from './ReviewEdits';
 import { useDecision, useReview } from './useReviews';
@@ -271,8 +271,8 @@ export function ReviewScreen({ aiCheckId }: { aiCheckId: string }) {
     );
   };
   return (
-    <AdminScreen title="Detail kontroly" testID="admin-review" hasFooter>
+    <TitledScreen title="Detail kontroly" testID="admin-review" hasFooter>
       {content()}
-    </AdminScreen>
+    </TitledScreen>
   );
 }

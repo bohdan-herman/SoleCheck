@@ -19,6 +19,7 @@ export { default as ImageOffIcon } from 'lucide-react-native/icons/image-off';
 export { default as InfoIcon } from 'lucide-react-native/icons/info';
 export { default as MessageCircleIcon } from 'lucide-react-native/icons/message-circle';
 export { default as MinusIcon } from 'lucide-react-native/icons/minus';
+export { default as PackageIcon } from 'lucide-react-native/icons/package';
 export { default as PackageOpenIcon } from 'lucide-react-native/icons/package-open';
 export { default as PencilIcon } from 'lucide-react-native/icons/pencil';
 export { default as PlusIcon } from 'lucide-react-native/icons/plus';

@@ -415,7 +415,7 @@
   же ответ; решение по уже рассмотренной → 409 («Tuto kontrolu už vyřídil jiný administrátor»).
 - *Тесты:* integration: роли, идемпотентность, переходы, гонка двух админов; jest-expo: экран решения.
 
-**M3.8 · U4 Moje inzeráty** (0,5 д)
+[x] **M3.8 · U4 Moje inzeráty** (0,5 д)
 - *Зависит от:* M3.1, M3.4
 - *Файлы:* `app/account/listings.tsx`, `src/features/sell/MyListings.tsx`.
 - *Критерии:* сегменты Aktivní · Na kontrole · Koncepty · Zamítnuté · **Stažené** (`withdrawn`,

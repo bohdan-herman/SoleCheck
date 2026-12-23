@@ -2,7 +2,7 @@ import { layout } from '@solecheck/design/tokens';
 import { useRouter } from 'expo-router';
 import { View } from 'react-native';
 import { ListRow } from '../../ui/ListRow';
-import { AdminScreen } from './AdminScreen';
+import { TitledScreen } from '../../ui/TitledScreen';
 
 /**
  * AD0 Administrace (design.md § 6.7).
@@ -11,7 +11,7 @@ import { AdminScreen } from './AdminScreen';
 export function AdminHomeScreen() {
   const router = useRouter();
   return (
-    <AdminScreen title="Administrace" testID="admin-home">
+    <TitledScreen title="Administrace" testID="admin-home">
       <View style={{ padding: layout.gutter }}>
         <ListRow
           testID="admin-reviews"
@@ -21,6 +21,6 @@ export function AdminHomeScreen() {
           }}
         />
       </View>
-    </AdminScreen>
+    </TitledScreen>
   );
 }

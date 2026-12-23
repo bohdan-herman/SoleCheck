@@ -104,7 +104,7 @@ describe('the selling wizard with the real layouts', () => {
     await act(() => Promise.resolve());
   });
 
-  it('goes from the summary to the result, and closes it to P0', async () => {
+  it('goes from the summary to the result, then to «Moje inzeráty» and back to P0', async () => {
     await saveToken('token-1');
     sellingServer(fetchMock, draft({ ...FILLED, photos }));
     const app = await renderRouter('./app', { initialUrl: '/sell' });
@@ -118,9 +118,13 @@ describe('the selling wizard with the real layouts', () => {
     await fireEvent.press(screen.getByTestId('submit'));
     await shows('result-waiting');
     expect(app.getPathname()).toBe(`/sell/result/${id}`);
-    await act(() => {
-      router.back();
-    });
+    await fireEvent.press(screen.getByTestId('result-done'));
+    await shows('my-listings');
+    expect(app.getPathname()).toBe('/account/listings');
+    await fireEvent.press(screen.getByTestId('segment-checking'));
+    await shows(`my-listing-${id}`);
+    await fireEvent.press(screen.getByTestId('my-listings-back'));
+    // Neither the result nor the steps before it are left behind.
     expect(app.getPathname()).toBe('/sell');
     await act(() => Promise.resolve());
   });

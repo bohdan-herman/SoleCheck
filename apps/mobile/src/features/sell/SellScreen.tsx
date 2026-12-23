@@ -1,4 +1,3 @@
-import type { MyListingSummary } from '@solecheck/contracts';
 import { layout, radius, spacing } from '@solecheck/design/tokens';
 import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
@@ -16,11 +15,9 @@ import { Skeleton, SkeletonBlock } from '../../ui/Skeleton';
 import { Text } from '../../ui/Text';
 import { TextButton } from '../../ui/TextButton';
 import { useColors } from '../../ui/theme';
-import { useListing } from '../listing-detail/useListing';
-import { draftHint, nextStep, type WizardStep } from './draft';
+import { DraftRow } from './DraftRow';
 import { ListingRow } from './ListingRow';
 import { statusText } from './status';
-import { useListingActions } from './useListingActions';
 import { useMyListings } from './useSelling';
 
 const NEW_LISTING = '/sell/model';
@@ -51,30 +48,6 @@ function HowItWorks() {
         </View>
       ))}
     </View>
-  );
-}
-
-/** A draft and what it lacks. The list does not count photos, so the row asks for its own detail. */
-function DraftRow({ draft }: { draft: MyListingSummary }) {
-  const router = useRouter();
-  const { query } = useListing(draft.id);
-  const openWizard = (step: WizardStep, listingId: string) => {
-    router.push({ pathname: `/sell/${step}`, params: { listingId } });
-  };
-  const { confirmRemoval } = useListingActions(openWizard);
-  const photoCount = query.data?.photos.length;
-  const open = () => {
-    openWizard(photoCount === undefined ? 'details' : nextStep(draft, photoCount), draft.id);
-  };
-  return (
-    <ListingRow
-      listing={draft}
-      detail={photoCount === undefined ? 'Koncept' : draftHint(draft, photoCount)}
-      onPress={open}
-      onMenu={() => {
-        confirmRemoval(draft);
-      }}
-    />
   );
 }
 

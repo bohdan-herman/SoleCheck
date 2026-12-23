@@ -1,4 +1,5 @@
 import type { ListingDetail } from '@solecheck/contracts';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert } from 'react-native';
 import { ApiError } from '../../api/client';
@@ -6,6 +7,14 @@ import { errorNotice } from '../../api/error-notice';
 import { useToast } from '../../ui/Toast';
 import type { WizardStep } from './draft';
 import { useSelling } from './useSelling';
+
+/** Opens a step of the wizard over the current screen. */
+export function useOpenWizard() {
+  const router = useRouter();
+  return (step: WizardStep, listingId: string) => {
+    router.push({ pathname: `/sell/${step}`, params: { listingId } });
+  };
+}
 
 type Texts = Partial<Record<ApiError['code'], string>>;
 

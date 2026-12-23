@@ -7,9 +7,9 @@ import { BottomBar } from '../../ui/BottomBar';
 import { Button } from '../../ui/Button';
 import { Text } from '../../ui/Text';
 import { useToast } from '../../ui/Toast';
-import { nextStep, type WizardStep } from '../sell/draft';
+import { nextStep } from '../sell/draft';
 import { statusText } from '../sell/status';
-import { useListingActions } from '../sell/useListingActions';
+import { useListingActions, useOpenWizard } from '../sell/useListingActions';
 
 const RESERVED_HINT = 'Někdo tento pár právě kupuje. Pokud platbu nedokončí, za několik minut se uvolní.';
 
@@ -18,13 +18,6 @@ function useComingSoon(): () => void {
   const toast = useToast();
   return () => {
     toast('Připravujeme.');
-  };
-}
-
-function useOpenWizard() {
-  const router = useRouter();
-  return (step: WizardStep, listingId: string) => {
-    router.push({ pathname: `/sell/${step}`, params: { listingId } });
   };
 }
 

@@ -26,8 +26,8 @@ import { AngleChecks } from './AngleChecks';
 import { PhotoScan } from './PhotoScan';
 import { useCheckResult } from './useCheckResult';
 
-/** Where the seller's listings are. */
-const HOME = '/sell';
+/** U4: where the seller's listings are. */
+const HOME = '/account/listings';
 
 type Actions = ReturnType<typeof useListingActions>;
 
@@ -241,7 +241,7 @@ export function ResultScreen({ listingId }: { listingId: string }) {
           testID="result-unavailable"
           icon={EyeOffIcon}
           title="Inzerát není dostupný"
-          action={{ label: 'Zpět na Prodat', onPress: close }}
+          action={{ label: 'Moje inzeráty', onPress: close }}
         />
       );
     }

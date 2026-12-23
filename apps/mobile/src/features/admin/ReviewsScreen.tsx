@@ -11,9 +11,9 @@ import { CircleCheckIcon } from '../../ui/icons';
 import { Skeleton, SkeletonBlock } from '../../ui/Skeleton';
 import { Text } from '../../ui/Text';
 import { useColors } from '../../ui/theme';
+import { TitledScreen } from '../../ui/TitledScreen';
 import { authenticityPercent } from '../listing-detail/ai-text';
 import { Thumb } from '../sell/Thumb';
-import { AdminScreen } from './AdminScreen';
 import { REASON_LABELS, waitingFor } from './labels';
 import { useReviewQueue } from './useReviews';
 
@@ -85,7 +85,7 @@ export function ReviewsScreen() {
   };
 
   return (
-    <AdminScreen title="Ruční kontrola" testID="admin-reviews-screen">
+    <TitledScreen title="Ruční kontrola" testID="admin-reviews-screen">
       <FlatList
         data={reviews}
         keyExtractor={({ aiCheck }) => aiCheck.id}
@@ -112,6 +112,6 @@ export function ReviewsScreen() {
           />
         )}
       />
-    </AdminScreen>
+    </TitledScreen>
   );
 }

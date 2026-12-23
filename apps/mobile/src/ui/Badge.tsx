@@ -6,10 +6,12 @@ import { useColors } from './theme';
 
 const HEIGHT = 24;
 
+export type BadgeTone = 'neutral' | 'inverse' | 'accent' | 'success' | 'warning' | 'danger';
+
 type Props = {
   label: string;
   icon?: LucideIcon;
-  tone?: 'neutral' | 'accent' | 'success' | 'warning' | 'danger';
+  tone?: BadgeTone;
   testID?: string;
 };
 
@@ -18,6 +20,7 @@ export function Badge({ label, icon: Icon, tone = 'neutral', testID }: Props) {
   const colors = useColors();
   const palette = {
     neutral: { bg: colors.bg.control, fg: colors.text.primary },
+    inverse: { bg: colors.bg.inverse, fg: colors.text.inverse },
     success: { bg: colors.success.solid, fg: colors.success.onSolid },
     warning: { bg: colors.warning.solid, fg: colors.warning.onSolid },
     danger: { bg: colors.danger.solid, fg: colors.danger.onSolid },

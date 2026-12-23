@@ -52,6 +52,9 @@ describe('U1 Účet', () => {
     expect(mockRouter.push).toHaveBeenCalledWith('/verify-required');
     await fireEvent.press(screen.getByTestId('account-profile'));
     expect(mockRouter.push).toHaveBeenCalledWith('/account/profile');
+    await fireEvent.press(screen.getByTestId('account-listings'));
+    expect(mockRouter.push).toHaveBeenLastCalledWith('/account/listings');
+    expect(screen.queryByTestId('account-admin')).toBeNull();
   });
 
   it('offers a retry when the profile could not be loaded', async () => {

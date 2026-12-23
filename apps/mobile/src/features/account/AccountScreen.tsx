@@ -1,5 +1,6 @@
 import { spacing } from '@solecheck/design/tokens';
 import { useRouter } from 'expo-router';
+import type { ReactNode } from 'react';
 import { ActivityIndicator, Alert, View } from 'react-native';
 import { useSession } from '../../auth/session';
 import { Avatar } from '../../ui/Avatar';
@@ -11,10 +12,21 @@ import { Text } from '../../ui/Text';
 import { useColors } from '../../ui/theme';
 import { SignInOptions } from '../auth/SignInOptions';
 
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View style={{ gap: spacing[2] }}>
+      <Text variant="subhead" tone="secondary">
+        {title}
+      </Text>
+      {children}
+    </View>
+  );
+}
+
 /**
- * U1 Účet (design.md § 6.6), the parts of block M1: guest sign-in, profile
+ * U1 Účet (design.md § 6.6), the parts of blocks M1–M3: guest sign-in, profile
  * header, the unverified-address banner, «Osobní údaje» (U9) and signing out
- * (until U10 Nastavení takes it over in M7). Purchases, sales and wallet
+ * (until U10 Nastavení takes it over in M7). Purchases, orders and wallet
  * rows arrive with their blocks.
  */
 export function AccountScreen() {
@@ -72,10 +84,25 @@ export function AccountScreen() {
               </View>
             </Banner>
           )}
-          <View style={{ gap: spacing[2] }}>
-            <Text variant="subhead" tone="secondary">
-              Účet
-            </Text>
+          <Group title="Prodej">
+            <ListRow
+              label="Moje inzeráty"
+              onPress={() => {
+                router.push('/account/listings');
+              }}
+              testID="account-listings"
+            />
+          </Group>
+          {user.role === 'admin' ? (
+            <ListRow
+              label="Administrace"
+              onPress={() => {
+                router.push('/admin');
+              }}
+              testID="account-admin"
+            />
+          ) : null}
+          <Group title="Účet">
             <ListRow
               label="Osobní údaje"
               onPress={() => {
@@ -83,17 +110,8 @@ export function AccountScreen() {
               }}
               testID="account-profile"
             />
-            {user.role === 'admin' ? (
-              <ListRow
-                label="Administrace"
-                onPress={() => {
-                  router.push('/admin');
-                }}
-                testID="account-admin"
-              />
-            ) : null}
             <ListRow label="Odhlásit se" danger onPress={confirmSignOut} testID="account-sign-out" />
-          </View>
+          </Group>
         </View>
       ) : null}
     </Screen>

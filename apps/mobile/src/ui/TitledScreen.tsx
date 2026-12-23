@@ -3,16 +3,16 @@ import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { IconButton } from '../../ui/IconButton';
-import { ChevronLeftIcon } from '../../ui/icons';
-import { OfflineBanner } from '../../ui/OfflineBanner';
-import { Text } from '../../ui/Text';
-import { useColors } from '../../ui/theme';
+import { IconButton } from './IconButton';
+import { ChevronLeftIcon } from './icons';
+import { OfflineBanner } from './OfflineBanner';
+import { Text } from './Text';
+import { useColors } from './theme';
 
 type Props = { title: string; testID: string; hasFooter?: boolean; children: ReactNode };
 
 /** The frame of a pushed screen: «‹», the title and the content under it. */
-export function AdminScreen({ title, testID, hasFooter = false, children }: Props) {
+export function TitledScreen({ title, testID, hasFooter = false, children }: Props) {
   const colors = useColors();
   const router = useRouter();
   return (
