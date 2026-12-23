@@ -176,4 +176,11 @@ describe('«Pokračovat k doručení»', () => {
     await act(() => press('cart-proceed'));
     expect(mockRouter.push).toHaveBeenCalledWith('/verify-required');
   });
+
+  it('leads a verified buyer to the delivery', async () => {
+    await openCart([first], { user: {} });
+    await settled();
+    await act(() => press('cart-proceed'));
+    expect(mockRouter.push).toHaveBeenCalledWith('/checkout/delivery');
+  });
 });

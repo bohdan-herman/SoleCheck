@@ -9,6 +9,7 @@ describe('secretMarkers', () => {
       'BETTER_AUTH_SECRET="s3cr3t-value-123"',
       "export DATABASE_URL='postgresql://owner:pw@localhost:5432/db'",
       'LOG_HASH_SALT=short',
+      'EXPO_PUBLIC_PACKETA_API_KEY=0123456789abcdef',
       'PUBLIC_BASE_URL=http://localhost:8787',
     ].join('\n');
     expect(secretMarkers('.dev.vars', text).map((m) => [m.name, m.value])).toEqual([

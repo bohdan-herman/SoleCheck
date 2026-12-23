@@ -20,6 +20,8 @@ export { default as EyeOffIcon } from 'lucide-react-native/icons/eye-off';
 export { default as ImageIcon } from 'lucide-react-native/icons/image';
 export { default as ImageOffIcon } from 'lucide-react-native/icons/image-off';
 export { default as InfoIcon } from 'lucide-react-native/icons/info';
+export { default as LockIcon } from 'lucide-react-native/icons/lock';
+export { default as MapPinIcon } from 'lucide-react-native/icons/map-pin';
 export { default as MessageCircleIcon } from 'lucide-react-native/icons/message-circle';
 export { default as MinusIcon } from 'lucide-react-native/icons/minus';
 export { default as PackageIcon } from 'lucide-react-native/icons/package';

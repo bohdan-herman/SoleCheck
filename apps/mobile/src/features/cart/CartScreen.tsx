@@ -73,7 +73,7 @@ function Footer({
   isFailed: boolean;
 }) {
   const online = useOnline();
-  const toast = useToast();
+  const router = useRouter();
   const requireVerifiedUser = useAuthGate();
   const hasPairs = quote !== null && quote.groups.length > 0;
   const proceed = () => {
@@ -82,8 +82,7 @@ function Footer({
       .getState()
       .acceptPrices(quotedPrices(quote))
       .catch(() => undefined);
-    // The next step comes with plan.md M5.5.
-    toast('Připravujeme.');
+    router.push('/checkout/delivery');
   };
   return (
     <BottomBar

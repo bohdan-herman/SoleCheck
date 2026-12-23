@@ -910,6 +910,13 @@ sequenceDiagram
   «Doprava 2 × 100 Kč». Виджет пункта в WebView передаёт `{pointId, pointLabel}` в приложение через
   `window.ReactNativeWebView.postMessage`; приложение проверяет форму сообщения zod-схемой и
   принимает его только со страницы виджета (`originWhitelist`). Ручной ввод: `pointId = null`.
+  В WebView открыта наша страница-обёртка с собственным origin (`pickup.solecheck.invalid`), виджет в
+  ней — во фрейме; она пересылает только сообщения этого фрейма. По документации перевозчиков (12/2026):
+  Balíkovna — `b2c.cpost.cz/locations`, без ключа; Zásilkovna — `widget.packeta.com/v6`, нужен
+  `EXPO_PUBLIC_PACKETA_API_KEY`, без него ручной ввод; PPL — всегда ручной ввод: виджет 1.x снят с
+  поддержки 31. 8. 2026, а 2.0 работает только на домене, привязанном к ключу.
+- **Данные оформления на устройстве:** имя, телефон, адрес и `clientSecret` — только в памяти и до
+  закрытия стека `checkout/*`; в AsyncStorage лежит одна корзина.
 - **Номер заказа** `SC-{orders.number}`; в K5 при нескольких заказах показываются все номера.
 - **Резерв** на `RESERVATION_MINUTES` (20). **Закрытие PaymentSheet резерв не снимает** (design N1):
   приложение остаётся на K4, показывает таймер до `payments.expiresAt` и кнопки «Zaplatit znovu»

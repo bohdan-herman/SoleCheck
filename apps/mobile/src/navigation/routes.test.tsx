@@ -4,7 +4,12 @@ import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 import { resetMock } from '../../__mocks__/expo-secure-store';
 import { saveToken } from '../auth/token-store';
-import { apiError, installFetch, json, type FetchMock } from '../test/api';
+import { redirectSystemPath } from '../../app/+native-intent';
+import { useCart } from '../state/cart';
+import { useCheckout } from '../state/checkout';
+import { apiError, installFetch, json, ME, type FetchMock } from '../test/api';
+import { cartItem, quoteOf, resetCart } from '../test/cart';
+import { PUBLIC_CONFIG } from '../test/checkout';
 import { chatServer, conversation, message } from '../test/chat';
 import { listingCard, listingDetail, listingPage } from '../test/listings';
 import { aiCheck, draft, sellingServer } from '../test/selling';
@@ -204,5 +209,66 @@ describe('the chat with the real layouts', () => {
     await fireEvent.press(screen.getByTestId('chat-back'));
     expect(app.getPathname()).toBe(listing);
     await act(() => Promise.resolve());
+  });
+});
+
+describe('the checkout with the real layouts', () => {
+  const item = cartItem(1);
+  const shows = (testID: string) =>
+    waitFor(() => {
+      expect(screen.getByTestId(testID)).toBeOnTheScreen();
+    });
+  const press = (testID: string) => fireEvent.press(screen.getByTestId(testID));
+
+  it('goes from the cart to the payment and forgets everything when it closes', async () => {
+    await resetCart();
+    await useCart.getState().add(item);
+    await saveToken('token-1');
+    fetchMock.mockImplementation((input) => {
+      const { pathname } = new URL(input as string);
+      if (pathname.endsWith('/me')) return Promise.resolve(json(200, { ...ME, phone: '+420777123456' }));
+      if (pathname.endsWith('/quote')) return Promise.resolve(json(200, quoteOf([item])));
+      if (pathname.endsWith('/config')) return Promise.resolve(json(200, PUBLIC_CONFIG));
+      return Promise.resolve(apiError(404, 'not_found'));
+    });
+    const app = await renderRouter('./app', { initialUrl: '/cart' });
+    await shows('cart-totals');
+    await press('cart-proceed');
+    await shows('carrier-ppl');
+    expect(app.getPathname()).toBe('/checkout/delivery');
+    await press('carrier-ppl');
+    await press('choose-point');
+    expect(app.getPathname()).toBe('/checkout/pickup-point');
+    await fireEvent.changeText(screen.getByTestId('pickup-label'), 'Parcelshop Praha 6, Evropská 120');
+    await press('pickup-use');
+    expect(app.getPathname()).toBe('/checkout/delivery');
+    await press('delivery-continue');
+    await shows('payment-summary');
+    expect(app.getPathname()).toBe('/checkout/payment');
+    expect(useCheckout.getState().recipient).not.toBeNull();
+
+    await act(() => {
+      router.dismissTo('/cart');
+    });
+    expect(app.getPathname()).toBe('/cart');
+    await waitFor(() => {
+      expect(useCheckout.getState()).toMatchObject({ method: null, point: null, recipient: null });
+    });
+  });
+
+  it('is not for guests', async () => {
+    const app = await renderRouter('./app', { initialUrl: '/checkout/delivery' });
+    await waitFor(() => {
+      expect(app.getPathname()).toBe('/cart');
+    });
+    await act(() => Promise.resolve());
+  });
+
+  it('leaves the way back from the bank to Stripe', () => {
+    expect(redirectSystemPath({ path: 'solecheck://stripe-redirect?x=1', initial: false })).toBeNull();
+    expect(redirectSystemPath({ path: 'solecheck://safepay/', initial: false })).toBeNull();
+    expect(redirectSystemPath({ path: 'solecheck://listing/1', initial: true })).toBe(
+      'solecheck://listing/1',
+    );
   });
 });

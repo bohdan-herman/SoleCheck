@@ -12,6 +12,7 @@ import {
   messagesOf,
   type MessagesData,
 } from '../features/chat/cache';
+import { PAYMENT } from '../features/checkout/usePaymentStatus';
 import { MY_LISTINGS } from '../features/sell/useSelling';
 import { useOutbox } from '../state/outbox';
 
@@ -48,8 +49,10 @@ export function applyEvent(client: QueryClient, visitor: string, event: ServerEv
       void client.invalidateQueries({ queryKey: [MY_LISTINGS] });
       return;
     }
-    // Orders are not in the app before M5; the rest is the connection's own business.
     case 'order.updated':
+      void client.invalidateQueries({ queryKey: [PAYMENT] });
+      return;
+    // The connection's own business.
     case 'hello':
     case 'pong':
     case 'error':

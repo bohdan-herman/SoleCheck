@@ -6,6 +6,8 @@
 /** Variable names whose values are secrets (or carry credentials). */
 const SECRET_NAME =
   /SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE|SALT|API_KEY|DATABASE_URL|CONNECTION_STRING|CANARY/i;
+/** Looks like a secret, but is sent to every phone on purpose (architecture.md, variables). */
+const PUBLIC_NAMES = new Set(['EXPO_PUBLIC_PACKETA_API_KEY']);
 const MIN_SECRET_LENGTH = 8;
 
 /** Generic shapes that must never ship, whatever their source. */
@@ -25,7 +27,8 @@ export function secretMarkers(source: string, text: string): Marker[] {
     if (!match) continue;
     const [, name = '', raw = ''] = match;
     const value = raw.replace(/^(['"])(.*)\1$/, '$2');
-    if (SECRET_NAME.test(name) && value.length >= MIN_SECRET_LENGTH) markers.push({ source, name, value });
+    if (SECRET_NAME.test(name) && !PUBLIC_NAMES.has(name) && value.length >= MIN_SECRET_LENGTH)
+      markers.push({ source, name, value });
   }
   return markers;
 }

@@ -262,6 +262,11 @@ describe('a tapped notification', () => {
       pathname: '/sell/result/[listingId]',
       params: { listingId: CONVERSATION },
     });
+    // Until orders have screens of their own (plan.md M5.7).
+    mockPush.tap?.(tapped({ type: 'order.updated', orderId: CONVERSATION, role: 'seller' }));
+    expect(mockRouter.push).toHaveBeenLastCalledWith('/account/listings');
+    mockPush.tap?.(tapped({ type: 'order.updated', orderId: CONVERSATION, role: 'buyer' }));
+    expect(mockRouter.push).toHaveBeenLastCalledWith('/account');
   });
 
   it('leads nowhere with data that is not ours', () => {

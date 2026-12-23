@@ -7,14 +7,18 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryProvider } from '../src/api/query';
 import { SessionExpiryNotice } from '../src/auth/SessionExpiryNotice';
 import { SessionProvider } from '../src/auth/session';
+import { StripeGate } from '../src/features/checkout/StripeGate';
 import { PushNotifications } from '../src/push/PushNotifications';
 import { RealtimeConnection } from '../src/realtime/RealtimeConnection';
+import { useCheckout } from '../src/state/checkout';
 import { FONT_ASSETS } from '../src/ui/fonts';
 import { UiThemeProvider, useUiTheme } from '../src/ui/theme';
 import { ToastProvider } from '../src/ui/Toast';
 
 function Navigator() {
   const { colors } = useUiTheme();
+  /** A swipe must not carry the buyer away from a payment that is on its way. */
+  const isPaying = useCheckout(({ reservation, result }) => reservation !== null || result !== null);
   /** A native sheet (design.md § 8.9); detents are parts of the screen's height. */
   const sheet = (sheetAllowedDetents: number[]) =>
     ({
@@ -44,6 +48,7 @@ function Navigator() {
           name="sell"
           options={{ presentation: Platform.OS === 'ios' ? 'fullScreenModal' : 'card' }}
         />
+        <Stack.Screen name="checkout" options={{ gestureEnabled: !isPaying }} />
         <Stack.Screen name="chat/[conversationId]" />
         <Stack.Screen name="chat/new" />
         <Stack.Screen name="chat/photo" options={{ presentation: 'fullScreenModal' }} />
@@ -71,7 +76,9 @@ export default function RootLayout() {
           <ToastProvider>
             <QueryProvider>
               <SessionProvider>
-                <Navigator />
+                <StripeGate>
+                  <Navigator />
+                </StripeGate>
               </SessionProvider>
             </QueryProvider>
           </ToastProvider>

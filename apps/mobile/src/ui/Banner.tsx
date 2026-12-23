@@ -19,6 +19,10 @@ type Props = {
   text: string;
   /** A line of its own under the text, e.g. «Kód chyby: …» (design.md § 6.9). */
   footnote?: string | undefined;
+  /** After the text and stronger, e.g. the time left on K4. */
+  value?: string;
+  /** Off for a text that changes every second: a screen reader would never finish. */
+  isAnnounced?: boolean;
   children?: ReactNode;
   testID?: string;
 };
@@ -28,7 +32,7 @@ type Props = {
  * text in `*.text`; meaning is never in the colour alone (icon + words).
  * Errors are announced to screen readers as they appear.
  */
-export function Banner({ tone, text, footnote, children, testID }: Props) {
+export function Banner({ tone, text, value, footnote, isAnnounced = true, children, testID }: Props) {
   const colors = useColors();
   const palette = colors[tone];
   const Icon = ICONS[tone];
@@ -36,7 +40,7 @@ export function Banner({ tone, text, footnote, children, testID }: Props) {
     <View
       testID={testID}
       accessibilityRole={tone === 'danger' ? 'alert' : undefined}
-      accessibilityLiveRegion="polite"
+      accessibilityLiveRegion={isAnnounced ? 'polite' : 'none'}
       style={{
         backgroundColor: palette.subtle,
         borderRadius: radius.md,
@@ -49,6 +53,11 @@ export function Banner({ tone, text, footnote, children, testID }: Props) {
         <View style={{ flex: 1 }}>
           <Text variant="callout" color={palette.text}>
             {text}
+            {value === undefined ? null : (
+              <Text variant="price" color={palette.text}>
+                {` ${value}`}
+              </Text>
+            )}
           </Text>
           {footnote ? (
             <Text variant="footnote" color={palette.text}>

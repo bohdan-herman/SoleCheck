@@ -556,7 +556,7 @@
   зависит от Cron (тест с выключенным Cron).
 - *Тесты:* workerd: `scheduled()` с фиктивным временем.
 
-**M5.5 · Мобильное: K2 Doručení, K3 Výdejní místo, K4 Souhrn a platba, K5 Výsledek** (1 д)
+[x] **M5.5 · Мобильное: K2 Doručení, K3 Výdejní místo, K4 Souhrn a platba, K5 Výsledek** (1 д)
 - *Зависит от:* M5.2, M5.4
 - *Файлы:* `app/checkout/{_layout,delivery,pickup-point,payment,result}.tsx`,
   `src/features/checkout/{PickupPointWebView.tsx,widget-message.ts}`, `StripeProvider` в `app/_layout.tsx`.

@@ -16,7 +16,7 @@ type Props = {
   text?: string | undefined;
   footnote?: string | undefined;
   /** The colour of the circle; the words say the same. */
-  tone?: 'neutral' | 'warning' | 'danger';
+  tone?: 'neutral' | 'success' | 'warning' | 'danger';
   action?: Action;
   testID?: string;
 };

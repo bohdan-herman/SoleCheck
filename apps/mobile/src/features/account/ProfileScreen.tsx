@@ -12,6 +12,7 @@ import { Banner } from '../../ui/Banner';
 import { FormScreen } from '../../ui/FormScreen';
 import { Input } from '../../ui/Input';
 import { ListRow } from '../../ui/ListRow';
+import { PhoneInput, phoneForField } from '../../ui/PhoneInput';
 import { Text } from '../../ui/Text';
 import { useToast } from '../../ui/Toast';
 import { useColors } from '../../ui/theme';
@@ -19,14 +20,6 @@ import { errorNotice, type Notice } from '../../api/error-notice';
 import { AUTH_TEXTS, serverFieldErrors, validateForm, type FieldErrors } from '../auth/messages';
 
 const PROVIDER_LABELS: Record<AuthProvider, string> = { google: 'Google', credential: 'E-mail a heslo' };
-const CZECH_PREFIX = '+420';
-
-/** «+420777123456» → «777 123 456» in the field; other countries keep their prefix. */
-function phoneForField(phone: string | null): string {
-  if (!phone) return '';
-  const czech = /^\+420(\d{3})(\d{3})(\d{3})$/.exec(phone);
-  return czech ? `${czech[1] ?? ''} ${czech[2] ?? ''} ${czech[3] ?? ''}` : phone;
-}
 
 /** The PATCH body: only what changed; an empty phone clears it. Null = the phone is not a number. */
 function changes(user: Me, name: string, phoneText: string): Record<string, unknown> | null {
@@ -136,16 +129,10 @@ function ProfileForm({ current }: { current: Me }) {
         editable={!saving}
         testID="profile-name"
       />
-      <Input
-        label="Telefon"
+      <PhoneInput
         value={phone}
         onChangeText={setPhone}
         error={errors.phone}
-        helper="Např. 777 123 456. Zahraniční číslo zadejte i s předvolbou."
-        prefix={phone.trim().startsWith('+') || phone.trim().startsWith('00') ? undefined : CZECH_PREFIX}
-        keyboardType="phone-pad"
-        autoComplete="tel"
-        textContentType="telephoneNumber"
         editable={!saving}
         testID="profile-phone"
       />
