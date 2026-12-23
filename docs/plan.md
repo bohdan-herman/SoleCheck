@@ -478,7 +478,7 @@
 - *Тесты:* workerd: мок Expo API, батчинг, отключение токена.
 - 👤 Firebase-проект, FCM V1 ключ в EAS, `GOOGLE_SERVICES_JSON`, `EXPO_ACCESS_TOKEN`.
 
-**M4.5 · Мобильное: M1 Zprávy (таб) и M2 Chat** (1 д)
+[x] **M4.5 · Мобильное: M1 Zprávy (таб) и M2 Chat** (1 д)
 - *Зависит от:* M4.1, M4.3
 - *Файлы:* `src/realtime/{socket.ts,events.ts}`, `src/features/chat/{ConversationList,ChatScreen,Bubble,Composer}.tsx`,
   `app/(tabs)/messages.tsx`, `app/chat/[conversationId].tsx`.

@@ -13,7 +13,7 @@ import { useListingActions, useOpenWizard } from '../sell/useListingActions';
 
 const RESERVED_HINT = 'Někdo tento pár právě kupuje. Pokud platbu nedokončí, za několik minut se uvolní.';
 
-/** The buttons lead nowhere yet: they say so and change nothing. */
+/** The button leads nowhere yet: it says so and changes nothing. */
 function useComingSoon(): () => void {
   const toast = useToast();
   return () => {
@@ -177,9 +177,11 @@ function StatusBar({
 }
 
 function BuyerActions({ listing }: { listing: ListingDetail }) {
+  const router = useRouter();
   const online = useOnline();
   const comingSoon = useComingSoon();
   const requireVerifiedUser = useAuthGate();
+  const chat = `/chat/new?listingId=${listing.id}` as const;
   const hint = online ? (listing.isReserved ? RESERVED_HINT : null) : OFFLINE_HINT;
   return (
     <BottomBar
@@ -191,8 +193,7 @@ function BuyerActions({ listing }: { listing: ListingDetail }) {
           variant="secondary"
           disabled={!online}
           onPress={() => {
-            // TODO(M4): open the conversation, also as the place to go after the gate.
-            if (requireVerifiedUser('chat', `/listing/${listing.id}`)) comingSoon();
+            if (requireVerifiedUser('chat', chat)) router.push(chat);
           }}
         />
       }

@@ -1,9 +1,8 @@
 import type { PhotoAngle } from '@solecheck/contracts';
 import { useCallback, useState } from 'react';
-import { ApiError } from '../../api/client';
-import { errorNotice } from '../../api/error-notice';
 import type { PickedPhoto } from '../../media/capture';
 import { isLowResolution, preparePhoto, type PreparedPhoto } from '../../media/compress';
+import { UNREADABLE_PHOTO, uploadErrorText } from '../../media/errors';
 import { useSelling } from './useSelling';
 
 export type SlotUpload =
@@ -12,16 +11,6 @@ export type SlotUpload =
   | { phase: 'failed'; uri: string; message: string; prepared: PreparedPhoto | null };
 
 type Uploads = Partial<Record<PhotoAngle, SlotUpload>>;
-
-const UNREADABLE = 'Fotku se nepodařilo zpracovat. Zkuste jinou.';
-
-function uploadErrorText(error: unknown): string {
-  if (error instanceof ApiError && error.code === 'payload_too_large') return 'Fotka je příliš velká';
-  if (error instanceof ApiError && error.code === 'unsupported_media_type') {
-    return 'Tento formát nepodporujeme, vyfoťte ji znovu';
-  }
-  return errorNotice(error).text;
-}
 
 /** Each photo is prepared and sent as soon as it is chosen, independently of the others (P3). */
 export function usePhotoUploads(listingId: string) {
@@ -61,7 +50,7 @@ export function usePhotoUploads(listingId: string) {
       try {
         prepared = await preparePhoto(photo);
       } catch {
-        setSlot(angle, { phase: 'failed', uri: photo.uri, message: UNREADABLE, prepared: null });
+        setSlot(angle, { phase: 'failed', uri: photo.uri, message: UNREADABLE_PHOTO, prepared: null });
         return;
       }
       await send(angle, prepared);

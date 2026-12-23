@@ -17,9 +17,8 @@ const keyOf = (check: AiCheck | null | undefined) =>
  * The listing and its newest check, asked for every 5 s while the screen is
  * open and the check is not decided. The answer of the poll only says that
  * something has moved; what is shown comes with the listing.
- *
- * TODO(M4): `ai_check.updated` over the WebSocket refreshes this at once and
- * the poll stays for when the socket is not connected.
+ * `ai_check.updated` over the WebSocket refreshes both at once; the poll
+ * stays, because an event may get lost (architecture.md § 4.2).
  */
 export function useCheckResult(listingId: string) {
   const { state, withToken } = useSession();

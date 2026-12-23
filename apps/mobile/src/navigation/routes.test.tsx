@@ -4,14 +4,17 @@ import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 import { resetMock } from '../../__mocks__/expo-secure-store';
 import { saveToken } from '../auth/token-store';
-import { installFetch, json, type FetchMock } from '../test/api';
+import { apiError, installFetch, json, type FetchMock } from '../test/api';
+import { chatServer, conversation, message } from '../test/chat';
 import { listingCard, listingDetail, listingPage } from '../test/listings';
 import { aiCheck, draft, sellingServer } from '../test/selling';
+import { FakeSocket } from '../test/socket';
 
 let fetchMock: FetchMock;
 
 beforeEach(() => {
   resetMock();
+  FakeSocket.install();
   fetchMock = installFetch();
   fetchMock.mockImplementation((input) => {
     const { pathname } = new URL(input as string);
@@ -148,5 +151,58 @@ describe('the selling wizard with the real layouts', () => {
     await waitFor(() => {
       expect(app.getPathname()).toBe('/sell');
     });
+  });
+});
+
+describe('the chat with the real layouts', () => {
+  const CHAT = conversation({ lastMessage: message(1), lastMessageAt: message(1).createdAt, unreadCount: 1 });
+  const PATH = `/chat/${CHAT.id}`;
+  const signedIn = async () => {
+    await saveToken('token-1');
+    const api = chatServer(fetchMock, { conversation: CHAT, messages: [message(1)] });
+    api.server.badges.unreadConversations = 3;
+    // Whatever else the app asks for; the catalogue is not what this is about.
+    const chat = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation((input, init) => {
+      const { pathname } = new URL(input as string);
+      if (pathname.endsWith('/listings')) return Promise.resolve(json(200, listingPage([])));
+      if (pathname.includes('/listings/')) return Promise.resolve(json(200, listingDetail()));
+      return chat?.(input, init) ?? Promise.resolve(apiError(404, 'not_found'));
+    });
+  };
+  const shows = (testID: string) =>
+    waitFor(() => {
+      expect(screen.getByTestId(testID)).toBeOnTheScreen();
+    });
+
+  it('counts unread conversations on the tab and leads from the list to the chat and back', async () => {
+    await signedIn();
+    const app = await renderRouter('./app', { initialUrl: '/messages' });
+    await shows(`conversation-${CHAT.id}`);
+    await waitFor(() => {
+      expect(screen.getByTestId('tab-messages')).toHaveProp('accessibilityLabel', 'Zprávy, 3 nepřečtené');
+    });
+    await fireEvent.press(screen.getByTestId(`conversation-${CHAT.id}`));
+    await shows('chat-feed');
+    expect(app.getPathname()).toBe(PATH);
+    await fireEvent.press(screen.getByTestId('chat-back'));
+    expect(app.getPathname()).toBe('/messages');
+    await act(() => Promise.resolve());
+  });
+
+  it('leads from «Napsat prodejci» to the chat, and back to the listing', async () => {
+    await signedIn();
+    const listing = `/listing/${listingDetail().id}` as const;
+    const app = await renderRouter('./app', { initialUrl: '/' });
+    await act(() => {
+      router.push(listing);
+    });
+    await shows('cta-chat');
+    await fireEvent.press(screen.getByTestId('cta-chat'));
+    await shows('chat-feed');
+    expect(app.getPathname()).toBe(PATH);
+    await fireEvent.press(screen.getByTestId('chat-back'));
+    expect(app.getPathname()).toBe(listing);
+    await act(() => Promise.resolve());
   });
 });

@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { renderRouter } from 'expo-router/testing-library';
 import { QueryProvider } from '../api/query';
+import { SessionProvider } from '../auth/session';
 import { createTestQueryClient } from '../test/render';
 import AccountTab from '../../app/(tabs)/account';
 import CartTab from '../../app/(tabs)/cart';
@@ -25,7 +26,11 @@ afterEach(() => {
 });
 
 function Providers({ children }: { children: ReactNode }) {
-  return <QueryProvider client={createTestQueryClient()}>{children}</QueryProvider>;
+  return (
+    <QueryProvider client={createTestQueryClient()}>
+      <SessionProvider>{children}</SessionProvider>
+    </QueryProvider>
+  );
 }
 
 function renderTabs() {

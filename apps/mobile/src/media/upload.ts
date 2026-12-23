@@ -24,6 +24,13 @@ export function photoForm({ full, thumb }: PreparedPhoto): FormData {
   return form;
 }
 
+/** A message carries one file; there is no small copy. */
+export function chatPhotoForm({ full }: Pick<PreparedPhoto, 'full'>): FormData {
+  const form = new FormData();
+  form.append('full', jpegPart('full.jpg', full));
+  return form;
+}
+
 /** Worth trying again by itself: no answer, or the server's own trouble. */
 function isTransient(error: unknown): boolean {
   return error instanceof NetworkError || (error instanceof ApiError && error.status >= 500);

@@ -209,11 +209,13 @@ describe('AI card (design.md § 8.6)', () => {
 });
 
 describe('actions of C5', () => {
+  const CHAT = `/chat/new?listingId=${listingDetail().id}`;
+
   it('sends a guest who wants to write to the seller through A0', async () => {
     await renderDetail();
     await press('cta-chat');
     expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/login-required', params: { reason: 'chat' } });
-    expect(peekPendingIntent()).toEqual({ reason: 'chat', href: `/listing/${listingDetail().id}` });
+    expect(peekPendingIntent()).toEqual({ reason: 'chat', href: CHAT });
     expect(screen.queryByTestId('toast')).toBeNull();
   });
 
@@ -223,13 +225,17 @@ describe('actions of C5', () => {
     expect(mockRouter.push).toHaveBeenCalledWith('/verify-required');
   });
 
-  it('admits that chat and cart are not there yet, and does nothing else', async () => {
+  it('opens the conversation with the seller', async () => {
+    await renderDetail({}, {});
+    await press('cta-chat');
+    expect(mockRouter.push).toHaveBeenCalledWith(CHAT);
+  });
+
+  it('admits that the cart is not there yet, and does nothing else', async () => {
     await renderDetail({}, {});
     const calls = fetchMock.mock.calls.length;
-    for (const cta of ['cta-chat', 'cta-cart']) {
-      await press(cta);
-      expect(screen.getByTestId('toast')).toHaveTextContent('Připravujeme.');
-    }
+    await press('cta-cart');
+    expect(screen.getByTestId('toast')).toHaveTextContent('Připravujeme.');
     expect(mockRouter.push).not.toHaveBeenCalled();
     expect(fetchMock.mock.calls).toHaveLength(calls);
   });

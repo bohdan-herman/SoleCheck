@@ -1,3 +1,4 @@
+import type { Badges } from '@solecheck/contracts';
 import { countCs } from '@solecheck/domain';
 import {
   CirclePlusIcon,
@@ -22,7 +23,7 @@ export type TabName = (typeof TABS)[number]['name'];
 /** A tab's badge: a number (9+ caps the text) or a dot without a number (Účet). */
 export type TabBadge = { kind: 'count'; count: number } | { kind: 'dot' } | null;
 
-/** Inputs of the badges (design.md § 3.2): `GET /me/badges` (M7.4) and the local cart (M5.1). */
+/** Inputs of the badges (design.md § 3.2): `GET /me/badges` and the local cart (M5.1). */
 export type BadgeSources = {
   pendingAiChecks: number;
   unreadConversations: number;
@@ -39,6 +40,17 @@ export const NO_BADGES: BadgeSources = {
   salesToShip: 0,
   adminQueueTotal: 0,
 };
+
+/** What the server counts; a guest, or nobody yet, has nothing. */
+export function badgeSources(badges: Badges | undefined): BadgeSources {
+  if (!badges) return NO_BADGES;
+  const { pendingAiChecks, unreadConversations, salesToShip, adminQueues } = badges;
+  const adminQueueTotal = Object.values(adminQueues ?? {}).reduce<number>(
+    (sum, queue) => sum + (queue ?? 0),
+    0,
+  );
+  return { ...NO_BADGES, pendingAiChecks, unreadConversations, salesToShip, adminQueueTotal };
+}
 
 function count(n: number): TabBadge {
   return n > 0 ? { kind: 'count', count: n } : null;

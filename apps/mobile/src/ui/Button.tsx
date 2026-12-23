@@ -3,9 +3,10 @@ import { ActivityIndicator, Pressable, View } from 'react-native';
 import type { LucideIcon } from './icons';
 import { Text } from './Text';
 import { useColors } from './theme';
+import { slopFor } from './touch';
 
 export type ButtonVariant = 'primary' | 'accent' | 'secondary' | 'danger';
-export type ButtonSize = 'lg' | 'md';
+export type ButtonSize = 'lg' | 'md' | 'sm';
 
 type Props = {
   label: string;
@@ -47,7 +48,9 @@ function variantColors(colors: ThemeColors, variant: ButtonVariant, pressed: boo
   }
 }
 
-/** design.md § 8.1: lg 52 / md 44, spinner instead of the label while loading. */
+const RADIUS = { lg: radius.lg, md: radius.md, sm: radius.full } as const;
+
+/** design.md § 8.1: lg 52 / md 44 / sm 36 with a full touch target, spinner instead of the label while loading. */
 export function Button({
   label,
   onPress,
@@ -70,13 +73,14 @@ export function Button({
       accessibilityRole="button"
       accessibilityLabel={loading ? `${label}, načítání` : label}
       accessibilityState={{ disabled: inactive, busy: loading || busy }}
+      hitSlop={slopFor(layout.buttonHeight[size])}
       style={({ pressed }) => {
         const c = variantColors(colors, variant, pressed);
         return {
           minHeight: layout.buttonHeight[size],
-          borderRadius: size === 'lg' ? radius.lg : radius.md,
+          borderRadius: RADIUS[size],
           backgroundColor: c.bg,
-          paddingHorizontal: spacing[5],
+          paddingHorizontal: size === 'sm' ? spacing[4] : spacing[5],
           alignItems: 'center',
           justifyContent: 'center',
           opacity: disabled ? opacity.disabled : 1,
@@ -92,7 +96,7 @@ export function Button({
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing[2] }}>
             {busy ? <ActivityIndicator size="small" color={c.fg} /> : null}
             {Icon ? <Icon size={layout.iconSize.md} strokeWidth={layout.iconStroke} color={c.fg} /> : null}
-            <Text variant="button" align="center" color={c.fg}>
+            <Text variant={size === 'sm' ? 'buttonSmall' : 'button'} align="center" color={c.fg}>
               {label}
             </Text>
           </View>

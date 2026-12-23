@@ -13,6 +13,7 @@ type Props = Omit<TextProps, 'style'> & {
   color?: string;
   /** Links inside running text: colour alone would not tell them apart (design.md § 6.1). */
   underline?: boolean;
+  italic?: boolean;
   children: ReactNode;
 };
 
@@ -33,6 +34,7 @@ export function Text({
   align,
   color,
   underline = false,
+  italic = false,
   ...props
 }: Props) {
   const { colors, fontsLoaded } = useUiTheme();
@@ -49,6 +51,7 @@ export function Text({
         ...(fontsLoaded ? { fontFamily: role.fontFamily } : {}),
         ...('tabular' in role ? { fontVariant: ['tabular-nums'] } : {}),
         ...(underline ? { textDecorationLine: 'underline' } : {}),
+        ...(italic ? { fontStyle: 'italic' } : {}),
         ...(align === undefined ? {} : { textAlign: align }),
       }}
     />

@@ -2,10 +2,10 @@ import type { AiCheck, ListingDetail, PhotoAngle } from '@solecheck/contracts';
 import { layout, spacing } from '@solecheck/design/tokens';
 import { PHOTO_ANGLES } from '@solecheck/domain';
 import { useRouter } from 'expo-router';
-import { Alert, Linking, View } from 'react-native';
+import { View } from 'react-native';
 import { errorNotice } from '../../api/error-notice';
 import { ANGLE_LABELS } from '../../labels/catalog';
-import { capturePhoto, type PhotoSource } from '../../media/capture';
+import { usePhotoSources } from '../../media/usePhotoSources';
 import { OFFLINE_HINT, useOnline } from '../../net/online';
 import { useActionMenu } from '../../ui/ActionMenu';
 import { BottomBar } from '../../ui/BottomBar';
@@ -39,13 +39,6 @@ export function photoRemarks(check: AiCheck | null | undefined): Partial<Record<
   return remarks;
 }
 
-function askForSettings() {
-  Alert.alert('Povolte přístup k fotoaparátu v Nastavení', 'Bez něj můžete fotku aspoň vybrat z galerie.', [
-    { text: 'Zrušit', style: 'cancel' },
-    { text: 'Otevřít Nastavení', onPress: () => void Linking.openSettings() },
-  ]);
-}
-
 /** P3 Fotky (design.md § 6.3). */
 export function PhotosStepScreen({ listingId }: { listingId: string }) {
   return (
@@ -60,6 +53,7 @@ function PhotoGrid({ listing }: { listing: ListingDetail }) {
   const online = useOnline();
   const toast = useToast();
   const { menu, openMenu } = useActionMenu();
+  const sourcesFor = usePhotoSources();
   const { removePhoto } = useSelling();
   const { uploads, replaced, lowResolution, add, send, forget } = usePhotoUploads(listing.id);
   const remarks = photoRemarks(listing.latestAiCheck);
@@ -71,23 +65,10 @@ function PhotoGrid({ listing }: { listing: ListingDetail }) {
   const done = listing.photos.length;
   const sending = Object.values(uploads).some((upload) => upload.phase === 'sending');
 
-  async function take(angle: PhotoAngle, source: PhotoSource) {
-    try {
-      const result = await capturePhoto(source);
-      if (result.kind === 'denied') askForSettings();
-      if (result.kind === 'picked') await add(angle, result.photo);
-    } catch {
-      toast(source === 'camera' ? 'Fotoaparát se nepodařilo otevřít.' : 'Galerii se nepodařilo otevřít.');
-    }
-  }
-
   const chooseSource = (angle: PhotoAngle) => {
     openMenu({
       title: `Fotka: ${ANGLE_LABELS[angle]}`,
-      items: [
-        { label: 'Vyfotit', onPress: () => void take(angle, 'camera') },
-        { label: 'Vybrat z galerie', onPress: () => void take(angle, 'library') },
-      ],
+      items: sourcesFor((photo) => void add(angle, photo)),
     });
   };
 

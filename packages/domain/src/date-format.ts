@@ -3,3 +3,46 @@ export function formatDay(date: Date, now: Date): string {
   const day = `${date.getDate()}. ${date.getMonth() + 1}.`;
   return date.getFullYear() === now.getFullYear() ? day : `${day} ${date.getFullYear()}`;
 }
+
+/** The day and month in the genitive, as in «12. března». */
+const MONTHS = [
+  'ledna',
+  'února',
+  'března',
+  'dubna',
+  'května',
+  'června',
+  'července',
+  'srpna',
+  'září',
+  'října',
+  'listopadu',
+  'prosince',
+] as const;
+
+/** Whole calendar days from `date` to `now`; a summer-time change does not move the midnight. */
+function daysAgo(date: Date, now: Date): number {
+  const midnight = (at: Date) => Date.UTC(at.getFullYear(), at.getMonth(), at.getDate());
+  return Math.round((midnight(now) - midnight(date)) / 86_400_000);
+}
+
+/** «14:07», «9:05». */
+export function formatTime(date: Date): string {
+  return `${date.getHours()}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+/** How long ago, for a list: «14:07» today, then «včera», then «12. 3.» (design.md M1). */
+export function formatRecent(date: Date, now: Date): string {
+  const days = daysAgo(date, now);
+  if (days <= 0) return formatTime(date);
+  return days === 1 ? 'včera' : formatDay(date, now);
+}
+
+/** A heading above a day of messages: «Dnes», «Včera», «12. března», «12. března 2025». */
+export function formatDayHeading(date: Date, now: Date): string {
+  const days = daysAgo(date, now);
+  if (days <= 0) return 'Dnes';
+  if (days === 1) return 'Včera';
+  const day = `${date.getDate()}. ${MONTHS[date.getMonth()] ?? ''}`;
+  return date.getFullYear() === now.getFullYear() ? day : `${day} ${date.getFullYear()}`;
+}

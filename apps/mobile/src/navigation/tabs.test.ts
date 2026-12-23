@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { badgeText, NO_BADGES, TABS, tabAccessibilityLabel, tabBadge } from './tabs';
+import { badgeSources, badgeText, NO_BADGES, TABS, tabAccessibilityLabel, tabBadge } from './tabs';
 
 describe('tabs (D2-12, design.md § 3.2)', () => {
   it('are Katalog · Prodat · Zprávy · Košík · Účet, without Domů', () => {
@@ -22,6 +22,24 @@ describe('tabs (D2-12, design.md § 3.2)', () => {
     expect(tabBadge('account', { ...NO_BADGES, salesToShip: 1 })).toEqual({ kind: 'dot' });
     expect(tabBadge('account', { ...NO_BADGES, adminQueueTotal: 4 })).toEqual({ kind: 'dot' });
     expect(badgeText({ kind: 'dot' })).toBeNull();
+  });
+
+  it('take their numbers from the server; admin queues count together', () => {
+    const badges = {
+      unreadConversations: 3,
+      salesToShip: 0,
+      ordersInTransit: 5,
+      activeListings: 6,
+      pendingAiChecks: 1,
+    };
+    expect(badgeSources(undefined)).toBe(NO_BADGES);
+    expect(badgeSources({ ...badges, adminQueues: null })).toEqual({
+      ...NO_BADGES,
+      unreadConversations: 3,
+      pendingAiChecks: 1,
+    });
+    const adminQueues = { aiReviews: 1, reports: 2, payouts: 0, products: 0 };
+    expect(badgeSources({ ...badges, adminQueues }).adminQueueTotal).toBe(3);
   });
 
   it('announces the badge to screen readers', () => {

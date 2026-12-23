@@ -1,9 +1,11 @@
 // One module per icon: Metro does not tree-shake, and the package root would
 // bundle every Lucide icon. Icons and stroke follow design.md § 7.7.
+export { default as ArrowUpIcon } from 'lucide-react-native/icons/arrow-up';
 export { default as BadgeCheckIcon } from 'lucide-react-native/icons/badge-check';
 export { default as BookmarkIcon } from 'lucide-react-native/icons/bookmark';
 export { default as BookmarkPlusIcon } from 'lucide-react-native/icons/bookmark-plus';
 export { default as CameraIcon } from 'lucide-react-native/icons/camera';
+export { default as CheckCheckIcon } from 'lucide-react-native/icons/check-check';
 export { default as CheckIcon } from 'lucide-react-native/icons/check';
 export { default as ChevronDownIcon } from 'lucide-react-native/icons/chevron-down';
 export { default as ChevronLeftIcon } from 'lucide-react-native/icons/chevron-left';
@@ -15,6 +17,7 @@ export { default as ClockIcon } from 'lucide-react-native/icons/clock';
 export { default as EllipsisIcon } from 'lucide-react-native/icons/ellipsis';
 export { default as EyeIcon } from 'lucide-react-native/icons/eye';
 export { default as EyeOffIcon } from 'lucide-react-native/icons/eye-off';
+export { default as ImageIcon } from 'lucide-react-native/icons/image';
 export { default as ImageOffIcon } from 'lucide-react-native/icons/image-off';
 export { default as InfoIcon } from 'lucide-react-native/icons/info';
 export { default as MessageCircleIcon } from 'lucide-react-native/icons/message-circle';

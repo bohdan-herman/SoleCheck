@@ -1,0 +1,40 @@
+import { describe, expect, it } from '@jest/globals';
+import { listingKey } from '../features/listing-detail/useListing';
+import { MY_LISTINGS } from '../features/sell/useSelling';
+import { useOutbox } from '../state/outbox';
+import { mine } from '../test/chat';
+import { listingDetail } from '../test/listings';
+import { createTestQueryClient } from '../test/render';
+import { applyEvent } from './events';
+
+describe('applyEvent', () => {
+  it('has the listing and its check asked for again when the check moves', () => {
+    const client = createTestQueryClient();
+    const { id } = listingDetail();
+    const other = listingKey('another', 'v');
+    const keys = [listingKey(id, 'v'), ['ai-checks', id, 'v'], [MY_LISTINGS, 'v', ['checking']]];
+    for (const key of [...keys, other]) client.setQueryData(key, {});
+    applyEvent(client, 'v', {
+      type: 'ai_check.updated',
+      data: { listingId: id, aiCheckId: id, status: 'completed' },
+    });
+    for (const key of keys) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(other)?.isInvalidated).toBe(false);
+  });
+
+  it('settles a message whose answer got lost', () => {
+    const sent = mine(1);
+    const { clientMessageId, conversationId, senderId, createdAt } = sent;
+    useOutbox.getState().put({
+      clientMessageId,
+      conversationId,
+      senderId,
+      createdAt,
+      body: 'zpráva 1',
+      photo: null,
+      phase: 'failed',
+    });
+    applyEvent(createTestQueryClient(), 'v', { type: 'message.created', data: sent });
+    expect(useOutbox.getState().messages).toEqual([]);
+  });
+});

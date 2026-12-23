@@ -11,6 +11,12 @@ export function initials(name: string): string {
   return `${first}${last}`.toUpperCase();
 }
 
+/** The initials fit the circle. */
+function textVariant(size: number) {
+  if (size < 32) return 'badge';
+  return size < 56 ? 'bodyStrong' : 'title2';
+}
+
 /** design.md P6: no photo = initials on a neutral background. */
 export function Avatar({ name, size = 56 }: { name: string; size?: number }) {
   const colors = useColors();
@@ -27,7 +33,7 @@ export function Avatar({ name, size = 56 }: { name: string; size?: number }) {
         justifyContent: 'center',
       }}
     >
-      <Text variant="title2">{initials(name)}</Text>
+      <Text variant={textVariant(size)}>{initials(name)}</Text>
     </View>
   );
 }
