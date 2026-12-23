@@ -3,6 +3,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { createMiddleware } from 'hono/factory';
 import { readConfig } from './config.ts';
 import type { AppEnv } from './env.ts';
+import { adminRoutes } from './routes/admin.ts';
 import { authRoutes } from './routes/auth.ts';
 import { betterAuthCallbackRoutes } from './routes/better-auth.ts';
 import { catalogRoutes } from './routes/catalog.ts';
@@ -56,6 +57,7 @@ export const app = new Hono<AppEnv>()
   .route(`${API_BASE_PATH}/listings`, listingRoutes)
   .route(`${API_BASE_PATH}/listings`, listingPhotoRoutes)
   .route(`${API_BASE_PATH}/media`, mediaRoutes)
+  .route(`${API_BASE_PATH}/admin`, adminRoutes)
   .route(`${BETTER_AUTH_BASE_PATH}/callback`, betterAuthCallbackRoutes)
   .notFound(notFound)
   .onError(onError);

@@ -21,63 +21,70 @@ const MARKS: Readonly<Record<AngleCheck['status'], Mark>> = {
 };
 const MARK = 20;
 
+function MarkBadge({ icon: Icon, tone }: Mark) {
+  const colors = useColors();
+  return (
+    <View
+      style={{
+        position: 'absolute',
+        right: spacing[1],
+        top: spacing[1],
+        width: MARK,
+        height: MARK,
+        borderRadius: radius.full,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: colors[tone].solid,
+      }}
+    >
+      <Icon size={layout.iconSize.sm} strokeWidth={layout.iconStroke} color={colors[tone].onSolid} />
+    </View>
+  );
+}
+
 type Props = {
   photos: readonly ListingPhoto[];
+  /** Empty when the AI gave no answer: then only the photos are shown. */
   checks: readonly AngleCheck[];
+  /** On the AI card, dark in both themes, or on the screen itself. */
+  surface?: 'card' | 'screen';
   onOpenAngle: (angle: PhotoAngle) => void;
 };
 
 /** The six photos with what the check said about each, for the seller and for the review (design.md § 8.6). */
-export function AngleChecks({ photos, checks, onOpenAngle }: Props) {
+export function AngleChecks({ photos, checks, surface = 'card', onOpenAngle }: Props) {
   const colors = useColors();
-  const { ai } = colors;
+  const [text, note] =
+    surface === 'card'
+      ? [colors.ai.cardText, colors.ai.cardTextSecondary]
+      : [colors.text.primary, colors.text.secondary];
   return (
     <View testID="angle-checks" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing[3] }}>
-      {checks.map(({ angle, status, noteCs }) => {
-        const { icon: Icon, tone, word } = MARKS[status];
+      {photos.map(({ id, angle, thumbUrl }) => {
+        const check = checks.find((item) => item.angle === angle);
+        const mark = check && MARKS[check.status];
+        const noteCs = check?.noteCs ?? '';
         const name = ANGLE_LABELS[angle];
         return (
           <Pressable
-            key={angle}
+            key={id}
             testID={`angle-${angle}`}
             accessibilityRole="imagebutton"
-            accessibilityLabel={[`Fotka ${name}`, word, noteCs].filter((part) => part !== '').join(', ')}
+            accessibilityLabel={[`Fotka ${name}`, mark?.word, noteCs].filter(Boolean).join(', ')}
             onPress={() => {
               onOpenAngle(angle);
             }}
             style={{ width: '28%', flexGrow: 1, gap: spacing[1] }}
           >
             <View>
-              <Photo
-                uri={photos.find((photo) => photo.angle === angle)?.thumbUrl ?? null}
-                aspectRatio={1}
-                rounded="md"
-              />
-              <View
-                style={{
-                  position: 'absolute',
-                  right: spacing[1],
-                  top: spacing[1],
-                  width: MARK,
-                  height: MARK,
-                  borderRadius: radius.full,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor: colors[tone].solid,
-                }}
-              >
-                <Icon
-                  size={layout.iconSize.sm}
-                  strokeWidth={layout.iconStroke}
-                  color={colors[tone].onSolid}
-                />
-              </View>
+              <Photo uri={thumbUrl} aspectRatio={1} rounded="md" />
+              {mark ? <MarkBadge {...mark} /> : null}
             </View>
-            <Text variant="caption" color={ai.cardText}>
+            <Text variant="caption" color={text}>
               {name}
             </Text>
             {noteCs === '' ? null : (
-              <Text variant="caption" color={ai.cardTextSecondary}>
+              <Text variant="caption" color={note}>
                 {noteCs}
               </Text>
             )}

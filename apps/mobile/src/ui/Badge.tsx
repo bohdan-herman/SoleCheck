@@ -9,7 +9,7 @@ const HEIGHT = 24;
 type Props = {
   label: string;
   icon?: LucideIcon;
-  tone?: 'neutral' | 'warning' | 'accent';
+  tone?: 'neutral' | 'accent' | 'success' | 'warning' | 'danger';
   testID?: string;
 };
 
@@ -18,7 +18,9 @@ export function Badge({ label, icon: Icon, tone = 'neutral', testID }: Props) {
   const colors = useColors();
   const palette = {
     neutral: { bg: colors.bg.control, fg: colors.text.primary },
+    success: { bg: colors.success.solid, fg: colors.success.onSolid },
     warning: { bg: colors.warning.solid, fg: colors.warning.onSolid },
+    danger: { bg: colors.danger.solid, fg: colors.danger.onSolid },
     accent: { bg: colors.accent.solid, fg: colors.accent.onSolid },
   }[tone];
   return (

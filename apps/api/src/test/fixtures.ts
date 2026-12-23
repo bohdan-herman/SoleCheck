@@ -118,6 +118,46 @@ export async function createActiveListing(prisma: AppPrismaClient, sellerId: str
   });
 }
 
+type CheckData = Partial<
+  Pick<
+    Prisma.AiCheckUncheckedCreateInput,
+    | 'authenticityPct'
+    | 'conditionScore'
+    | 'verdict'
+    | 'defects'
+    | 'details'
+    | 'rawOutput'
+    | 'reviewReason'
+    | 'createdAt'
+    | 'attempts'
+  >
+>;
+
+/** A listing being checked whose check waits for a person, as the consumer leaves it (§ 9.4). */
+export async function createInReview(prisma: AppPrismaClient, sellerId: string, check: CheckData = {}) {
+  const draft = await createDraft(prisma, sellerId);
+  await addAllPhotos(prisma, draft.id);
+  return withSystemContext(prisma, async (tx) => {
+    const listing = await tx.listing.update({ where: { id: draft.id }, data: { status: 'checking' } });
+    const aiCheck = await tx.aiCheck.create({
+      data: {
+        listingId: draft.id,
+        status: 'needs_review',
+        reviewReason: 'low_authenticity',
+        verdict: 'suspicious',
+        authenticityPct: 71.25,
+        conditionScore: 6,
+        attempts: 1,
+        modelVersion: 'ms31-p1',
+        modelId: '@cf/mistralai/mistral-small-3.1-24b-instruct',
+        completedAt: new Date(),
+        ...check,
+      },
+    });
+    return { listing, check: aiCheck };
+  });
+}
+
 /** A platform ledger account (owner NULL) exists once (NULLS NOT DISTINCT). */
 async function platformAccount(tx: Tx, kind: 'external_stripe') {
   return (

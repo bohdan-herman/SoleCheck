@@ -14,8 +14,8 @@ import { SignInOptions } from '../auth/SignInOptions';
 /**
  * U1 Účet (design.md § 6.6), the parts of block M1: guest sign-in, profile
  * header, the unverified-address banner, «Osobní údaje» (U9) and signing out
- * (until U10 Nastavení takes it over in M7). Purchases, sales,
- * wallet and administration rows arrive with their blocks.
+ * (until U10 Nastavení takes it over in M7). Purchases, sales and wallet
+ * rows arrive with their blocks.
  */
 export function AccountScreen() {
   const router = useRouter();
@@ -83,6 +83,15 @@ export function AccountScreen() {
               }}
               testID="account-profile"
             />
+            {user.role === 'admin' ? (
+              <ListRow
+                label="Administrace"
+                onPress={() => {
+                  router.push('/admin');
+                }}
+                testID="account-admin"
+              />
+            ) : null}
             <ListRow label="Odhlásit se" danger onPress={confirmSignOut} testID="account-sign-out" />
           </View>
         </View>

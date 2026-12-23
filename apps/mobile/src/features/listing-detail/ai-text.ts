@@ -1,4 +1,4 @@
-import type { AiCardDefect, AiDefectSeverity } from '@solecheck/contracts';
+import type { AiDefectSeverity } from '@solecheck/contracts';
 
 const SEVERITY_LABELS: Readonly<Record<AiDefectSeverity, string>> = {
   minor: 'drobná',
@@ -6,8 +6,8 @@ const SEVERITY_LABELS: Readonly<Record<AiDefectSeverity, string>> = {
   major: 'výrazná',
 };
 
-export function severityLabel(defect: AiCardDefect): string {
-  return SEVERITY_LABELS[defect.severity];
+export function severityLabel(severity: AiDefectSeverity): string {
+  return SEVERITY_LABELS[severity];
 }
 
 /** Rounded down: 99,9 % must not read as certainty (design.md § 11.1). */

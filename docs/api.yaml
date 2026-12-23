@@ -1637,7 +1637,6 @@ paths:
     get:
       tags: [admin]
       operationId: adminListAiReviews
-      x-not-implemented-yet: M3.7
       summary: Очередь ручной проверки (needs_review), старые первыми
       parameters:
         - $ref: '#/components/parameters/Cursor'
@@ -1665,7 +1664,6 @@ paths:
     get:
       tags: [admin]
       operationId: adminGetAiReview
-      x-not-implemented-yet: M3.7
       summary: AD2 Detail kontroly (обновление экрана, диплинк)
       responses:
         '200':
@@ -1686,7 +1684,6 @@ paths:
     post:
       tags: [admin]
       operationId: adminDecideAiReview
-      x-not-implemented-yet: M3.7
       summary: Решение по ручной проверке
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'

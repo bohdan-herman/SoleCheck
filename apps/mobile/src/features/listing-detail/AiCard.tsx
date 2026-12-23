@@ -36,7 +36,7 @@ export function VerdictBadge({ card }: { card: AiCardPublic }) {
 
 type TileProps = { value: string; unit: string; caption: string; share: number; spoken: string };
 
-function Tile({ value, unit, caption, share, spoken }: TileProps) {
+export function Tile({ value, unit, caption, share, spoken }: TileProps) {
   const { ai } = useColors();
   return (
     <View
@@ -78,12 +78,12 @@ function Tile({ value, unit, caption, share, spoken }: TileProps) {
 
 function DefectRow({ defect, onPress }: { defect: AiCardDefect; onPress: () => void }) {
   const { ai } = useColors();
-  const detail = `${ANGLE_LABELS[defect.angle]} · ${severityLabel(defect)}`;
+  const detail = `${ANGLE_LABELS[defect.angle]} · ${severityLabel(defect.severity)}`;
   return (
     <Pressable
       testID={`defect-${defect.angle}`}
       accessibilityRole="button"
-      accessibilityLabel={`${defect.labelCs}, ${ANGLE_LABELS[defect.angle]}, ${severityLabel(defect)}`}
+      accessibilityLabel={`${defect.labelCs}, ${ANGLE_LABELS[defect.angle]}, ${severityLabel(defect.severity)}`}
       accessibilityHint="Otevře fotku"
       onPress={onPress}
       style={{
@@ -110,7 +110,7 @@ function DefectRow({ defect, onPress }: { defect: AiCardDefect; onPress: () => v
   );
 }
 
-function Defects({
+export function Defects({
   defects,
   onOpen,
 }: {
@@ -147,7 +147,7 @@ function Defects({
 }
 
 /** What every AI card has: the dark surface, the title with a badge, the footer and «Jak funguje AI kontrola». */
-function CardFrame({
+export function CardFrame({
   badge,
   footer,
   testID,

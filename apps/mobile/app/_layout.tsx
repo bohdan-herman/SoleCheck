@@ -40,6 +40,7 @@ function Navigator() {
           name="sell"
           options={{ presentation: Platform.OS === 'ios' ? 'fullScreenModal' : 'card' }}
         />
+        <Stack.Screen name="admin" />
         <Stack.Screen name="ai-info" options={sheet([0.5, 1])} />
         <Stack.Screen name="legal/[doc]" options={{ presentation: 'modal' }} />
       </Stack>

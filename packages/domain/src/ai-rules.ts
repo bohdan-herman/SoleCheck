@@ -75,6 +75,12 @@ function comparableSku(sku: string): string {
   return sku.replace(/[\s\p{Pd}\p{Cf}/]/gu, '').toUpperCase();
 }
 
+/** Whether the label says another SKU than the catalogue; an unreadable label says nothing. */
+export function isOtherSku(labelSku: string | null, sku: string): boolean {
+  const read = normalizeLabelSku(labelSku);
+  return read !== null && comparableSku(read) !== comparableSku(sku);
+}
+
 export type AiVerdictCode = 'ok' | 'suspicious' | 'fake';
 export type AiReviewReasonCode =
   'fake' | 'sku_mismatch' | 'suspicious' | 'unusable_photo' | 'low_authenticity' | 'ai_failed';
@@ -105,9 +111,8 @@ export function decideAiCheck(
   { sku, thresholdPct }: { sku: string; thresholdPct: number },
 ): AiDecision {
   const { authenticityPct, verdict } = answer;
-  const read = normalizeLabelSku(answer.labelSkuRead);
   if (verdict === 'fake') return { verdict, reviewReason: 'fake' };
-  if (read !== null && comparableSku(read) !== comparableSku(sku)) {
+  if (isOtherSku(answer.labelSkuRead, sku)) {
     return { verdict: 'suspicious', reviewReason: 'sku_mismatch' };
   }
   if (verdict === 'suspicious') return { verdict, reviewReason: 'suspicious' };

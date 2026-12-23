@@ -403,7 +403,7 @@
   znovu» (`reopen` → P3) / «Smazat koncept»; ошибка `ai_daily_cap` показана текстом.
 - *Тесты:* jest-expo: все статусы проверки, отсутствие чисел при `needs_review`.
 
-**M3.7 · Админ: AD1 Ruční kontrola и AD2 Detail kontroly** (1 д)
+[x] **M3.7 · Админ: AD1 Ruční kontrola и AD2 Detail kontroly** (1 д)
 - *Зависит от:* M3.5
 - *Файлы:* `server/admin/ai-reviews.ts`, `routes/admin.ts`, `app/admin/{_layout,index,reviews/index,reviews/[listingId]}.tsx`,
   `server/admin/audit.ts`.

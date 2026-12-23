@@ -85,7 +85,7 @@ function Pages({ listing, initialPosition, onClose }: PagesProps) {
         </Text>
         {defects.map((defect, position) => (
           <Text key={`${defect.code}-${position}`} variant="footnote" color={dark.text.secondary}>
-            {`${defect.labelCs} · ${severityLabel(defect)}`}
+            {`${defect.labelCs} · ${severityLabel(defect.severity)}`}
           </Text>
         ))}
       </View>

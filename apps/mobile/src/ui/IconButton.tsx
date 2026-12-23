@@ -11,6 +11,7 @@ type Props = {
   /** Always spoken: an icon alone says nothing to a screen reader. */
   label: string;
   onPress: () => void;
+  onLongPress?: () => void;
   /** `floating`: on a photo, a raised circle with a shadow; `inverse`: the filter button. */
   variant?: 'plain' | 'inverse' | 'floating';
   size?: number;
@@ -24,6 +25,7 @@ export function IconButton({
   icon: Icon,
   label,
   onPress,
+  onLongPress,
   variant = 'plain',
   size = SIZE,
   color,
@@ -38,6 +40,7 @@ export function IconButton({
     <Pressable
       testID={testID}
       onPress={onPress}
+      onLongPress={onLongPress}
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={label}
