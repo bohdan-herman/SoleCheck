@@ -16,6 +16,7 @@ import { listingPhotoRoutes } from './routes/listings-photos.ts';
 import { meRoutes } from './routes/me.ts';
 import { mediaRoutes } from './routes/media.ts';
 import { realtimeRoutes } from './routes/realtime.ts';
+import { paymentRoutes } from './routes/payments.ts';
 import { webhookRoutes } from './routes/webhooks.ts';
 import { API_BASE_PATH } from './server/http/paths.ts';
 import { errorResponse, notFound, onError } from './server/security/errors.ts';
@@ -77,6 +78,7 @@ export const app = new Hono<AppEnv>()
   .route(`${API_BASE_PATH}/messages`, messageRoutes)
   .route(`${API_BASE_PATH}/checkout`, checkoutRoutes)
   .route(`${API_BASE_PATH}/realtime`, realtimeRoutes)
+  .route(`${API_BASE_PATH}/payments`, paymentRoutes)
   .route(WEBHOOKS_PATH, webhookRoutes)
   .route(`${API_BASE_PATH}/admin`, adminRoutes)
   .route(`${BETTER_AUTH_BASE_PATH}/callback`, betterAuthCallbackRoutes)

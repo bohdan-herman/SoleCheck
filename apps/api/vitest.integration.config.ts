@@ -18,6 +18,7 @@ export default defineProject({
   ],
   test: {
     name: 'integration',
+    setupFiles: ['./src/test/no-network.ts'],
     include: ['src/**/*.integration.test.ts', 'test/**/*.integration.test.ts'],
     fileParallelism: false,
     // Races are repeated and people registered (password hashing): on a busy machine 5 s is not enough.

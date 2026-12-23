@@ -78,7 +78,8 @@ export class RequestServices {
   }
 
   async dispose(): Promise<void> {
-    await Promise.allSettled(this.#deferred);
+    // Deferred work may defer more: what was canceled after the response is announced after that.
+    while (this.#deferred.length > 0) await Promise.allSettled(this.#deferred.splice(0));
     await this.#prisma?.$disconnect();
   }
 }

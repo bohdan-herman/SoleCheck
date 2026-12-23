@@ -17,6 +17,7 @@ export default defineProject({
   ],
   test: {
     name: 'api',
+    setupFiles: ['./src/test/no-network.ts'],
     include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
     exclude: ['src/**/*.integration.test.ts', 'test/**/*.integration.test.ts'],
   },

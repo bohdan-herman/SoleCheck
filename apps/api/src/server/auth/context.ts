@@ -2,7 +2,7 @@ import { UserRole } from '@solecheck/contracts';
 import { createMiddleware } from 'hono/factory';
 import { z } from 'zod';
 import type { AppEnv } from '../../env.ts';
-import type { RequestActor } from '../db/request-context.ts';
+import type { RequestActor, UserActor } from '../db/request-context.ts';
 import { errorResponse } from '../security/errors.ts';
 import type { Auth } from './better-auth.ts';
 
@@ -91,6 +91,6 @@ export function authOf(c: { get(key: 'auth'): AuthContext | undefined }): AuthCo
 }
 
 /** The database actor for RLS (architecture.md § 10.4). */
-export function actorOf(ctx: AuthContext): RequestActor {
+export function actorOf(ctx: AuthContext): UserActor {
   return { kind: 'user', userId: ctx.userId, role: ctx.role };
 }

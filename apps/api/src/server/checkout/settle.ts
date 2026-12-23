@@ -50,15 +50,20 @@ function agrees(payment: Payment, intent: Intent): boolean {
   );
 }
 
-/** The time on K4 does not change, but nobody may take the pairs, or change them, while the bank decides. */
-async function startProcessing(tx: Tx, payment: Payment): Promise<Outcome> {
-  if (payment.status !== 'requires_payment') return 'unchanged';
-  await tx.payment.update({ where: { id: payment.id }, data: { status: 'processing' } });
+/**
+ * The time on K4 does not change, but nobody may take the pairs, or change
+ * them, while the bank decides. Every further look at a payment that is still
+ * being processed prolongs that, so it lasts as long as the bank needs.
+ */
+async function holdForBank(tx: Tx, payment: Payment): Promise<Outcome> {
+  if (payment.status !== 'requires_payment' && payment.status !== 'processing') return 'unchanged';
   await lockPairs(tx, payment.id);
   await tx.$executeRaw`
     update public.listings
     set reserved_until = greatest(reserved_until, now() + make_interval(mins => ${PROCESSING_HOLD_MINUTES}::int))
     where reserved_payment_id = ${payment.id}::uuid`;
+  if (payment.status === 'processing') return 'unchanged';
+  await tx.payment.update({ where: { id: payment.id }, data: { status: 'processing' } });
   return 'processing';
 }
 
@@ -107,7 +112,7 @@ async function apply(tx: Tx, payment: Payment, intent: Intent): Promise<Outcome 
     case 'succeeded':
       return succeed(tx, payment);
     case 'processing':
-      return startProcessing(tx, payment);
+      return holdForBank(tx, payment);
     case 'canceled':
       return (await endUnpaid(tx, payment.id, intent.cancelReason)) ? 'canceled' : 'unchanged';
     default:

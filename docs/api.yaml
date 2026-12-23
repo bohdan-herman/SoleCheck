@@ -1346,7 +1346,6 @@ paths:
     get:
       tags: [checkout]
       operationId: getPayment
-      x-not-implemented-yet: M5.4
       summary: Статус платежа (опрос после PaymentSheet; при необходимости сверяется со Stripe)
       responses:
         '200':
@@ -1363,7 +1362,6 @@ paths:
     post:
       tags: [checkout]
       operationId: cancelPayment
-      x-not-implemented-yet: M5.4
       summary: Покупатель отменил оплату; PI отменяется, резерв снимается, заказы cancelled (buyer_cancelled)
       description: |
         Закрытие PaymentSheet само по себе резерв не снимает: K4 показывает таймер до `expiresAt` и кнопки
@@ -1379,6 +1377,11 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: '`invalid_state` (уже оплачен или в обработке)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '502':
+          description: '`payment_provider_error` (Stripe недоступен; оплата и резерв остаются как были)'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }

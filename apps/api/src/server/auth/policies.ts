@@ -30,6 +30,8 @@ export const POLICIES = {
   'message.send': { roles: EVERY_USER, verifiedEmail: true },
   'realtime.connect': { roles: EVERY_USER, verifiedEmail: false },
   'checkout.create': { roles: EVERY_USER, verifiedEmail: true },
+  // api.yaml documents no 403 there: whoever has a payment had a confirmed e-mail when it was made.
+  'payment.manage': { roles: EVERY_USER, verifiedEmail: false },
   'admin.access': { roles: ['admin'], verifiedEmail: false },
 } as const satisfies Record<string, Rule>;
 

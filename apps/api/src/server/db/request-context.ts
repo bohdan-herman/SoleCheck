@@ -8,7 +8,8 @@ import type { AppPrismaClient } from './client.ts';
  * read the matching transaction-local settings through `app.current_user_id()`,
  * `app.is_admin()` and `app.is_system()` (migration 0002).
  */
-export type RequestActor = { kind: 'user'; userId: string; role: UserRole } | { kind: 'anonymous' };
+export type UserActor = { kind: 'user'; userId: string; role: UserRole };
+export type RequestActor = UserActor | { kind: 'anonymous' };
 
 export type Tx = Prisma.TransactionClient;
 

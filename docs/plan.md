@@ -547,7 +547,7 @@
   `processing` → `succeeded`, гонка.
 - 👤 Endpoint вебхука в Stripe Dashboard для preview, `STRIPE_WEBHOOK_SECRET`.
 
-**M5.4 · `GET /payments/{id}`, отмена оплаты, Cron истечения** (0,5 д)
+[x] **M5.4 · `GET /payments/{id}`, отмена оплаты, Cron истечения** (0,5 д)
 - *Зависит от:* M5.3
 - *Файлы:* `server/checkout/payments.ts`, `server/jobs/{index.ts,expire-reservations.ts}`,
   `wrangler.jsonc` (cron `*/5 * * * *`).
