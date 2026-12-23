@@ -26,7 +26,10 @@ import { BETTER_AUTH_BASE_PATH } from './server/auth/better-auth.ts';
 export const MAX_JSON_BODY_BYTES = 64 * 1024;
 
 /** Routes whose bodies are photos: each has its own limit (§ 12), applied once it knows the caller. */
-const PHOTO_UPLOAD = /^\/api\/v1\/listings\/[^/]+\/photos\/[^/]+$/;
+const PHOTO_UPLOADS: Readonly<Record<string, RegExp>> = {
+  PUT: /^\/api\/v1\/listings\/[^/]+\/photos\/[^/]+$/,
+  POST: /^\/api\/v1\/conversations\/[^/]+\/images$/,
+};
 
 const jsonBodyLimit = bodyLimit({
   maxSize: MAX_JSON_BODY_BYTES,
@@ -34,7 +37,7 @@ const jsonBodyLimit = bodyLimit({
 });
 
 const requestBodyLimit = createMiddleware<AppEnv>((c, next) =>
-  c.req.method === 'PUT' && PHOTO_UPLOAD.test(c.req.path) ? next() : jsonBodyLimit(c, next),
+  PHOTO_UPLOADS[c.req.method]?.test(c.req.path) ? next() : jsonBodyLimit(c, next),
 );
 
 export const app = new Hono<AppEnv>()

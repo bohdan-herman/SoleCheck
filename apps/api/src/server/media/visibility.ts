@@ -1,4 +1,5 @@
 import { isPublicListing } from '@solecheck/domain';
+import { chatImageVisibility } from '../chat/image-visibility.ts';
 import type { AppPrismaClient } from '../db/client.ts';
 import { withRequestContext, type RequestActor } from '../db/request-context.ts';
 import { log } from '../security/log.ts';
@@ -18,6 +19,7 @@ export function visibilityCacheKey(listingId: string): string {
 type Deps = {
   prisma: AppPrismaClient;
   cache: KVNamespace;
+  bucket: R2Bucket;
   /** Keeps work going after the response, while `prisma` still works. */
   defer: (work: Promise<unknown>) => void;
 };
@@ -98,7 +100,6 @@ export async function mediaVisibility(
     case 'listings':
       return listingVisibility(deps, actor, key.ownerId);
     case 'chat':
-      // TODO(M4): participants of the conversation, or an admin with a report. Until then nobody.
-      return 'none';
+      return chatImageVisibility(deps, actor, key);
   }
 }

@@ -147,7 +147,12 @@ describe('GET /media/{key}', () => {
       },
     } as unknown as KVNamespace;
     const deferred: Promise<unknown>[] = [];
-    const deps = { prisma, cache, defer: (work: Promise<unknown>) => void deferred.push(work) };
+    const deps = {
+      prisma,
+      cache,
+      bucket: env.MEDIA,
+      defer: (work: Promise<unknown>) => void deferred.push(work),
+    };
     await mediaVisibility(deps, { kind: 'anonymous' }, key);
     await Promise.all(deferred);
     expect(await env.CACHE.get(visibilityCacheKey(listing.id))).toBeNull();
@@ -158,7 +163,7 @@ describe('GET /media/{key}', () => {
     await expectNotFound(await getMedia(await photoKeyOf(listing.id)));
   });
 
-  it('serves model photos to everyone and refuses chat photos until chat exists', async () => {
+  it('serves model photos to everyone and no photo of a chat that does not exist', async () => {
     const product = await createProduct(prisma);
     const productKey = `products/${product.id}/${crypto.randomUUID()}.webp`;
     await upload(productKey);

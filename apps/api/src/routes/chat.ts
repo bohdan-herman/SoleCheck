@@ -4,8 +4,11 @@ import {
   MarkReadInput,
   OpenConversationInput,
   SendMessageInput,
+  type UploadedImage,
 } from '@solecheck/contracts';
 import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { createMiddleware } from 'hono/factory';
 import type { AppEnv } from '../env.ts';
 import { actorOf, authOf, requireAuth } from '../server/auth/context.ts';
 import { requirePolicy } from '../server/auth/policies.ts';
@@ -15,12 +18,16 @@ import {
   openConversation,
   type ChatContext,
 } from '../server/chat/conversations.ts';
-import { listMessages, sendMessage } from '../server/chat/messages.ts';
+import { assertOwnUpload, saveChatImage } from '../server/chat/images.ts';
+import { findSent, listMessages, sendMessage } from '../server/chat/messages.ts';
+import { assertParticipant } from '../server/chat/participants.ts';
 import { markRead } from '../server/chat/read.ts';
 import { withRequestContext, type Tx } from '../server/db/request-context.ts';
 import { parseJsonBody, parseQuery, resourceId } from '../server/http/validate.ts';
-import { ApiError } from '../server/security/errors.ts';
-import { apiRateLimit, messageRateLimit } from '../server/security/rate-limit.ts';
+import { mediaUrl } from '../server/media/keys.ts';
+import { MAX_UPLOAD_BYTES, readChatImage } from '../server/media/upload.ts';
+import { errorResponse } from '../server/security/errors.ts';
+import { apiRateLimit, messageRateLimit, uploadRateLimit } from '../server/security/rate-limit.ts';
 
 /** One transaction of the signed-in user. */
 function asUser<T>(c: Context<AppEnv>, fn: (tx: Tx, ctx: ChatContext) => Promise<T>): Promise<T> {
@@ -28,6 +35,29 @@ function asUser<T>(c: Context<AppEnv>, fn: (tx: Tx, ctx: ChatContext) => Promise
   const ctx = { userId: auth.userId, publicApiUrl: c.get('config').PUBLIC_API_URL };
   return withRequestContext(c.get('services').prisma, actorOf(auth), (tx) => fn(tx, ctx));
 }
+
+/** The photo of a new message; a repeated request is about one already sent, however old. */
+async function assertSendableImage(c: Context<AppEnv>, conversationId: string, input: SendMessageInput) {
+  const { imageKey } = input;
+  if (imageKey === undefined) return;
+  const isRepeated = await asUser(c, async (tx, ctx) => {
+    await assertParticipant(tx, ctx.userId, conversationId);
+    return (await findSent(tx, ctx, conversationId, input)) !== null;
+  });
+  if (!isRepeated) await assertOwnUpload(c.env.MEDIA, imageKey, conversationId, authOf(c).userId);
+}
+
+const imageBodyLimit = bodyLimit({
+  maxSize: MAX_UPLOAD_BYTES,
+  onError: (c) => errorResponse(c, 413, 'payload_too_large'),
+});
+
+/** Who is uploading and where: before megabytes of a body are read. */
+const participantOnly = createMiddleware<AppEnv, '/:conversationId/images'>(async (c, next) => {
+  const id = resourceId(c.req.param('conversationId'));
+  await asUser(c, (tx, { userId }) => assertParticipant(tx, userId, id));
+  await next();
+});
 
 /** Conversations and their messages (api.yaml tag `chat`), only ever for the two participants. */
 export const conversationRoutes = new Hono<AppEnv>()
@@ -53,11 +83,26 @@ export const conversationRoutes = new Hono<AppEnv>()
   .post('/:conversationId/messages', messageRateLimit, requirePolicy('message.send'), async (c) => {
     const id = resourceId(c.req.param('conversationId'));
     const input = await parseJsonBody(c, SendMessageInput);
-    // Photos cannot be uploaded yet (M4.2), so no key can be a real one.
-    if (input.imageKey !== undefined) throw new ApiError(400, 'validation_failed');
+    await assertSendableImage(c, id, input);
     const { message, created } = await asUser(c, (tx, ctx) => sendMessage(tx, ctx, id, input));
     return c.json(message, created ? 201 : 200);
   })
+  .post(
+    '/:conversationId/images',
+    uploadRateLimit,
+    requirePolicy('conversation.use'),
+    participantOnly,
+    imageBodyLimit,
+    async (c) => {
+      const id = resourceId(c.req.param('conversationId'));
+      const imageKey = await saveChatImage(c.env.MEDIA, id, authOf(c).userId, await readChatImage(c.req.raw));
+      const uploaded: UploadedImage = {
+        imageKey,
+        imageUrl: mediaUrl(c.get('config').PUBLIC_API_URL, imageKey),
+      };
+      return c.json(uploaded, 201);
+    },
+  )
   .post('/:conversationId/read', apiRateLimit, requirePolicy('conversation.use'), async (c) => {
     const id = resourceId(c.req.param('conversationId'));
     const { lastMessageId } = await parseJsonBody(c, MarkReadInput);

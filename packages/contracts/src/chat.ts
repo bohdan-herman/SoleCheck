@@ -93,6 +93,10 @@ export const SendMessageInput = z
   });
 export type SendMessageInput = z.output<typeof SendMessageInput>;
 
+/** `POST /conversations/{id}/images`: the key goes into the message, unused ones are deleted after a day. */
+export const UploadedImage = z.object({ imageKey: z.string(), imageUrl: z.url() });
+export type UploadedImage = z.infer<typeof UploadedImage>;
+
 export const MarkReadInput = z.strictObject({ lastMessageId: Uuid });
 export type MarkReadInput = z.infer<typeof MarkReadInput>;
 

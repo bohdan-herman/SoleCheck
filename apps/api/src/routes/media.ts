@@ -19,6 +19,7 @@ export const mediaRoutes = new Hono<AppEnv>().get('/:key', optionalAuth, mediaRa
   const deps = {
     prisma: services.prisma,
     cache: c.env.CACHE,
+    bucket: c.env.MEDIA,
     defer: (work: Promise<unknown>) => {
       services.defer(work);
     },

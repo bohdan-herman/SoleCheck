@@ -1,9 +1,11 @@
-import { Conversation, Message, type SendMessageInput } from '@solecheck/contracts';
+import { Conversation, Message, UploadedImage, type SendMessageInput } from '@solecheck/contracts';
 import { expect } from 'vitest';
 import { responseSchemaPointer, validateAgainst } from '../../test/openapi.ts';
 import type { AppPrismaClient } from '../server/db/client.ts';
-import { apiJson } from './auth.ts';
+import { callApi } from './api.ts';
+import { apiJson, randomIp } from './auth.ts';
 import { createActiveListing } from './fixtures.ts';
+import { testJpeg } from './jpeg.ts';
 import { signedIn, type Person } from './sellers.ts';
 
 /** The body of a response that has to match api.yaml. */
@@ -41,6 +43,34 @@ export async function send(
   const res = await post(conversationId, token, input);
   return Message.parse(await bodyOf(res, 'post', '/conversations/{conversationId}/messages', status));
 }
+
+/** A raw upload of a photo for a message. */
+export function uploadImage(conversationId: string, token: string | undefined, bytes: BlobPart = testJpeg()) {
+  const form = new FormData();
+  form.append('full', new File([bytes], 'full.jpg', { type: 'image/jpeg' }));
+  return callApi(`/api/v1/conversations/${conversationId}/images`, {
+    method: 'POST',
+    headers: {
+      'cf-connecting-ip': randomIp(),
+      ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
+    },
+    body: form,
+  });
+}
+
+export async function imageKeyOf(conversationId: string, token: string): Promise<string> {
+  const res = await uploadImage(conversationId, token);
+  return UploadedImage.parse(await bodyOf(res, 'post', '/conversations/{conversationId}/images', 201))
+    .imageKey;
+}
+
+export const getMedia = (key: string, token?: string) =>
+  callApi(`/api/v1/media/${encodeURIComponent(key)}`, {
+    headers: {
+      'cf-connecting-ip': randomIp(),
+      ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
+    },
+  });
 
 export type Chat = { buyer: Person; seller: Person; listingId: string; id: string };
 

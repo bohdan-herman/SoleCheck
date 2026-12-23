@@ -1,6 +1,8 @@
 import { app } from './app.ts';
 import { handleQueue } from './queues/index.ts';
 import { giveUpStuckChecks, resendLostChecks } from './server/jobs/ai-checks.ts';
+import { removeUnsentImages } from './server/jobs/chat-images.ts';
+import { runJobs } from './server/jobs/run.ts';
 import { RequestServices } from './server/services.ts';
 
 export { UserHub } from './durable/user-hub.ts';
@@ -11,9 +13,13 @@ export default {
   /** Every 5 minutes; expired reservations, auto-delivery and reconciliation join in M5 and M6. */
   async scheduled(_controller, env) {
     const services = new RequestServices(env);
+    const { prisma } = services;
     try {
-      await giveUpStuckChecks(services.prisma);
-      await resendLostChecks(services.prisma, env.AI_CHECKS_QUEUE);
+      await runJobs([
+        ['give_up_stuck_checks', () => giveUpStuckChecks(prisma)],
+        ['resend_lost_checks', () => resendLostChecks(prisma, env.AI_CHECKS_QUEUE)],
+        ['remove_unsent_images', () => removeUnsentImages({ prisma, bucket: env.MEDIA, cache: env.CACHE })],
+      ]);
     } finally {
       await services.dispose();
     }

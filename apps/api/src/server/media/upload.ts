@@ -30,14 +30,22 @@ async function readVariant(part: File | string | null, limits: VariantLimits): P
   return { ...jpeg, sha256: await sha256Hex(jpeg.bytes) };
 }
 
-/** `full` and `thumb` of one photo, checked and without metadata. */
-export async function readPhotoUpload(request: Request): Promise<PhotoUpload> {
-  let form: FormData;
+async function readForm(request: Request): Promise<FormData> {
   try {
-    form = await request.formData();
+    return await request.formData();
   } catch {
     throw new ApiError(415, 'unsupported_media_type');
   }
+}
+
+/** The only file of a photo for a chat message (api.yaml `uploadChatImage`), by the same rules. */
+export async function readChatImage(request: Request): Promise<PhotoVariant> {
+  return readVariant((await readForm(request)).get('full'), LIMITS.full);
+}
+
+/** `full` and `thumb` of one photo, checked and without metadata. */
+export async function readPhotoUpload(request: Request): Promise<PhotoUpload> {
+  const form = await readForm(request);
   return {
     full: await readVariant(form.get('full'), LIMITS.full),
     thumb: await readVariant(form.get('thumb'), LIMITS.thumb),
@@ -49,6 +57,7 @@ export async function putPhoto(
   bucket: R2Bucket,
   key: string,
   { bytes, sha256 }: PhotoVariant,
+  customMetadata: Record<string, string> = {},
 ): Promise<void> {
-  await bucket.put(key, bytes, { sha256, httpMetadata: { contentType: 'image/jpeg' } });
+  await bucket.put(key, bytes, { sha256, httpMetadata: { contentType: 'image/jpeg' }, customMetadata });
 }
