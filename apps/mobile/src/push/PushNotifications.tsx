@@ -14,6 +14,9 @@ export function hrefOf(data: unknown): Href | null {
       return { pathname: '/chat/[conversationId]', params: { conversationId: parsed.data.conversationId } };
     case 'ai_check.updated':
       return { pathname: '/sell/result/[listingId]', params: { listingId: parsed.data.listingId } };
+    // The orders themselves come with plan.md M5.7; until then, the nearest screen there is.
+    case 'order.updated':
+      return parsed.data.role === 'seller' ? '/account/listings' : '/account';
   }
 }
 

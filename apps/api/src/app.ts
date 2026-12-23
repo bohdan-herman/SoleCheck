@@ -16,6 +16,7 @@ import { listingPhotoRoutes } from './routes/listings-photos.ts';
 import { meRoutes } from './routes/me.ts';
 import { mediaRoutes } from './routes/media.ts';
 import { realtimeRoutes } from './routes/realtime.ts';
+import { webhookRoutes } from './routes/webhooks.ts';
 import { API_BASE_PATH } from './server/http/paths.ts';
 import { errorResponse, notFound, onError } from './server/security/errors.ts';
 import { securityHeaders } from './server/security/headers.ts';
@@ -38,9 +39,18 @@ const jsonBodyLimit = bodyLimit({
   onError: (c) => errorResponse(c, 413, 'payload_too_large'),
 });
 
-const requestBodyLimit = createMiddleware<AppEnv>((c, next) =>
-  PHOTO_UPLOADS[c.req.method]?.test(c.req.path) ? next() : jsonBodyLimit(c, next),
-);
+/** An event of Stripe has a whole object in it; a refused one would come back for days. */
+export const MAX_WEBHOOK_BODY_BYTES = 256 * 1024;
+const WEBHOOKS_PATH = `${API_BASE_PATH}/webhooks`;
+const webhookBodyLimit = bodyLimit({
+  maxSize: MAX_WEBHOOK_BODY_BYTES,
+  onError: (c) => errorResponse(c, 413, 'payload_too_large'),
+});
+
+const requestBodyLimit = createMiddleware<AppEnv>((c, next) => {
+  if (PHOTO_UPLOADS[c.req.method]?.test(c.req.path)) return next();
+  return c.req.path.startsWith(`${WEBHOOKS_PATH}/`) ? webhookBodyLimit(c, next) : jsonBodyLimit(c, next);
+});
 
 export const app = new Hono<AppEnv>()
   .use(requestId, requestLogger, securityHeaders)
@@ -67,6 +77,7 @@ export const app = new Hono<AppEnv>()
   .route(`${API_BASE_PATH}/messages`, messageRoutes)
   .route(`${API_BASE_PATH}/checkout`, checkoutRoutes)
   .route(`${API_BASE_PATH}/realtime`, realtimeRoutes)
+  .route(WEBHOOKS_PATH, webhookRoutes)
   .route(`${API_BASE_PATH}/admin`, adminRoutes)
   .route(`${BETTER_AUTH_BASE_PATH}/callback`, betterAuthCallbackRoutes)
   .notFound(notFound)

@@ -362,7 +362,7 @@ model Listing {
   aiAuthenticityPct Decimal?          @map("ai_authenticity_pct") @db.Decimal(5, 2)
   reservedPaymentId String?           @map("reserved_payment_id") @db.Uuid
   reservedUntil     DateTime?         @map("reserved_until") @db.Timestamptz(6)
-  soldOrderId       String?           @unique @map("sold_order_id") @db.Uuid
+  soldOrderId       String?           @map("sold_order_id") @db.Uuid
   version           Int               @default(1)
 
   product         Product        @relation(fields: [productId], references: [id], onDelete: Restrict)
@@ -381,6 +381,7 @@ model Listing {
   @@index([productId, status])
   @@index([sellerId, status, createdAt(sort: Desc)])
   @@index([status, sizeEu])
+  @@index([soldOrderId])
   @@map("listings")
 }
 
@@ -479,7 +480,7 @@ model Order {
   seller             User                @relation("OrderSeller", fields: [sellerId], references: [id], onDelete: Restrict)
   payment            Payment             @relation(fields: [paymentId], references: [id], onDelete: Restrict)
   items              OrderItem[]
-  soldListing        Listing?            @relation("ListingSoldOrder")
+  soldListings       Listing[]           @relation("ListingSoldOrder")
   ledgerTransactions LedgerTransaction[]
 
   @@index([buyerId, createdAt(sort: Desc)])

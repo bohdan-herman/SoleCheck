@@ -1,5 +1,7 @@
 import { readAuthConfig, type AuthConfig } from './auth/config.ts';
 import { createAuth, type Auth, type GoogleIdentity } from './auth/better-auth.ts';
+import { announcePayment } from './checkout/announce.ts';
+import type { PaymentDeps } from './checkout/settle.ts';
 import { createPrismaClient, type AppPrismaClient } from './db/client.ts';
 import type { Delivery } from './notify/delivery.ts';
 import { createMailer, type Mailer } from './notify/mailer.ts';
@@ -50,6 +52,18 @@ export class RequestServices {
   get stripe(): StripeGateway {
     this.#stripe ??= createStripeGateway(this.env);
     return this.#stripe;
+  }
+
+  /** Everything a payment can go through; people hear about it after the response. */
+  get payments(): PaymentDeps {
+    const { prisma, stripe, delivery } = this;
+    return {
+      prisma,
+      stripe,
+      onChange: (change) => {
+        this.defer(announcePayment({ delivery, mailer: () => this.mailer }, change));
+      },
+    };
   }
 
   /** For telling people about what has just been committed. */

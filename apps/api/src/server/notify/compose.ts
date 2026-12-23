@@ -1,4 +1,5 @@
 import type { PushData } from '@solecheck/contracts';
+import type { Prisma } from '../../generated/prisma/client.ts';
 import { getPublicProfiles } from '../catalog/public-profile.ts';
 import type { Tx } from '../db/request-context.ts';
 import type { NotificationJob } from './job.ts';
@@ -69,7 +70,40 @@ async function checkNotice(tx: Tx, { aiCheckId, status }: JobOf<'ai_check'>): Pr
   };
 }
 
+/** «Nike Dunk Low, Adidas Samba»: the pairs of an order without their colourways. */
+export function modelsOf(
+  items: readonly { listing: { product: { brand: string; model: string } } }[],
+): string {
+  return items.map(({ listing: { product } }) => `${product.brand} ${product.model}`).join(', ');
+}
+
+export const WITH_MODELS = {
+  items: {
+    orderBy: { id: 'asc' },
+    select: { listing: { select: { product: { select: { brand: true, model: true } } } } },
+  },
+} as const satisfies Prisma.OrderInclude;
+
+async function orderNotice(tx: Tx, { orderId, event }: JobOf<'order'>): Promise<Notice | null> {
+  const order = await tx.order.findUnique({ where: { id: orderId }, include: WITH_MODELS });
+  const isSold = event === 'sold';
+  // Cancelled by an administrator in the meantime: that has a notification of its own.
+  if (order?.paymentStatus !== (isSold ? 'paid' : 'refunded')) return null;
+  return {
+    userId: isSold ? order.sellerId : order.buyerId,
+    title: isSold ? `Prodáno: ${modelsOf(order.items)}` : 'Objednávka byla zrušena, peníze vrátíme na kartu',
+    data: { type: 'order.updated', orderId, role: isSold ? 'seller' : 'buyer' },
+  };
+}
+
 /** Null when there is nothing to say any more. Runs in the system context. */
 export function composeNotice(tx: Tx, job: NotificationJob): Promise<Notice | null> {
-  return job.kind === 'message' ? messageNotice(tx, job) : checkNotice(tx, job);
+  switch (job.kind) {
+    case 'message':
+      return messageNotice(tx, job);
+    case 'ai_check':
+      return checkNotice(tx, job);
+    case 'order':
+      return orderNotice(tx, job);
+  }
 }

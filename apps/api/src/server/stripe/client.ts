@@ -15,12 +15,25 @@ export const STRIPE_CURRENCY = 'czk';
 /** `sk_live` is refused already by `readConfig`, for the whole Worker. */
 const SecretKey = z.string().regex(/^[rs]k_test_\w+$/);
 
-/** What we need to know about a PaymentIntent. */
+/** What we need to know about a PaymentIntent, from an answer or from an event. */
+const PaymentIntent = z.object({
+  id: z.string().min(1),
+  status: z.string(),
+  amount: z.number().int(),
+  amount_received: z.number().int(),
+  currency: z.string(),
+  metadata: z.object({ payment_id: z.string().optional() }),
+  cancellation_reason: z.string().nullable(),
+  client_secret: z.string().nullable(),
+});
+
 export type Intent = {
   id: string;
-  status: Stripe.PaymentIntent.Status;
+  /** `requires_…` while the buyer can pay, then `processing`, `succeeded` or `canceled`. */
+  status: string;
   /** In hellers, as Stripe has it. */
   amount: number;
+  amountReceived: number;
   currency: string;
   /** `payments.id`, which we gave it; only a hint, never trusted alone. */
   paymentId: string | null;
@@ -33,6 +46,8 @@ export type StripeGateway = {
   retrieveIntent(id: string): Promise<Intent & { clientSecret: string }>;
   /** The intent as it is afterwards: Stripe does not cancel one that is paid or being processed. */
   cancelIntent(id: string, reason: CancelReason): Promise<Intent>;
+  /** Gives back all of it, once: also when asked again, or when it has been given back before. */
+  refundIntent(id: string, paymentId: string): Promise<void>;
 };
 
 /**
@@ -76,20 +91,24 @@ function reasonFromStripe(reason: string | null): CancelReason {
   return reason === 'abandoned' ? 'payment_expired' : 'payment_failed';
 }
 
-export function toIntent(intent: Stripe.PaymentIntent): Intent {
+/** Throws when Stripe has sent something else than a PaymentIntent. */
+export function toIntent(value: unknown): Intent {
+  const intent = PaymentIntent.parse(value);
   return {
     id: intent.id,
     status: intent.status,
     amount: intent.amount,
+    amountReceived: intent.amount_received,
     currency: intent.currency,
     paymentId: intent.metadata.payment_id ?? null,
     cancelReason: reasonFromStripe(intent.cancellation_reason),
   };
 }
 
-function withSecret(intent: Stripe.PaymentIntent): Intent & { clientSecret: string } {
-  if (intent.client_secret === null) throw new PaymentProviderError('no_client_secret', false);
-  return { ...toIntent(intent), clientSecret: intent.client_secret };
+function withSecret(value: unknown): Intent & { clientSecret: string } {
+  const clientSecret = PaymentIntent.parse(value).client_secret;
+  if (clientSecret === null) throw new PaymentProviderError('no_client_secret', false);
+  return { ...toIntent(value), clientSecret };
 }
 
 export function createStripeGateway(env: object): StripeGateway {
@@ -146,6 +165,20 @@ export function createStripeGateway(env: object): StripeGateway {
           // Paid, being processed or canceled before: what counts is how it is now.
           if (!isErrorCode(error, 'payment_intent_unexpected_state')) throw error;
           return toIntent(await stripe.paymentIntents.retrieve(id));
+        }
+      }),
+    refundIntent: (id, paymentId) =>
+      ask('refund', async () => {
+        try {
+          const { status } = await stripe.refunds.create(
+            { payment_intent: id },
+            { idempotencyKey: `refund:${paymentId}` },
+          );
+          if (status === 'failed' || status === 'canceled') {
+            throw new PaymentProviderError(`refund_${status}`, false);
+          }
+        } catch (error) {
+          if (!isErrorCode(error, 'charge_already_refunded')) throw error;
         }
       }),
   };

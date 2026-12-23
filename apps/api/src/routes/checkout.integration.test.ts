@@ -55,6 +55,7 @@ const deps = (): CheckoutDeps => ({
   stripe: createStripeGateway(env),
   config: readConfig(env),
   defer: () => undefined,
+  onChange: () => undefined,
 });
 /** The Worker reserves the pairs and goes down before it has asked Stripe for anything. */
 const crashAfterReserving = (key: string, listingIds: string[]) =>
@@ -463,7 +464,10 @@ describe("the buyer's own unfinished checkout", () => {
     expect((await listing(b)).reservedPaymentId).toBeNull();
   });
 
-  it.each(['processing', 'succeeded'])('leads to its result when Stripe says %s', async (status) => {
+  it.each([
+    ['processing', 'processing', 'active'],
+    ['succeeded', 'succeeded', 'sold'],
+  ])('leads to its result when Stripe says %s', async (status, paymentStatus, listingStatus) => {
     const id = await pairOf(tom);
     const old = await bought(buyer.token, [id]);
     stripe.move(old.payment.id, status);
@@ -473,7 +477,10 @@ describe("the buyer's own unfinished checkout", () => {
       listingIds: [id],
       paymentId: old.payment.id,
     });
-    expect((await listing(id)).reservedPaymentId).toBe(old.payment.id);
+    // Ours has followed Stripe without waiting for the webhook.
+    const after = await stateOf(prisma, old.payment.id);
+    expect(after.payment.status).toBe(paymentStatus);
+    expect(after.listings[0]?.status).toBe(listingStatus);
     expect(stripe.intents.size).toBe(1);
   });
 

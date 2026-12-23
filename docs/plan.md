@@ -535,7 +535,7 @@
   уникальность номеров; workerd: мок Stripe (успех, 5xx).
 - 👤 Stripe test-аккаунт, `STRIPE_SECRET_KEY`.
 
-**M5.3 · Вебхук Stripe** (1 д)
+[x] **M5.3 · Вебхук Stripe** (1 д)
 - *Зависит от:* M5.2
 - *Файлы:* `routes/webhooks.ts`, `server/stripe/{webhook.ts,handlers.ts}`.
 - *Критерии:* неверная подпись → 400; `stripe_events` дедуплицирует (повтор → 200 без эффекта);

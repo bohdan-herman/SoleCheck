@@ -1,8 +1,9 @@
 /**
- * Czech e-mails with one-time codes (architecture.md § 10.2, design.md § 6.1
- * A3–A5). Plain text only: no links, nothing a mail client could rewrite.
+ * Czech e-mails: one-time codes (architecture.md § 10.2, design.md § 6.1
+ * A3–A5) and sales. Plain text only: no links, nothing a mail client could
+ * rewrite.
  */
-export type MailTemplate = 'email_verification' | 'password_reset';
+export type MailTemplate = 'email_verification' | 'password_reset' | 'order_sold';
 
 export type RenderedMail = { template: MailTemplate; subject: string; text: string };
 
@@ -29,5 +30,16 @@ export function passwordResetCodeMail(code: string): RenderedMail {
       `Dobrý den,\n\nváš kód pro nastavení nového hesla je ${code}.\n\n` +
       `Kód platí ${CODE_TTL_MINUTES} minut. Pokud jste o nové heslo nežádali, tento e-mail ignorujte ` +
       `a heslo zůstane beze změny.${FOOTER}`,
+  };
+}
+
+/** To the seller. The buyer's name and address stay in the app. */
+export function soldMail({ models, displayNumber }: { models: string; displayNumber: string }): RenderedMail {
+  return {
+    template: 'order_sold',
+    subject: `Prodáno: ${models}`,
+    text:
+      `Dobrý den,\n\nprodali jste ${models}. Objednávka ${displayNumber} je zaplacená.\n\n` +
+      `Údaje pro odeslání najdete v aplikaci SoleCheck.${FOOTER}`,
   };
 }

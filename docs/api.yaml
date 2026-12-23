@@ -615,7 +615,8 @@ paths:
           explode: true
         - name: size
           in: query
-          schema: { type: array, maxItems: 20, items: { type: number, multipleOf: 0.5, minimum: 1, maximum: 52 } }
+          schema:
+            { type: array, maxItems: 20, items: { type: number, multipleOf: 0.5, minimum: 1, maximum: 52 } }
           style: form
           explode: true
         - name: sizeSystem
@@ -946,7 +947,12 @@ paths:
         - name: key
           in: path
           required: true
-          schema: { type: string, maxLength: 200, pattern: '^(listings|chat|products)/[0-9a-f-]{36}/[0-9a-f-]{36}(_t)?\.(jpg|png|webp)$' }
+          schema:
+            {
+              type: string,
+              maxLength: 200,
+              pattern: '^(listings|chat|products)/[0-9a-f-]{36}/[0-9a-f-]{36}(_t)?\.(jpg|png|webp)$',
+            }
       responses:
         '200':
           description: Файл
@@ -1526,7 +1532,11 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/PayoutDetails' }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { description: Реквизиты не заданы, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404':
+          {
+            description: Реквизиты не заданы,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
     put:
       tags: [wallet]
       operationId: setPayoutDetails
@@ -1588,7 +1598,8 @@ paths:
               additionalProperties: false
               required: [amountCzk]
               properties:
-                amountCzk: { type: integer, minimum: 200, description: 'Минимум PAYOUT_MIN_CZK = 200 Kč (D2-7)' }
+                amountCzk:
+                  { type: integer, minimum: 200, description: 'Минимум PAYOUT_MIN_CZK = 200 Kč (D2-7)' }
                 bankAccount:
                   description: Реквизиты для этой заявки (U8). Если не переданы — используются сохранённые
                   $ref: '#/components/schemas/BankAccountInput'
@@ -1619,7 +1630,6 @@ paths:
     post:
       tags: [webhooks]
       operationId: stripeWebhook
-      x-not-implemented-yet: M5.3
       security: []
       summary: Вебхук Stripe (проверка подписи, идемпотентно по event.id)
       parameters:
@@ -1705,7 +1715,12 @@ paths:
                 authenticityPct: { type: number, minimum: 0, maximum: 100 }
                 conditionScore: { type: integer, minimum: 1, maximum: 10 }
                 defects: { type: array, maxItems: 12, items: { $ref: '#/components/schemas/AiDefect' } }
-                note: { type: string, maxLength: 1000, description: Для reject обязательна (показывается продавцу) }
+                note:
+                  {
+                    type: string,
+                    maxLength: 1000,
+                    description: Для reject обязательна (показывается продавцу),
+                  }
       responses:
         '200':
           description: OK
@@ -2202,7 +2217,12 @@ paths:
                   type: string
                   enum: [approve, reject, mark_paid]
                   description: '`mark_paid` допустим из requested и approved («Označit jako odeslané»); `approve` — необязательный промежуточный шаг'
-                bankReference: { type: string, maxLength: 100, description: Необязательный референс перевода для mark_paid }
+                bankReference:
+                  {
+                    type: string,
+                    maxLength: 100,
+                    description: Необязательный референс перевода для mark_paid,
+                  }
                 reason: { type: string, maxLength: 300, description: Обязателен для reject }
       responses:
         '200':
@@ -2396,10 +2416,21 @@ components:
 
     PublicConfig:
       type: object
-      required: [shippingFeeCzk, reservationMinutes, payoutMinCzk, autoDeliveryDays, aiReviewThresholdPct, shippingMethods, termsVersion, stripePublishableKeyHint]
+      required:
+        [
+          shippingFeeCzk,
+          reservationMinutes,
+          payoutMinCzk,
+          autoDeliveryDays,
+          aiReviewThresholdPct,
+          shippingMethods,
+          termsVersion,
+          stripePublishableKeyHint,
+        ]
       properties:
         shippingFeeCzk: { type: integer, examples: [100] }
-        autoDeliveryDays: { type: integer, examples: [14], description: Автоподтверждение доставки после shipped }
+        autoDeliveryDays:
+          { type: integer, examples: [14], description: Автоподтверждение доставки после shipped }
         termsVersion: { type: string, examples: [draft-1] }
         reservationMinutes: { type: integer, examples: [20] }
         payoutMinCzk: { type: integer, examples: [200] }
@@ -2497,7 +2528,8 @@ components:
     # ── catalog ──
     Product:
       type: object
-      required: [id, brand, model, colorway, primaryColor, category, gender, sku, releaseDate, imageUrl, isArchived]
+      required:
+        [id, brand, model, colorway, primaryColor, category, gender, sku, releaseDate, imageUrl, isArchived]
       properties:
         id: { type: string, format: uuid }
         brand: { type: string, maxLength: 50 }
@@ -2579,7 +2611,17 @@ components:
     AiCardPublic:
       type: object
       description: «AI karta» — что видит покупатель
-      required: [aiCheckId, authenticityPct, conditionScore, verdict, defects, reviewedByHuman, modelVersion, checkedAt]
+      required:
+        [
+          aiCheckId,
+          authenticityPct,
+          conditionScore,
+          verdict,
+          defects,
+          reviewedByHuman,
+          modelVersion,
+          checkedAt,
+        ]
       properties:
         aiCheckId: { type: string, format: uuid }
         authenticityPct: { type: number }
@@ -2598,7 +2640,20 @@ components:
       properties:
         code:
           type: string
-          enum: [sole_separation, midsole_dirt, toe_crease, heel_wear, outsole_wear, upper_stain, upper_tear, yellowing, missing_laces, box_damage, other]
+          enum:
+            [
+              sole_separation,
+              midsole_dirt,
+              toe_crease,
+              heel_wear,
+              outsole_wear,
+              upper_stain,
+              upper_tear,
+              yellowing,
+              missing_laces,
+              box_damage,
+              other,
+            ]
         labelCs: { type: string, maxLength: 80 }
         angle: { $ref: '#/components/schemas/PhotoAngle' }
         severity: { type: string, enum: [minor, moderate, major] }
@@ -2629,7 +2684,11 @@ components:
             properties:
               angle: { $ref: '#/components/schemas/PhotoAngle' }
               status: { type: string, enum: [ok, warn, unusable] }
-              noteCs: { type: [string, 'null'], description: 'null — текста нет или его нельзя показывать (architecture.md § 9.4)' }
+              noteCs:
+                {
+                  type: [string, 'null'],
+                  description: 'null — текста нет или его нельзя показывать (architecture.md § 9.4)',
+                }
         labelSkuRead: { type: [string, 'null'] }
         summaryCs: { type: [string, 'null'] }
         reviewReason:
@@ -2637,7 +2696,8 @@ components:
           enum: [low_authenticity, suspicious, fake, sku_mismatch, unusable_photo, ai_failed, null]
         reviewNote: { type: [string, 'null'], description: Текст админа при reject (видит продавец) }
         reviewedByHuman: { type: boolean }
-        attempts: { type: integer, description: '> 1 при status=queued → «Kontrola se zdržela, zkusíme to znovu»' }
+        attempts:
+          { type: integer, description: '> 1 при status=queued → «Kontrola se zdržela, zkusíme to znovu»' }
         modelVersion: { type: string }
         durationMs: { type: [integer, 'null'] }
         createdAt: { type: string, format: date-time }
@@ -2658,7 +2718,20 @@ components:
     ListingCard:
       type: object
       description: Элемент списка каталога
-      required: [id, product, sizeEu, condition, priceCzk, status, isReserved, thumbUrl, aiConditionScore, aiAuthenticityPct, publishedAt]
+      required:
+        [
+          id,
+          product,
+          sizeEu,
+          condition,
+          priceCzk,
+          status,
+          isReserved,
+          thumbUrl,
+          aiConditionScore,
+          aiAuthenticityPct,
+          publishedAt,
+        ]
       properties:
         id: { type: string, format: uuid }
         product:
@@ -2694,7 +2767,8 @@ components:
         - type: object
           required: [aiCheckStatus, photosCount, createdAt]
           properties:
-            photosCount: { type: integer, minimum: 0, maximum: 6, description: Загруженные фото из 6 обязательных }
+            photosCount:
+              { type: integer, minimum: 0, maximum: 6, description: Загруженные фото из 6 обязательных }
             aiCheckStatus:
               oneOf:
                 - $ref: '#/components/schemas/AiCheckStatus'
@@ -2703,7 +2777,25 @@ components:
 
     ListingDetail:
       type: object
-      required: [id, product, seller, sizeEu, condition, priceCzk, saleType, status, description, photos, aiCard, isReserved, isOwn, otherSizes, version, createdAt]
+      required:
+        [
+          id,
+          product,
+          seller,
+          sizeEu,
+          condition,
+          priceCzk,
+          saleType,
+          status,
+          description,
+          photos,
+          aiCard,
+          isReserved,
+          isOwn,
+          otherSizes,
+          version,
+          createdAt,
+        ]
       properties:
         id: { type: string, format: uuid }
         product: { $ref: '#/components/schemas/Product' }
@@ -2787,7 +2879,8 @@ components:
             sizeEu: { $ref: '#/components/schemas/SizeEu' }
             priceCzk: { type: integer }
             status: { $ref: '#/components/schemas/ListingStatus' }
-            isReserved: { type: boolean, description: Пару прямо сейчас кто-то оплачивает (кто — не сообщается) }
+            isReserved:
+              { type: boolean, description: Пару прямо сейчас кто-то оплачивает (кто — не сообщается) }
             thumbUrl: { type: [string, 'null'], format: uri }
             aiConditionScore: { type: [integer, 'null'] }
         buyer: { $ref: '#/components/schemas/PublicUser' }
@@ -2870,8 +2963,19 @@ components:
       required: [method, pointLabel]
       properties:
         method: { $ref: '#/components/schemas/ShippingMethod' }
-        pointId: { type: [string, 'null'], maxLength: 64, description: 'ID пункта из виджета; null при ручном вводе адреса пункта' }
-        pointLabel: { type: string, minLength: 5, maxLength: 300, description: 'Человекочитаемый адрес пункта → orders.shipping_address' }
+        pointId:
+          {
+            type: [string, 'null'],
+            maxLength: 64,
+            description: 'ID пункта из виджета; null при ручном вводе адреса пункта',
+          }
+        pointLabel:
+          {
+            type: string,
+            minLength: 5,
+            maxLength: 300,
+            description: 'Человекочитаемый адрес пункта → orders.shipping_address',
+          }
 
     CheckoutInput:
       type: object
@@ -2953,7 +3057,28 @@ components:
 
     Order:
       type: object
-      required: [id, number, displayNumber, buyer, seller, items, itemsCzk, shippingCzk, feeCzk, totalCzk, shippingMethod, shippingAddress, shippingPointId, recipient, trackingNumber, paymentStatus, status, myRole, createdAt]
+      required:
+        [
+          id,
+          number,
+          displayNumber,
+          buyer,
+          seller,
+          items,
+          itemsCzk,
+          shippingCzk,
+          feeCzk,
+          totalCzk,
+          shippingMethod,
+          shippingAddress,
+          shippingPointId,
+          recipient,
+          trackingNumber,
+          paymentStatus,
+          status,
+          myRole,
+          createdAt,
+        ]
       properties:
         id: { type: string, format: uuid }
         number: { type: integer, examples: [10234] }
@@ -3003,12 +3128,14 @@ components:
         deliveredBy:
           type: [string, 'null']
           enum: [buyer, auto, admin, null]
-        refundedAt: { type: [string, 'null'], format: date-time, description: '«Zrušeno · peníze vráceny {datum}»' }
+        refundedAt:
+          { type: [string, 'null'], format: date-time, description: '«Zrušeno · peníze vráceny {datum}»' }
         myRole: { type: string, enum: [buyer, seller, admin] }
         paidAt: { type: [string, 'null'], format: date-time }
         shippedAt: { type: [string, 'null'], format: date-time }
         deliveredAt: { type: [string, 'null'], format: date-time }
-        autoDeliveryAt: { type: [string, 'null'], format: date-time, description: 'shipped_at + AUTO_DELIVERY_DAYS' }
+        autoDeliveryAt:
+          { type: [string, 'null'], format: date-time, description: 'shipped_at + AUTO_DELIVERY_DAYS' }
         fundsReleaseAt: { type: [string, 'null'], format: date-time, description: Только продавцу }
         cancelledAt: { type: [string, 'null'], format: date-time }
         createdAt: { type: string, format: date-time }
@@ -3029,7 +3156,20 @@ components:
       required: [id, kind, account, amountCzk, createdAt]
       properties:
         id: { type: string, format: uuid, description: ID проводки }
-        kind: { type: string, enum: [sale_paid, sale_released, sale_refunded, payout_requested, payout_rejected, payout_paid, adjustment] }
+        kind:
+          {
+            type: string,
+            enum:
+              [
+                sale_paid,
+                sale_released,
+                sale_refunded,
+                payout_requested,
+                payout_rejected,
+                payout_paid,
+                adjustment,
+              ],
+          }
         title: { type: string, description: 'Напр. «Prodej · Nike Dunk Low» или «Výplata na účet …1234»' }
         payoutStatus:
           oneOf:

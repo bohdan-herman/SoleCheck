@@ -1,4 +1,7 @@
+import Stripe from 'stripe';
 import { vi } from 'vitest';
+import { TEST_BINDINGS } from '../../vitest.shared.ts';
+import { callApi } from './api.ts';
 
 /**
  * Stripe in memory: what the Worker asks of `api.stripe.com`, answered the way
@@ -9,6 +12,7 @@ export type FakeIntent = {
   id: string;
   object: 'payment_intent';
   amount: number;
+  amount_received: number;
   currency: string;
   status: string;
   client_secret: string;
@@ -32,6 +36,8 @@ const errorResponse = (status: number, code: string) =>
 
 export class FakeStripe {
   readonly intents = new Map<string, FakeIntent>();
+  /** Intents whose money has gone back, once each. */
+  readonly refunded: string[] = [];
   readonly calls: StripeCall[] = [];
   readonly #answers = new Map<string, unknown>();
   /** Returns a failure for the requests that should not work, before Stripe does anything about them. */
@@ -50,7 +56,13 @@ export class FakeStripe {
   move(paymentId: string, status: string): FakeIntent {
     const intent = this.of(paymentId);
     intent.status = status;
+    if (status === 'succeeded') intent.amount_received = intent.amount;
     return intent;
+  }
+
+  /** Stripe keeps idempotency keys for a day or so. */
+  forgetKeys(): void {
+    this.#answers.clear();
   }
 
   count(method: string, path: RegExp): number {
@@ -63,6 +75,7 @@ export class FakeStripe {
       id,
       object: 'payment_intent',
       amount: Number(call.body.get('amount')),
+      amount_received: 0,
       currency: call.body.get('currency') ?? '',
       status: 'requires_payment_method',
       client_secret: `${id}_secret_test`,
@@ -81,7 +94,16 @@ export class FakeStripe {
     return Response.json(intent);
   }
 
+  #refund(call: StripeCall): Response {
+    const intent = this.intents.get(call.body.get('payment_intent') ?? '');
+    if (intent?.status !== 'succeeded') return errorResponse(400, 'charge_not_refundable');
+    if (this.refunded.includes(intent.id)) return errorResponse(400, 'charge_already_refunded');
+    this.refunded.push(intent.id);
+    return Response.json({ id: `re_${intent.id}`, object: 'refund', status: 'succeeded' });
+  }
+
   #answer(call: StripeCall): Response {
+    if (call.path === '/v1/refunds') return this.#refund(call);
     const [, id = '', action] = /^\/v1\/payment_intents(?:\/([^/]+))?(?:\/([^/]+))?$/.exec(call.path) ?? [];
     if (call.method === 'POST' && id === '') return Response.json(this.#create(call));
     const intent = this.intents.get(id);
@@ -119,4 +141,45 @@ export function mockStripe(): FakeStripe {
     return url.startsWith(`${API}/`) ? stripe.handle(new Request(input, init)) : realFetch(input, init);
   });
   return stripe;
+}
+
+type EventOptions = { id?: string; livemode?: boolean };
+
+/** An event about an object as it is now, the way Stripe writes it. */
+export function stripeEvent(
+  type: string,
+  object: object,
+  { id, livemode = false }: EventOptions = {},
+): string {
+  return JSON.stringify({
+    id: id ?? `evt_${crypto.randomUUID().replaceAll('-', '')}`,
+    object: 'event',
+    type,
+    livemode,
+    data: { object },
+  });
+}
+
+type Signing = { secret?: string; timestamp?: number };
+
+export function signatureOf(payload: string, { secret, timestamp }: Signing = {}): Promise<string> {
+  return Stripe.webhooks.generateTestHeaderStringAsync({
+    payload,
+    secret: secret ?? TEST_BINDINGS.STRIPE_WEBHOOK_SECRET,
+    timestamp: timestamp ?? Math.floor(Date.now() / 1000),
+    cryptoProvider: Stripe.createSubtleCryptoProvider(),
+  });
+}
+
+/** A delivery to our webhook; signed properly unless `signature` says otherwise. */
+export async function deliverEvent(payload: string, signature?: string | null): Promise<Response> {
+  const header = signature === undefined ? await signatureOf(payload) : signature;
+  return callApi('/api/v1/webhooks/stripe', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      ...(header === null ? {} : { 'stripe-signature': header }),
+    },
+    body: payload,
+  });
 }

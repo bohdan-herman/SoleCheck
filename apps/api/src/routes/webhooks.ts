@@ -1,0 +1,26 @@
+import { Hono } from 'hono';
+import type { AppEnv } from '../env.ts';
+import { log } from '../server/security/log.ts';
+import { handleEvent } from '../server/stripe/handlers.ts';
+import { verifyEvent } from '../server/stripe/webhook.ts';
+
+/**
+ * Called by Stripe, not by the app: the signature stands in for a session.
+ * Answers have no body: whoever gets it wrong learns nothing, and Stripe only
+ * reads the status.
+ */
+export const webhookRoutes = new Hono<AppEnv>().post('/stripe', async (c) => {
+  const event = await verifyEvent(await c.req.text(), c.req.header('stripe-signature'), c.env);
+  if (!event) return c.body(null, 400);
+  try {
+    await handleEvent(c.get('services').payments, event);
+    return c.body(null, 200);
+  } catch (error) {
+    log('error', {
+      event: 'stripe_event_failed',
+      eventType: event.type,
+      errorName: error instanceof Error ? error.name : 'unknown',
+    });
+    return c.body(null, 500);
+  }
+});

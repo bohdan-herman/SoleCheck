@@ -5,8 +5,9 @@ import type { RuntimeConfig } from '../../config.ts';
 import { withSystemContext, type Tx } from '../db/request-context.ts';
 import { ApiError } from '../security/errors.ts';
 import { idempotently } from '../security/idempotency.ts';
-import { cancelPayment, type PaymentDeps } from './cancel.ts';
+import { cancelPayment } from './cancel.ts';
 import { readCart, toQuote, type Cart, type Pair } from './cart.ts';
+import type { PaymentDeps } from './settle.ts';
 
 export type CheckoutDeps = PaymentDeps & {
   config: RuntimeConfig;
@@ -130,7 +131,7 @@ async function createPayment(
 /** The buyer starts again: the earlier attempt makes way, unless its money is already moving. */
 async function makeWay(deps: CheckoutDeps, { input }: CheckoutRequest, paymentIds: readonly string[]) {
   for (const paymentId of paymentIds) {
-    if (await cancelPayment(deps, paymentId, 'buyer_cancelled')) continue;
+    if ((await cancelPayment(deps, paymentId, 'buyer_cancelled')) === 'canceled') continue;
     const details: CheckoutConflict = { listingIds: input.listingIds, paymentId };
     throw new ApiError(409, 'listing_unavailable', undefined, details);
   }

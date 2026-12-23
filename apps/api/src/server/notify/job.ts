@@ -13,6 +13,12 @@ export const NotificationJob = z.discriminatedUnion('kind', [
     /** If the check has moved on in the meantime, its next status has a notification of its own. */
     status: z.enum(['completed', 'needs_review', 'reviewed']),
   }),
+  z.object({
+    kind: z.literal('order'),
+    orderId: z.uuid(),
+    /** `sold` is for the seller, `refunded` for the buyer who gets the money back. */
+    event: z.enum(['sold', 'refunded']),
+  }),
 ]);
 export type NotificationJob = z.infer<typeof NotificationJob>;
 

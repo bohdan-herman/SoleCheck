@@ -27,10 +27,8 @@ export const checkoutRoutes = new Hono<AppEnv>()
     const key = idempotencyKey(c);
     const input = await parseJsonBody(c, CheckoutInput);
     const services = c.get('services');
-    const { prisma, stripe } = services;
     const deps = {
-      prisma,
-      stripe,
+      ...services.payments,
       config: c.get('config'),
       defer: (work: Promise<unknown>) => {
         services.defer(work);

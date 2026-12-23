@@ -1,9 +1,11 @@
 import type { CheckoutSession } from '@solecheck/contracts';
 import { withSystemContext } from '../db/request-context.ts';
 import { ApiError } from '../security/errors.ts';
-import { cancelPayment, endUnpaid, type PaymentDeps } from './cancel.ts';
+import { cancelPayment } from './cancel.ts';
 import { readOrders, toPayment, WITH_ORDER_IDS } from './dto.ts';
 import { reserve, type CheckoutDeps, type CheckoutRequest } from './reserve.ts';
+import type { PaymentDeps } from './settle.ts';
+import { endUnpaid } from './unpaid.ts';
 
 type Unpaid = { id: string; amountCzk: number };
 

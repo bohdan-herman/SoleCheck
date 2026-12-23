@@ -18,6 +18,12 @@ const ValidUser = z.object({ userId: z.uuid(), role: UserRole });
 export const REQUEST_TX_OPTIONS = { maxWait: 2_000, timeout: 5_000 } as const;
 
 /**
+ * Shorter than the transaction: its timeout cannot interrupt a query that
+ * waits for a lock, so without this one the Worker would hang with it.
+ */
+const LOCK_TIMEOUT = '4s';
+
+/**
  * Runs `fn` in ONE interactive transaction whose first statement sets the
  * actor with `set_config(…, true)`: transaction-local, so it is gone at COMMIT
  * or ROLLBACK and never reaches the next request on a pooled connection
@@ -49,7 +55,8 @@ export async function withRequestContext<T>(
  */
 export async function withSystemContext<T>(prisma: AppPrismaClient, fn: (tx: Tx) => Promise<T>): Promise<T> {
   return prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`select set_config('app.actor', 'system', true)`;
+    await tx.$executeRaw`select set_config('app.actor', 'system', true),
+                                set_config('lock_timeout', ${LOCK_TIMEOUT}, true)`;
     return fn(tx);
   }, REQUEST_TX_OPTIONS);
 }
