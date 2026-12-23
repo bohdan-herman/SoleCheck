@@ -2,6 +2,7 @@ import type { PhotoAngle } from '@solecheck/contracts';
 import { layout, radius, spacing } from '@solecheck/design/tokens';
 import { Image } from 'expo-image';
 import { ActivityIndicator, Pressable, View } from 'react-native';
+import { useMediaSource } from '../../auth/useMediaSource';
 import { ANGLE_LABELS } from '../../labels/catalog';
 import { CameraIcon, CheckIcon, CircleAlertIcon } from '../../ui/icons';
 import { Text } from '../../ui/Text';
@@ -35,6 +36,7 @@ export function PhotoSlot({ angle, uri, upload, remark, disabled, onPress }: Pro
   const colors = useColors();
   const name = ANGLE_LABELS[angle];
   const shown = upload?.uri ?? uri;
+  const source = useMediaSource(shown ?? '', true);
   const sending = upload?.phase === 'sending';
   const failed = upload?.phase === 'failed';
   const mark = remark === null ? colors.success : colors.warning;
@@ -74,7 +76,8 @@ export function PhotoSlot({ angle, uri, upload, remark, disabled, onPress }: Pro
       ) : (
         <Image
           testID={`slot-${angle}-image`}
-          source={{ uri: shown }}
+          source={source}
+          cachePolicy="memory"
           contentFit="cover"
           accessible={false}
           style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}

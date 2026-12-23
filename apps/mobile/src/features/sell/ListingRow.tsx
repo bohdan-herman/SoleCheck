@@ -1,5 +1,6 @@
 import type { MyListingSummary } from '@solecheck/contracts';
 import { radius, spacing } from '@solecheck/design/tokens';
+import { isPublicListing } from '@solecheck/domain';
 import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { IconButton } from '../../ui/IconButton';
@@ -43,7 +44,7 @@ export function ListingRow({ listing, detail, children, spoken, onPress, onMenu 
         onLongPress={onMenu}
         style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing[3], padding: spacing[3] }}
       >
-        <Thumb uri={listing.thumbUrl} />
+        <Thumb uri={listing.thumbUrl} isPrivate={!isPublicListing(listing.status)} />
         <View style={{ flex: 1, gap: spacing[0.5] }}>
           <Text variant="bodyStrong" numberOfLines={2}>
             {name}

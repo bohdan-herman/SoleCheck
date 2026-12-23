@@ -1,5 +1,6 @@
 import type { ListingDetail, ListingPhoto } from '@solecheck/contracts';
 import { dark, layout, spacing } from '@solecheck/design/tokens';
+import { isPublicListing } from '@solecheck/domain';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useRef, useState } from 'react';
@@ -67,6 +68,7 @@ function Pages({ listing, initialPosition, onClose }: PagesProps) {
               <ZoomablePhoto
                 testID={`photo-${position}`}
                 photo={item}
+                isPrivate={!isPublicListing(listing.status)}
                 width={width}
                 height={height}
                 label={`Fotka ${position + 1} ze ${photos.length}, ${ANGLE_LABELS[item.angle]}`}

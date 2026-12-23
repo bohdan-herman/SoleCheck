@@ -11,10 +11,15 @@ import { useUiTheme } from '../../ui/theme';
 const ASPECT = 4 / 3;
 const MAX_SCREEN_SHARE = 0.55;
 
-type Props = { photos: readonly ListingPhoto[]; onOpen: (position: number) => void };
+type Props = {
+  photos: readonly ListingPhoto[];
+  /** Not open to everyone, see `Photo`. */
+  isPrivate: boolean;
+  onOpen: (position: number) => void;
+};
 
 /** The photos of a listing, swiped sideways; a tap opens C6 at the same one. */
-export function Gallery({ photos, onOpen }: Props) {
+export function Gallery({ photos, isPrivate, onOpen }: Props) {
   const { colors, scheme } = useUiTheme();
   const { width, height: screenHeight } = useWindowDimensions();
   const height = Math.min(width / ASPECT, screenHeight * MAX_SCREEN_SHARE);
@@ -43,7 +48,12 @@ export function Gallery({ photos, onOpen }: Props) {
             }}
             style={{ width, height }}
           >
-            <Photo uri={item.url} aspectRatio={width / height} testID={`gallery-photo-${position}`} />
+            <Photo
+              uri={item.url}
+              aspectRatio={width / height}
+              isPrivate={isPrivate}
+              testID={`gallery-photo-${position}`}
+            />
           </Pressable>
         )}
       />

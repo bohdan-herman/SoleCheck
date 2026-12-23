@@ -178,7 +178,7 @@ function Summary({ listing }: { listing: ListingDetail }) {
               }}
               style={{ width: '30%', flexGrow: 1 }}
             >
-              <Photo uri={photo.thumbUrl} aspectRatio={1} rounded="md" />
+              <Photo uri={photo.thumbUrl} aspectRatio={1} rounded="md" isPrivate />
             </Pressable>
           ))}
         </View>

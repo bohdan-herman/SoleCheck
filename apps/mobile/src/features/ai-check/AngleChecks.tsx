@@ -77,7 +77,7 @@ export function AngleChecks({ photos, checks, surface = 'card', onOpenAngle }: P
             style={{ width: '28%', flexGrow: 1, gap: spacing[1] }}
           >
             <View>
-              <Photo uri={thumbUrl} aspectRatio={1} rounded="md" />
+              <Photo uri={thumbUrl} aspectRatio={1} rounded="md" isPrivate />
               {mark ? <MarkBadge {...mark} /> : null}
             </View>
             <Text variant="caption" color={text}>

@@ -48,7 +48,7 @@ function ReviewRow({ review, onPress }: { review: AdminAiReviewItem; onPress: ()
         backgroundColor: colors.bg.raised,
       }}
     >
-      <Thumb uri={listing.photos[0]?.thumbUrl ?? null} />
+      <Thumb uri={listing.photos[0]?.thumbUrl ?? null} isPrivate />
       <View style={{ flex: 1, gap: spacing[1] }}>
         <Text variant="bodyStrong">{name}</Text>
         <Text variant="footnote" tone="secondary">

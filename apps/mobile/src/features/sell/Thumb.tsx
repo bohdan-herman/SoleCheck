@@ -6,13 +6,20 @@ import { AngleGlyph } from './AngleGlyph';
 
 const SIZE = 56;
 
+type Props = {
+  uri: string | null;
+  size?: number;
+  /** Not open to everyone, see `Photo`. */
+  isPrivate?: boolean;
+};
+
 /** A small photo in a row, or a neutral silhouette when there is none (D20). */
-export function Thumb({ uri, size = SIZE }: { uri: string | null; size?: number }) {
+export function Thumb({ uri, size = SIZE, isPrivate = false }: Props) {
   const colors = useColors();
   if (uri !== null) {
     return (
       <View style={{ width: size }}>
-        <Photo uri={uri} aspectRatio={1} rounded="md" />
+        <Photo uri={uri} aspectRatio={1} rounded="md" isPrivate={isPrivate} />
       </View>
     );
   }

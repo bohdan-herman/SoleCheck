@@ -43,7 +43,7 @@ export function PhotoScan({ photos }: { photos: readonly ListingPhoto[] }) {
     >
       {photos.map((photo) => (
         <View key={photo.id} style={{ width: '30%', flexGrow: 1 }}>
-          <Photo uri={photo.thumbUrl} aspectRatio={1} rounded="md" />
+          <Photo uri={photo.thumbUrl} aspectRatio={1} rounded="md" isPrivate />
         </View>
       ))}
       <Animated.View

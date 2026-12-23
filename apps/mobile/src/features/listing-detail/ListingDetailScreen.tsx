@@ -1,6 +1,6 @@
 import type { ListingDetail, PhotoAngle } from '@solecheck/contracts';
 import { layout, spacing } from '@solecheck/design/tokens';
-import { formatCount, formatCzk, formatSize, fromEu, spokenSize } from '@solecheck/domain';
+import { formatCount, formatCzk, formatSize, fromEu, isPublicListing, spokenSize } from '@solecheck/domain';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
@@ -184,7 +184,7 @@ function Detail({ listing }: { listing: ListingDetail }) {
   return (
     <>
       <ScrollView testID="detail" style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: spacing[6] }}>
-        <Gallery photos={photos} onOpen={openPhoto} />
+        <Gallery photos={photos} isPrivate={!isPublicListing(listing.status)} onOpen={openPhoto} />
         <View
           style={{
             padding: layout.gutter,

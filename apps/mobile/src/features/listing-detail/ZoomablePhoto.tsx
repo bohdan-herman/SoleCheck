@@ -1,4 +1,3 @@
-import type { ListingPhoto } from '@solecheck/contracts';
 import { dark, layout, motion } from '@solecheck/design/tokens';
 import { Image } from 'expo-image';
 import { useState } from 'react';
@@ -17,6 +16,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
+import { useMediaSource } from '../../auth/useMediaSource';
 import { ImageOffIcon } from '../../ui/icons';
 import { TextButton } from '../../ui/TextButton';
 import { clampOffset, DOUBLE_TAP_SCALE, MAX_SCALE, offsetForTap } from './zoom';
@@ -27,21 +27,37 @@ const DISMISS_VELOCITY = 800;
 const TIMING = { duration: motion.duration.base };
 
 type Props = {
-  photo: ListingPhoto;
+  /** `thumbUrl` shows until the large one is here. */
+  photo: { url: string; thumbUrl?: string };
+  isPrivate: boolean;
   width: number;
   height: number;
   label: string;
   zoomed: boolean;
   onZoomChange: (zoomed: boolean) => void;
   onDismiss: () => void;
-  onStep: (direction: 1 | -1) => void;
+  /** To the photo beside it; absent when there is only one. */
+  onStep?: (direction: 1 | -1) => void;
   testID: string;
 };
 
+/** A screen reader turns the pages with its own swipe up and down. */
+function stepping(onStep: (direction: 1 | -1) => void) {
+  return {
+    accessibilityRole: 'adjustable',
+    accessibilityActions: [{ name: 'increment' }, { name: 'decrement' }],
+    onAccessibilityAction: ({ nativeEvent }: AccessibilityActionEvent) => {
+      onStep(nativeEvent.actionName === 'increment' ? 1 : -1);
+    },
+  } as const;
+}
+
 /** One photo of C6: pinch to 4×, double tap 1× ↔ 2,5×, a swipe down closes. */
 export function ZoomablePhoto(props: Props) {
-  const { photo, width, height, label, zoomed, onZoomChange, onDismiss, onStep, testID } = props;
+  const { photo, isPrivate, width, height, label, zoomed, onZoomChange, onDismiss, onStep, testID } = props;
   const still = useReducedMotion();
+  const source = useMediaSource(photo.url, isPrivate);
+  const placeholder = useMediaSource(photo.thumbUrl ?? '', isPrivate);
   const [failed, setFailed] = useState(false);
   const scale = useSharedValue(1);
   const x = useSharedValue(0);
@@ -128,18 +144,15 @@ export function ZoomablePhoto(props: Props) {
       <Animated.View
         testID={testID}
         accessible
-        accessibilityRole="adjustable"
         accessibilityLabel={label}
-        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-        onAccessibilityAction={({ nativeEvent }: AccessibilityActionEvent) => {
-          onStep(nativeEvent.actionName === 'increment' ? 1 : -1);
-        }}
+        {...(onStep ? stepping(onStep) : { accessibilityRole: 'image' })}
         style={[{ width, height }, style]}
       >
         <Image
           testID={`${testID}-image`}
-          source={{ uri: photo.url }}
-          placeholder={{ uri: photo.thumbUrl }}
+          source={source}
+          placeholder={photo.thumbUrl === undefined ? null : placeholder}
+          cachePolicy={isPrivate ? 'memory' : 'disk'}
           placeholderContentFit="contain"
           contentFit="contain"
           onError={() => {

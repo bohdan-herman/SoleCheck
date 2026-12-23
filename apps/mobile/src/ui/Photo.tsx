@@ -2,6 +2,7 @@ import { layout, radius } from '@solecheck/design/tokens';
 import { Image } from 'expo-image';
 import { useState } from 'react';
 import { View } from 'react-native';
+import { useMediaSource } from '../auth/useMediaSource';
 import { ImageOffIcon } from './icons';
 import { useColors } from './theme';
 
@@ -9,6 +10,8 @@ type Props = {
   uri: string | null;
   aspectRatio: number;
   rounded?: keyof typeof radius;
+  /** Not open to everyone (a draft, a chat): loaded with the session and never kept on disk. */
+  isPrivate?: boolean;
   testID?: string;
 };
 
@@ -17,9 +20,10 @@ type Props = {
  * leaves the neutral surface with `image-off` (design.md § 5): seed listings
  * have no photos in storage at all. Its meaning is spoken by the parent.
  */
-export function Photo({ uri, aspectRatio, rounded = 'none', testID }: Props) {
+export function Photo({ uri, aspectRatio, rounded = 'none', isPrivate = false, testID }: Props) {
   const colors = useColors();
   const [failedUri, setFailedUri] = useState<string | null>(null);
+  const source = useMediaSource(uri ?? '', isPrivate);
   const missing = uri === null || uri === failedUri;
   return (
     <View
@@ -42,7 +46,8 @@ export function Photo({ uri, aspectRatio, rounded = 'none', testID }: Props) {
         />
       ) : (
         <Image
-          source={{ uri }}
+          source={source}
+          cachePolicy={isPrivate ? 'memory' : 'disk'}
           // Lists reuse cells: without the key the previous pair's photo would flash.
           recyclingKey={uri}
           contentFit="cover"
