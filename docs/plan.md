@@ -616,9 +616,9 @@
 
 ## M6. Кошельки и выплаты
 
-**M6.1 · Ledger-ядро** (1 д)
+[x] **M6.1 · Ledger-ядро** (1 д)
 - *Зависит от:* M0.5
-- *Файлы:* `server/wallet/{ledger.ts,accounts.ts,post.ts}`, `packages/domain/src/ledger.ts`.
+- *Файлы:* `server/wallet/{accounts.ts,post.ts}`, `packages/domain/src/ledger.ts`.
 - *Критерии:* `post(kind, idempotencyKey, entries[])` в текущей транзакции: блокирует счета в
   порядке `id`, вставляет проводки, обновляет `balance_czk`; сумма ≠ 0 → ошибка (и в коде, и
   триггером); повтор ключа — no-op; счёт продавца не уходит в минус (CHECK).

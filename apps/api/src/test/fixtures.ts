@@ -1,7 +1,8 @@
-import { TERMS_VERSION } from '@solecheck/domain';
+import { salePaidLines, TERMS_VERSION } from '@solecheck/domain';
 import type { AppPrismaClient } from '../server/db/client.ts';
 import type { Prisma } from '../generated/prisma/client.ts';
-import { withSystemContext, type Tx } from '../server/db/request-context.ts';
+import { withSystemContext } from '../server/db/request-context.ts';
+import { post } from '../server/wallet/post.ts';
 
 /**
  * Fictional rows for integration tests, written in the system context (as the
@@ -160,14 +161,6 @@ export async function createInReview(prisma: AppPrismaClient, sellerId: string, 
   });
 }
 
-/** A platform ledger account (owner NULL) exists once (NULLS NOT DISTINCT). */
-async function platformAccount(tx: Tx, kind: 'external_stripe') {
-  return (
-    (await tx.ledgerAccount.findFirst({ where: { ownerId: null, kind } })) ??
-    tx.ledgerAccount.create({ data: { kind } })
-  );
-}
-
 /**
  * One of every private row type around a sale of `seller`'s pair to `buyer`:
  * payment, paid order, conversation with a reported message, a second
@@ -245,18 +238,18 @@ export async function createMarketplace(prisma: AppPrismaClient) {
     const pushToken = await tx.pushToken.create({
       data: { userId: buyer.id, token: `ExponentPushToken[${crypto.randomUUID()}]`, platform: 'android' },
     });
-    const sellerPending = await tx.ledgerAccount.create({
-      data: { ownerId: seller.id, kind: 'seller_pending' },
+    const saleKey = `sale_paid:${order.id}`;
+    await post(tx, {
+      kind: 'sale_paid',
+      idempotencyKey: saleKey,
+      orderId: order.id,
+      lines: salePaidLines({ sellerId: seller.id, totalCzk: 2_600, feeCzk: 0 }),
     });
-    const stripe = await platformAccount(tx, 'external_stripe');
-    const ledgerTx = await tx.ledgerTransaction.create({
-      data: { kind: 'sale_paid', idempotencyKey: `sale_paid:${order.id}`, orderId: order.id },
+    const ledgerTx = await tx.ledgerTransaction.findUniqueOrThrow({
+      where: { idempotencyKey: saleKey },
     });
-    await tx.ledgerEntry.createMany({
-      data: [
-        { transactionId: ledgerTx.id, accountId: stripe.id, amountCzk: -2_600n },
-        { transactionId: ledgerTx.id, accountId: sellerPending.id, amountCzk: 2_600n },
-      ],
+    const sellerPending = await tx.ledgerAccount.findFirstOrThrow({
+      where: { ownerId: seller.id, kind: 'seller_pending' },
     });
     const payoutDetails = await tx.payoutDetails.create({
       data: {
