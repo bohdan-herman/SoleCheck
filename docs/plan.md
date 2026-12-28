@@ -794,7 +794,10 @@
   задан в prod** (деплой без него проходит, но push выключены); seed
   каталога (без dev-seed); **свой домен подключён к Resend и `EMAIL_FROM` переключён** (D2-1), письмо
   с кодом доходит на произвольный адрес; тексты условий, политики и дисклеймера AI получены от
-  заказчика и заменили заглушки (D2-3); smoke-тест prod; APK `apk`-профиля в GitHub Release.
+  заказчика и заменили заглушки (D2-3); **webhook Stripe (`/api/v1/webhooks/stripe`) подписан ровно на
+  события § 7.2: `payment_intent.succeeded`, `payment_intent.processing`, `payment_intent.payment_failed`,
+  `payment_intent.canceled`, `charge.refunded`, `refund.failed`** (без последнего неудавшийся возврат никто не
+  заметит); smoke-тест prod; APK `apk`-профиля в GitHub Release.
 
 ---
 
