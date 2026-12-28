@@ -26,27 +26,13 @@ import {
   type Redirect,
 } from '../server/auth/google-bridge.ts';
 import { changePassword } from '../server/auth/password-change.ts';
+import { browserErrorPage } from '../server/http/browser-error-page.ts';
 import { parseInput, parseJsonBody } from '../server/http/validate.ts';
-import { ApiError } from '../server/security/errors.ts';
 import { clientIp } from '../server/security/client-ip.ts';
 import { apiRateLimit, authRateLimit } from '../server/security/rate-limit.ts';
 
 function clientOf(c: Context<AppEnv>): ClientInfo {
   return { ip: clientIp(c), userAgent: c.req.header('user-agent') };
-}
-
-/**
- * The Google steps run in the system browser, not in the app: a failure there
- * is a small Czech page (api.yaml: «HTML-страница с ошибкой»), not JSON.
- */
-function browserErrorPage(c: Context<AppEnv>, error: unknown): Response {
-  if (!(error instanceof ApiError) || error.status !== 400) throw error;
-  return c.html(
-    '<!doctype html><html lang="cs"><meta charset="utf-8"><title>SoleCheck</title>' +
-      '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-      '<h1>Přihlášení přes Google se nezdařilo.</h1><p>Vraťte se do aplikace SoleCheck a zkuste to znovu.</p>',
-    400,
-  );
 }
 
 function redirectTo(c: Context<AppEnv>, redirect: Redirect): Response {

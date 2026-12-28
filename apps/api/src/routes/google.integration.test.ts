@@ -1,6 +1,7 @@
 import { ApiErrorBody, AuthSession } from '@solecheck/contracts';
 import { TERMS_VERSION } from '@solecheck/domain';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { responseSchemaPointer, validateAgainst } from '../../test/openapi.ts';
 import { withSystemContext } from '../server/db/request-context.ts';
 import { LogRedactedMailer } from '../server/notify/mailer.ts';
@@ -237,6 +238,73 @@ describe('failures come back to the app as error=oauth_failed', () => {
   });
 });
 
+describe('a failure of ours in the callback (review-m8.md SEC-007)', () => {
+  const callback = (state: string) => `/api/auth/callback/google?code=google-code&state=${state}`;
+
+  /** A browser that has been to Google as this person, and what is logged from then on. */
+  async function backFromGoogle(google: GoogleProfile) {
+    vi.restoreAllMocks();
+    mockGoogle(google);
+    const lines: unknown[][] = [];
+    vi.spyOn(console, 'error').mockImplementation((...line) => lines.push(line));
+    const browser = new Browser();
+    const { challenge } = await pkcePair();
+    const start = await browser.get(
+      `/api/v1/auth/google/start?${new URLSearchParams({
+        redirect_uri: 'solecheck://auth',
+        code_challenge: challenge,
+        code_challenge_method: 'S256',
+      }).toString()}`,
+    );
+    return { browser, state: locationOf(start).searchParams.get('state') ?? '', lines };
+  }
+
+  /** Lines of our own logger only: the library would add the whole error, with its message and stack. */
+  function ownLines(lines: unknown[][]) {
+    return lines.map((line) => {
+      expect(line).toHaveLength(1);
+      return z.record(z.string(), z.unknown()).parse(JSON.parse(String(line[0])));
+    });
+  }
+
+  it('takes the person back to the app, and logs only its class and code', { timeout: 30_000 }, async () => {
+    const google = profile();
+    await signInWithGoogle(google);
+    const { browser, state, lines } = await backFromGoogle(google);
+    // Somebody else holds the account of Google for longer than the callback waits.
+    const res = await prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`select set_config('app.actor', 'system', true)`;
+        const held = await tx.$queryRaw<unknown[]>`
+          select id from auth_accounts where account_id = ${google.sub} for update`;
+        expect(held).toHaveLength(1);
+        return browser.get(callback(state));
+      },
+      { timeout: 25_000 },
+    );
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe('solecheck://auth?error=oauth_failed');
+    expect(browser.has('session_token')).toBe(false);
+    const failed = ownLines(lines).filter(({ event }) => event === 'google_callback_failed');
+    expect(failed).toHaveLength(1);
+    expect(Object.keys(failed[0] ?? {}).sort()).toEqual(['errorCode', 'errorName', 'event', 'level']);
+    // lock_not_available
+    expect(failed[0]?.errorCode).toContain('55P03');
+  });
+
+  it('does so too when the library has only an error page of its own for it', async () => {
+    // Postgres refuses a zero byte, so not even the lookup works.
+    const { browser, state, lines } = await backFromGoogle(profile({ sub: 'google-\0' }));
+    const res = await browser.get(callback(state));
+    expect(res.headers.get('location')).toBe('solecheck://auth?error=oauth_failed');
+    expect(ownLines(lines).length).toBeGreaterThan(0);
+
+    const other = await backFromGoogle(profile());
+    const lost = await other.browser.get(callback('forgotten'));
+    expect(lost.headers.get('location')).toBe('solecheck://auth?error=oauth_failed');
+  });
+});
+
 describe('account linking (architecture.md § 10.3)', () => {
   async function verifiedPasswordUser() {
     vi.spyOn(LogRedactedMailer.prototype, 'send').mockResolvedValue('sent');
@@ -386,8 +454,9 @@ describe('Better Auth routes', () => {
       const res = await new Browser().get(path);
       expect(res.status).toBe(404);
     }
+    // Mounted, but nobody comes there without a sign-in; the library's own error page is not ours to show.
     const res = await new Browser().get('/api/auth/callback/google');
-    expect(res.status).toBe(302);
-    expect(locationOf(res).searchParams.get('error')).toBe('state_not_found');
+    expect(res.status).toBe(400);
+    expect(res.headers.get('content-type')).toContain('text/html');
   });
 });

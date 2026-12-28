@@ -1,11 +1,14 @@
 import type { AuthSession, ExchangeInput, GoogleStartQuery } from '@solecheck/contracts';
 import { CODE_CHALLENGE_PATTERN, codeChallengeFromDigest } from '@solecheck/domain';
+import { parse as parseCookies, serialize as serializeCookie } from 'hono/utils/cookie';
 import { z } from 'zod';
 import { withSystemContext } from '../db/request-context.ts';
+import { errorCodeOf } from '../security/error-code.ts';
 import { ApiError } from '../security/errors.ts';
+import { log } from '../security/log.ts';
 import type { RequestServices } from '../services.ts';
-import { SESSION_TTL_SECONDS } from './better-auth.ts';
-import { googleConfigured } from './config.ts';
+import { BETTER_AUTH_BASE_PATH, SESSION_TTL_SECONDS } from './better-auth.ts';
+import { googleConfigured, type AuthConfig } from './config.ts';
 import { confirmationOf, NOT_THE_CONFIRMED_USER } from './google-confirmation.ts';
 import { issueAuthSession } from './session.ts';
 import { constantTimeEqual, hmacBase64Url, randomToken, sha256Base64Url } from './tokens.ts';
@@ -28,6 +31,12 @@ export const EXCHANGE_CODE_TTL_MS = 60_000;
 const SESSION_SKEW_MS = 5_000;
 
 export const GOOGLE_COMPLETE_PATH = '/api/v1/auth/google/complete';
+
+/**
+ * The bridge state once more, in the browser: whatever fails in the callback,
+ * even the database with Better Auth's own state, the way back is known.
+ */
+const RETURN_COOKIE = 'solecheck.google_return';
 
 const BridgeState = z.object({
   r: z.string(),
@@ -100,6 +109,13 @@ export async function readState(
   return state.data;
 }
 
+/** The same, when it leads to an app of ours; otherwise there is nowhere to go but a page. */
+async function returnState(config: AuthConfig, value: string | undefined): Promise<BridgeState> {
+  const state = await readState(config.BETTER_AUTH_SECRET, value ?? '');
+  if (!state || !isAllowedRedirect(config.ALLOWED_APP_REDIRECTS, state.r)) throw new InvalidBridgeState();
+  return state;
+}
+
 export type Redirect = { location: string; setCookies: string[] };
 
 /** `GET /auth/google/start`: 302 to Google through Better Auth, or to the app with `error=oauth_failed`. */
@@ -132,8 +148,15 @@ export async function startGoogleSignIn(
     returnHeaders: true,
   });
   if (!response.url) throw new Error('Better Auth returned no Google URL');
+  const returnCookie = serializeCookie(RETURN_COOKIE, state, {
+    path: `${BETTER_AUTH_BASE_PATH}/callback`,
+    maxAge: STATE_TTL_SECONDS,
+    httpOnly: true,
+    sameSite: 'Lax',
+    secure: config.BETTER_AUTH_URL.startsWith('https:'),
+  });
   // Better Auth's state cookie binds the Google callback to this browser.
-  return { location: response.url, setCookies: headers.getSetCookie() };
+  return { location: response.url, setCookies: [...headers.getSetCookie(), returnCookie] };
 }
 
 /** Better Auth 1.7's callback code for every refused implicit link, whatever the reason. */
@@ -174,14 +197,43 @@ async function hasUnverifiedPasswordAccount(services: RequestServices, email: st
   return count > 0;
 }
 
+/** Where the library sends the browser when it does not know where from it came; we have no such page. */
+const isErrorPage = (location: string | null, baseUrl: string) =>
+  location !== null && new URL(location, baseUrl).pathname === `${BETTER_AUTH_BASE_PATH}/error`;
+
 /**
- * `GET /api/auth/callback/google`: Better Auth decides everything; this only
- * names one of its refusals. The link stays refused, but when Google has
+ * `GET /api/auth/callback/google`. When something of ours breaks, or the
+ * library has lost the way, the person goes back to the app with
+ * `oauth_failed`, and not to a page of JSON; without the cookie of this very
+ * sign-in, a 400 page like at `/complete`.
+ */
+export async function handleGoogleCallback(services: RequestServices, request: Request): Promise<Response> {
+  const config = services.authConfig;
+  try {
+    const response = await decideGoogleCallback(services, request);
+    if (!isErrorPage(response.headers.get('location'), config.BETTER_AUTH_URL)) return response;
+  } catch (error) {
+    log('error', {
+      event: 'google_callback_failed',
+      errorName: error instanceof Error ? error.name : 'unknown',
+      errorCode: errorCodeOf(error),
+    });
+  }
+  const cookies = parseCookies(request.headers.get('cookie') ?? '', RETURN_COOKIE);
+  const state = await returnState(config, cookies[RETURN_COOKIE]);
+  return new Response(null, {
+    status: 302,
+    headers: { location: withQuery(state.r, { error: 'oauth_failed' }) },
+  });
+}
+
+/**
+ * Better Auth decides everything; this only names one of its refusals. The link stays refused, but when Google has
  * verified the address and the password account has not, the app can tell the
  * user what to do. An address Google did not verify learns nothing about our
  * accounts.
  */
-export async function handleGoogleCallback(services: RequestServices, request: Request): Promise<Response> {
+async function decideGoogleCallback(services: RequestServices, request: Request): Promise<Response> {
   const response = await services.auth.handler(request);
   const location = response.headers.get('location');
   const identity = services.googleIdentity;
@@ -215,9 +267,7 @@ export async function completeGoogleSignIn(
   params: { state: string; error: string | undefined },
   cookie: string | undefined,
 ): Promise<Redirect> {
-  const config = services.authConfig;
-  const state = await readState(config.BETTER_AUTH_SECRET, params.state);
-  if (!state || !isAllowedRedirect(config.ALLOWED_APP_REDIRECTS, state.r)) throw new InvalidBridgeState();
+  const state = await returnState(services.authConfig, params.state);
   const setCookies = await clearBrowserSession(services);
   const failed = { location: withQuery(state.r, { error: appErrorOf(params.error, state) }), setCookies };
   if (params.error !== undefined || !cookie) return failed;

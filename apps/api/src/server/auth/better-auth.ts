@@ -97,6 +97,9 @@ export function createAuth(
       storeAccountCookie: false,
     },
     verification: { modelName: 'authVerification' },
+    // Otherwise the router of the library writes the whole error to the console, past our logger;
+    // `handleGoogleCallback` catches it.
+    onAPIError: { throw: true },
     emailAndPassword: {
       enabled: true,
       minPasswordLength: 10,

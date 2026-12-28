@@ -1442,6 +1442,11 @@ sequenceDiagram
 - Сессия, созданная callback'ом Google, живёт 10 минут, пока приложение не заберёт её через `/auth/exchange`; только
   тогда срок становится обычным (30 дней). Невостребованная истекает сама, строку удаляет ночная чистка (§ 12).
 
+- Сбой в callback'е: библиотека сама пишет в консоль ошибку целиком, мимо нашего логгера, поэтому стоит
+  `onAPIError: { throw: true }`, а `handleGoogleCallback` пишет класс и код и возвращает человека в приложение с
+  `oauth_failed`. Куда вернуть, известно и без БД: `/start` кладёт тот же подписанный state в cookie браузера
+  `solecheck.google_return` (10 минут, `HttpOnly`, только для пути callback). Нет cookie — страница с ошибкой, `400`.
+
 - Google OAuth client типа **Web application**; redirect URI —
   `https://solecheck[-preview].<subdomain>.workers.dev/api/auth/callback/google`.
 - Allowlist `redirect_uri` (`ALLOWED_APP_REDIRECTS`): `solecheck://auth` (Android-сборка) и
