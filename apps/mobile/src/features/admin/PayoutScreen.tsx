@@ -17,6 +17,7 @@ import { useToast } from '../../ui/Toast';
 import { momentOf } from '../orders/status';
 import { masked, PAYOUT_STATUS } from '../wallet/status';
 import { useBankDetails, usePayout, usePayoutDecision } from './usePayouts';
+import { useScreenProtection } from './useScreenProtection';
 
 /** The number itself only after a tap, which the server writes down. */
 function BankAccount({ payout: { id, ibanLast4, accountHolder } }: { payout: AdminPayout }) {
@@ -135,6 +136,7 @@ function Actions({ payout }: { payout: AdminPayout }) {
 
 /** AD9a Detail výplaty (design.md § 6.7). */
 export function PayoutScreen({ payoutId }: { payoutId: string }) {
+  useScreenProtection();
   return (
     <DetailFrame
       title="Detail výplaty"

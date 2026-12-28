@@ -27,6 +27,8 @@ const config: ExpoConfig = {
     package: 'io.github.bohdanherman.solecheck',
     // Session tokens and drafts must not leave the device through Android backups.
     allowBackup: false,
+    // expo-screen-capture asks for it to notice screenshots, which the app never does; Google Play restricts it.
+    blockedPermissions: ['android.permission.READ_MEDIA_IMAGES'],
     ...(googleServicesFile === undefined ? {} : { googleServicesFile }),
   },
   plugins: [

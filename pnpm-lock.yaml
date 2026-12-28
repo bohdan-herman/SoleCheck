@@ -339,6 +339,9 @@ importers:
       expo-router:
         specifier: 58.1.1
         version: 58.1.1(ec280ce1ce26dc3351ccde3ad0c56109)
+      expo-screen-capture:
+        specifier: 58.0.6
+        version: 58.0.6(expo@58.1.4)(react@19.3.0)
       expo-secure-store:
         specifier: 58.0.4
         version: 58.0.4(expo@58.1.4)
@@ -4228,6 +4231,12 @@ packages:
         optional: true
       react-server-dom-webpack:
         optional: true
+
+  expo-screen-capture@58.0.6:
+    resolution: {integrity: sha512-mJLGEyoP0TiQjxL/+x0pmvx9/QXVzGa4vywVLeH2InEPUTGsqWm5AYW6fQghauch5RmafkMr6oyoxy8RZu/zoA==}
+    peerDependencies:
+      expo: '*'
+      react: '*'
 
   expo-secure-store@58.0.4:
     resolution: {integrity: sha512-NOsccElIP6A/uVli0qLKgM4LJfvJgrz7fFgV72F1dAPgKnYDpiG5ppNK88k1MZxwb1DCDSKYKA+qMI4kxPPzMg==}
@@ -11168,6 +11177,11 @@ snapshots:
     transitivePeerDependencies:
       - '@types/react'
       - '@types/react-dom'
+
+  expo-screen-capture@58.0.6(expo@58.1.4)(react@19.3.0):
+    dependencies:
+      expo: 58.1.4(619d924016a8680e6a36cbaf6d3761ef)
+      react: 19.3.0
 
   expo-secure-store@58.0.4(expo@58.1.4):
     dependencies:

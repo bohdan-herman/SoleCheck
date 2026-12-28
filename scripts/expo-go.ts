@@ -29,6 +29,7 @@ export const EXPO_GO_MODULES = new Set([
   'expo-network',
   'expo-notifications', // local notifications only in Expo Go; remote push needs the Android build
   'expo-router',
+  'expo-screen-capture', // review-m8.md SEC-011; docs and SDK version checked 2026-12-28
   'expo-secure-store',
   'expo-status-bar',
   'expo-web-browser',

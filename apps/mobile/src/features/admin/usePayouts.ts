@@ -2,6 +2,7 @@ import type { AdminPayout, DecidePayoutInput, PayoutStatus } from '@solecheck/co
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import { decidePayout, fetchAnyPayout, fetchBankDetails, fetchPayouts } from '../../api/admin';
 import { errorNotice } from '../../api/error-notice';
 import { useSession } from '../../auth/session';
@@ -59,8 +60,10 @@ export function usePayoutDecision(id: string) {
 }
 
 /**
- * The whole account number, for as long as its screen is open and only in the
- * state of that screen: it is not a query, so nothing keeps a copy of it.
+ * The whole account number, for as long as its screen is open in front of the
+ * administrator and only in the state of that screen: it is not a query, so
+ * nothing keeps a copy of it. `inactive` counts as leaving, too: that is when
+ * iOS takes the picture for the app switcher.
  */
 export function useBankDetails(id: string) {
   const { withToken } = useSession();
@@ -71,14 +74,20 @@ export function useBankDetails(id: string) {
   const visit = useRef(0);
 
   useFocusEffect(
-    useCallback(
-      () => () => {
+    useCallback(() => {
+      const forget = () => {
         visit.current += 1;
         setIban(null);
         setBusy(false);
-      },
-      [],
-    ),
+      };
+      const subscription = AppState.addEventListener('change', (state) => {
+        if (state !== 'active') forget();
+      });
+      return () => {
+        subscription.remove();
+        forget();
+      };
+    }, []),
   );
 
   async function reveal(): Promise<void> {

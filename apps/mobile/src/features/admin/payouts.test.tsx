@@ -4,7 +4,9 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { setStringAsync } from 'expo-clipboard';
 import { router } from 'expo-router';
+import * as ScreenCapture from 'expo-screen-capture';
 import { renderRouter } from 'expo-router/testing-library';
+import { AppState, Platform } from 'react-native';
 import { resetMock } from '../../../__mocks__/expo-secure-store';
 import { saveToken } from '../../auth/token-store';
 import { apiError, installFetch, json, type FetchMock } from '../../test/api';
@@ -18,6 +20,12 @@ jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(() => Promise.resol
 /** AD9 and AD9a through the real routes. */
 let fetchMock: FetchMock;
 let alert: ReturnType<typeof spyOnAlert>;
+const realOs = Platform.OS;
+let appStateListeners: Set<(state: string) => void>;
+const changeAppState = (state: string) =>
+  act(() => {
+    for (const listener of [...appStateListeners]) listener(state);
+  });
 
 beforeEach(async () => {
   jest.clearAllMocks();
@@ -25,11 +33,22 @@ beforeEach(async () => {
   FakeSocket.install();
   fetchMock = installFetch();
   alert = spyOnAlert();
+  appStateListeners = new Set();
+  jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
+    const added = listener as (state: string) => void;
+    appStateListeners.add(added);
+    return {
+      remove: () => {
+        appStateListeners.delete(added);
+      },
+    };
+  });
   await saveToken('token-1');
 });
 afterEach(async () => {
   await act(() => Promise.resolve());
   fetchMock.mockReset();
+  Platform.OS = realOs;
 });
 
 const press = (testID: string) => fireEvent.press(screen.getByTestId(testID));
@@ -120,6 +139,54 @@ describe('the account number', () => {
     });
     await shows('reveal-iban');
     expect(screen.queryByText(FULL)).toBeNull();
+  });
+
+  it.each(['inactive', 'background'])('is gone as soon as the app is %s', async (state) => {
+    const { reveals } = await openPayout();
+    await press('reveal-iban');
+    await waitFor(() => {
+      expect(screen.getByText(FULL)).toBeOnTheScreen();
+    });
+    await changeAppState(state);
+    expect(screen.queryByText(FULL)).toBeNull();
+    await changeAppState('active');
+    expect(screen.queryByText(FULL)).toBeNull();
+    expect(screen.getByTestId('reveal-iban')).toBeEnabled();
+    expect(reveals).toHaveLength(1);
+  });
+
+  it('is not shown when the answer comes while the app is in the background', async () => {
+    const { server } = await openPayout();
+    let answer: (response: Response) => void = () => undefined;
+    server.details = () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
+    await press('reveal-iban');
+    await changeAppState('inactive');
+    await act(async () => {
+      answer(json(200, { iban: IBAN, accountHolder: 'Petr Svoboda st.' }));
+      await Promise.resolve();
+    });
+    expect(screen.queryByText(FULL)).toBeNull();
+  });
+
+  it.each([
+    ['ios', ScreenCapture.enableAppSwitcherProtectionAsync, ScreenCapture.disableAppSwitcherProtectionAsync],
+    ['android', ScreenCapture.preventScreenCaptureAsync, ScreenCapture.allowScreenCaptureAsync],
+  ] as const)('is kept out of the pictures the system takes on %s', async (os, protect, release) => {
+    Platform.OS = os;
+    await openPayout();
+    expect(protect).toHaveBeenCalledTimes(1);
+    expect(release).not.toHaveBeenCalled();
+    await press('pay-payout');
+    await shows('paid-sheet');
+    expect(release).toHaveBeenCalledTimes(1);
+    await act(() => {
+      router.back();
+    });
+    await shows('reveal-iban');
+    expect(protect).toHaveBeenCalledTimes(2);
   });
 
   it('says that it could not be shown', async () => {
