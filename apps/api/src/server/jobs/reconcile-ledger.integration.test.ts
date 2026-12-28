@@ -1,8 +1,8 @@
 import { Badges } from '@solecheck/contracts';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { bodyOf, get } from '../../test/chat.ts';
+import { runCron } from '../../test/cron.ts';
 import { testPrisma } from '../../test/db.ts';
-import { runCron } from '../../test/orders.ts';
 import { signedIn, type Person } from '../../test/sellers.ts';
 import { catchLogs, earn } from '../../test/wallet.ts';
 import { withSystemContext, type Tx } from '../db/request-context.ts';

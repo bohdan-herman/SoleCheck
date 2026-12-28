@@ -4,10 +4,11 @@ import { handleQueue } from './queues/index.ts';
 import { finishRefunds } from './server/checkout/refund.ts';
 import { giveUpStuckChecks, resendLostChecks } from './server/jobs/ai-checks.ts';
 import { autoDeliver, releaseHeldFunds } from './server/jobs/auto-deliver.ts';
-import { removeUnsentImages } from './server/jobs/chat-images.ts';
 import { expireReservations } from './server/jobs/expire-reservations.ts';
+import { EXPIRING_TABLES, removeExpiredRows } from './server/jobs/expired-rows.ts';
+import { removeOrphanedMedia } from './server/jobs/orphaned-media.ts';
 import { reconcileLedger } from './server/jobs/reconcile-ledger.ts';
-import { runJobs } from './server/jobs/run.ts';
+import { runJobs, type Job } from './server/jobs/run.ts';
 import { createPushSender } from './server/notify/expo-push.ts';
 import { checkPushReceipts } from './server/notify/receipts.ts';
 import { RequestServices } from './server/services.ts';
@@ -36,8 +37,12 @@ export default {
           'push_receipts',
           () => checkPushReceipts({ prisma, cache: env.CACHE, sender: createPushSender(env) }),
         ],
-        ['remove_unsent_images', () => removeUnsentImages({ prisma, bucket: env.MEDIA, cache: env.CACHE })],
         ['reconcile_ledger', () => reconcileLedger(prisma)],
+        ...EXPIRING_TABLES.map((name): Job => [
+          `remove_expired_${name}`,
+          () => removeExpiredRows({ prisma, cache: env.CACHE }, name),
+        ]),
+        ['remove_orphaned_media', () => removeOrphanedMedia({ prisma, bucket: env.MEDIA, cache: env.CACHE })],
       ]);
     } finally {
       await services.dispose();

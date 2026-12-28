@@ -148,6 +148,23 @@ describe('the one-time code', () => {
     expect((await exchange(code, verifier)).status).toBe(400);
   });
 
+  it('leaves a session of ten minutes when nobody comes for it, and of 30 days when the app does', async () => {
+    const google = profile();
+    const { code, verifier } = await signInWithGoogle(google);
+    const daysLeft = async () => {
+      const { sessions } = await withSystemContext(prisma, (tx) =>
+        tx.user.findFirstOrThrow({ where: { email: google.email }, select: { sessions: true } }),
+      );
+      expect(sessions).toHaveLength(1);
+      return ((sessions[0]?.expiresAt.getTime() ?? 0) - Date.now()) / 86_400_000;
+    };
+    expect(await daysLeft()).toBeGreaterThan(0);
+    expect(await daysLeft()).toBeLessThan(11 / 24 / 60);
+    const session = AuthSession.parse(await (await exchange(code, verifier)).json());
+    expect(await daysLeft()).toBeGreaterThan(29.9);
+    expect(Date.parse(session.expiresAt) - Date.now()).toBeGreaterThan(29.9 * 86_400_000);
+  });
+
   it('is stored only as a hash', async () => {
     const { code } = await signInWithGoogle(profile());
     const leaked = await withSystemContext(prisma, (tx) =>

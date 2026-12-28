@@ -1,9 +1,9 @@
 import { ApiErrorBody, MessagePage } from '@solecheck/contracts';
 import { env } from 'cloudflare:workers';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { assertOwnUpload, SENDABLE_MS, UNSENT_IMAGE_TTL_MS } from '../server/chat/images.ts';
+import { assertOwnUpload, SENDABLE_MS } from '../server/chat/images.ts';
 import { withRequestContext, withSystemContext } from '../server/db/request-context.ts';
-import { POSITION_KEY, removeUnsentImages } from '../server/jobs/chat-images.ts';
+import { ORPHAN_AFTER_MS } from '../server/media/storage.ts';
 import { MAX_UPLOAD_BYTES } from '../server/media/upload.ts';
 import { apiJson } from '../test/auth.ts';
 import {
@@ -191,57 +191,13 @@ describe('a message with a photo', () => {
   });
 });
 
-describe('photos nobody has sent', () => {
-  const deps = { prisma, bucket: env.MEDIA, cache: env.CACHE };
-  const inADay = () => new Date(Date.now() + UNSENT_IMAGE_TTL_MS + 60_000);
-  const exists = async (key: string) => (await env.MEDIA.head(key)) !== null;
-
-  it('are deleted after a day, while sent ones and those of listings stay', async () => {
-    const sent = await imageKeyOf(chat.id, chat.buyer.token);
-    await send(chat.id, chat.buyer.token, { imageKey: sent });
-    const unsent = await imageKeyOf(chat.id, chat.buyer.token);
-    const listingPhoto = `listings/${chat.listingId}/${crypto.randomUUID()}.jpg`;
-    await env.MEDIA.put(listingPhoto, 'x');
-
-    await removeUnsentImages(deps);
-    expect(await exists(unsent)).toBe(true);
-    await removeUnsentImages(deps, inADay());
-    expect(await exists(unsent)).toBe(false);
-    expect(await exists(sent)).toBe(true);
-    expect(await exists(listingPhoto)).toBe(true);
-  });
-
-  it('are found page by page over several runs, round and round', async () => {
-    await env.CACHE.delete(POSITION_KEY);
-    const keys: string[] = [];
-    for (let n = 0; n < 5; n += 1) keys.push(await imageKeyOf(chat.id, chat.buyer.token));
-    let runs = 0;
-    do {
-      await removeUnsentImages(deps, inADay(), 2);
-      runs += 1;
-    } while ((await env.CACHE.get(POSITION_KEY)) !== null && runs < 100);
-    expect(runs).toBeGreaterThan(2);
-    for (const key of keys) expect(await exists(key)).toBe(false);
-  });
-
-  it('can no longer be sent shortly before that, so none disappears under a new message', async () => {
-    const key = await imageKeyOf(chat.id, chat.buyer.token);
-    const uploaded = (await env.MEDIA.head(key))?.uploaded.getTime() ?? 0;
-    const check = (now: number) => assertOwnUpload(env.MEDIA, key, chat.id, chat.buyer.id, now);
-    await expect(check(uploaded + SENDABLE_MS - 1)).resolves.toBeUndefined();
-    await expect(check(uploaded + SENDABLE_MS)).rejects.toMatchObject({ code: 'validation_failed' });
-    expect(SENDABLE_MS).toBeLessThan(UNSENT_IMAGE_TTL_MS);
-  });
-
-  it('do not stop the other Cron jobs when the storage fails', async () => {
-    const { runJobs } = await import('../server/jobs/run.ts');
-    const done: string[] = [];
-    await runJobs([
-      ['broken', () => Promise.reject(new Error('R2 is away'))],
-      ['next', async () => void done.push('next')],
-    ]);
-    expect(done).toEqual(['next']);
-  });
+it('a photo can no longer be sent shortly before Cron may delete it, so none disappears under a new message', async () => {
+  const key = await imageKeyOf(chat.id, chat.buyer.token);
+  const uploaded = (await env.MEDIA.head(key))?.uploaded.getTime() ?? 0;
+  const check = (now: number) => assertOwnUpload(env.MEDIA, key, chat.id, chat.buyer.id, now);
+  await expect(check(uploaded + SENDABLE_MS - 1)).resolves.toBeUndefined();
+  await expect(check(uploaded + SENDABLE_MS)).rejects.toMatchObject({ code: 'validation_failed' });
+  expect(SENDABLE_MS).toBeLessThan(ORPHAN_AFTER_MS);
 });
 
 it('keeps JSON bodies of the chat small', async () => {

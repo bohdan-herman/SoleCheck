@@ -1,7 +1,5 @@
-import { createScheduledController } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { expect, vi } from 'vitest';
-import worker from '../index.ts';
 import type { AppPrismaClient } from '../server/db/client.ts';
 import { withSystemContext } from '../server/db/request-context.ts';
 import { NotificationJob } from '../server/notify/job.ts';
@@ -85,9 +83,6 @@ export const shippedDaysAgo = (prisma: AppPrismaClient, id: string, days: number
   withSystemContext(prisma, (tx) =>
     tx.order.update({ where: { id }, data: { shippedAt: new Date(Date.now() - days * 86_400_000) } }),
   );
-
-export const runCron = (bindings: Partial<Env> = {}) =>
-  worker.scheduled(createScheduledController({ cron: '*/5 * * * *' }), { ...env, ...bindings });
 
 /** Pushes put into the queue and mails sent from now on. */
 export function catchNews(): { jobs: NotificationJob[]; mails: MailMessage[] } {

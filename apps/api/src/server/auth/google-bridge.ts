@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { withSystemContext } from '../db/request-context.ts';
 import { ApiError } from '../security/errors.ts';
 import type { RequestServices } from '../services.ts';
+import { SESSION_TTL_SECONDS } from './better-auth.ts';
 import { googleConfigured } from './config.ts';
 import { issueAuthSession } from './session.ts';
 import { constantTimeEqual, hmacBase64Url, randomToken, sha256Base64Url } from './tokens.ts';
@@ -203,7 +204,11 @@ export async function completeGoogleSignIn(
   const failed = { location: withQuery(state.r, { error: appError }), setCookies };
   if (params.error !== undefined || !cookie) return failed;
 
-  const session = await services.auth.api.getSession({ headers: new Headers({ cookie }) });
+  // Without the refresh, which would keep a session nobody has claimed yet for 30 days.
+  const session = await services.auth.api.getSession({
+    headers: new Headers({ cookie }),
+    query: { disableRefresh: true },
+  });
   const issuedAt = (state.e - STATE_TTL_SECONDS) * 1000;
   // Only a session created by this very flow, not an older one the browser still carried.
   if (!session || session.session.createdAt.getTime() < issuedAt - SESSION_SKEW_MS) return failed;
@@ -224,6 +229,18 @@ export async function completeGoogleSignIn(
 
 function invalidCode(): ApiError {
   return new ApiError(400, 'invalid_code');
+}
+
+/** Somebody has come for the session: from now on it lasts as long as any other. False when it has ended. */
+async function claimSession(services: RequestServices, token: string): Promise<boolean> {
+  const now = Date.now();
+  const { count } = await withSystemContext(services.prisma, (tx) =>
+    tx.authSession.updateMany({
+      where: { token, expiresAt: { gt: new Date(now) } },
+      data: { expiresAt: new Date(now + SESSION_TTL_SECONDS * 1000) },
+    }),
+  );
+  return count === 1;
 }
 
 /**
@@ -254,9 +271,6 @@ export async function exchangeCode(services: RequestServices, input: ExchangeInp
     );
     throw invalidCode();
   }
-  const live = await withSystemContext(services.prisma, (tx) =>
-    tx.authSession.count({ where: { token: record.data.token, expiresAt: { gt: new Date() } } }),
-  );
-  if (live === 0) throw invalidCode();
+  if (!(await claimSession(services, record.data.token))) throw invalidCode();
   return issueAuthSession(services.prisma, services.authConfig.BETTER_AUTH_SECRET, record.data.token);
 }

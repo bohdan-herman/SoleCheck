@@ -1,10 +1,5 @@
 import { ListingDetail } from '@solecheck/contracts';
-import {
-  createExecutionContext,
-  createMessageBatch,
-  createScheduledController,
-  getQueueResult,
-} from 'cloudflare:test';
+import { createExecutionContext, createMessageBatch, getQueueResult } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { responseSchemaPointer, validateAgainst } from '../../test/openapi.ts';
@@ -17,6 +12,7 @@ import { withSystemContext } from '../server/db/request-context.ts';
 import { createHub } from '../server/realtime/hub.ts';
 import { callApi } from '../test/api.ts';
 import { apiJson, STRONG_PASSWORD } from '../test/auth.ts';
+import { runCron } from '../test/cron.ts';
 import { testPrisma } from '../test/db.ts';
 import { addAllPhotos, createDraft, createUser } from '../test/fixtures.ts';
 import { testJpeg } from '../test/jpeg.ts';
@@ -297,7 +293,7 @@ describe('when the model fails', () => {
       );
     await start(old.aiCheckId, 31);
     await start(fresh.aiCheckId, 20);
-    await worker.scheduled(createScheduledController({ cron: '*/5 * * * *' }), env);
+    await runCron();
     expect((await stateOf(old.listingId)).aiChecks).toMatchObject([
       { status: 'needs_review', reviewReason: 'ai_failed' },
     ]);

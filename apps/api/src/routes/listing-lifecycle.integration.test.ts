@@ -1,13 +1,12 @@
 import { AiCheck, ApiErrorBody, ListingDetail } from '@solecheck/contracts';
-import { createScheduledController } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { responseSchemaPointer, validateAgainst } from '../../test/openapi.ts';
-import worker from '../index.ts';
 import { withRequestContext, withSystemContext, type RequestActor } from '../server/db/request-context.ts';
 import { submitListing } from '../server/listings/submit.ts';
 import { visibilityCacheKey } from '../server/media/visibility.ts';
 import { apiJson } from '../test/auth.ts';
+import { runCron } from '../test/cron.ts';
 import { testPrisma } from '../test/db.ts';
 import { addAllPhotos, createActiveListing, createDraft, createMarketplace } from '../test/fixtures.ts';
 import { signedIn, type Person } from '../test/sellers.ts';
@@ -189,7 +188,6 @@ describe('a message that never reached the queue', () => {
     const { id: aiCheckId } = AiCheck.parse(await res.json());
     send.mockReset().mockResolvedValue({} as QueueSendBatchResponse);
 
-    const runCron = () => worker.scheduled(createScheduledController({ cron: '*/5 * * * *' }), env);
     const resentIds = () =>
       send.mock.calls.flatMap(([messages]) =>
         [...messages].map((message) => (message.body as { aiCheckId: string }).aiCheckId),

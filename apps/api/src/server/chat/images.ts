@@ -1,12 +1,10 @@
 import { parseMediaKey } from '../media/keys.ts';
+import { ORPHAN_AFTER_MS } from '../media/storage.ts';
 import { putPhoto, type PhotoVariant } from '../media/upload.ts';
 import { ApiError } from '../security/errors.ts';
 
-const HOUR_MS = 60 * 60_000;
-/** Cron deletes what has not been sent by then (server/jobs/chat-images.ts). */
-export const UNSENT_IMAGE_TTL_MS = 24 * HOUR_MS;
-/** Sending stops an hour earlier, so a message never points to a photo that is just being deleted. */
-export const SENDABLE_MS = 23 * HOUR_MS;
+/** An hour before Cron may delete it, so a message never points to a photo that is just being deleted. */
+export const SENDABLE_MS = ORPHAN_AFTER_MS - 60 * 60_000;
 
 /** Kept with the object: until a photo is sent there is no row that would know whose it is. */
 const UPLOADED_BY = 'uploadedBy';

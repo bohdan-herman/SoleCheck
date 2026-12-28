@@ -14,6 +14,13 @@ import { googleConfigured, type AuthConfig } from './config.ts';
 import { hmacBase64Url } from './tokens.ts';
 
 const DAY_SECONDS = 24 * 60 * 60;
+/** § 10.1; prolonged at most once a day. */
+export const SESSION_TTL_SECONDS = 30 * DAY_SECONDS;
+/**
+ * A session made by the callback of Google, until the app picks it up at
+ * `/auth/exchange` (§ 10.3): one that nobody comes for ends by itself.
+ */
+const UNCLAIMED_SESSION_TTL_MS = 10 * 60_000;
 
 /** design.md A3: codes are 6 digits, valid 15 minutes, 5 attempts (architecture.md § 10.2). */
 export const OTP_TTL_SECONDS = 15 * 60;
@@ -21,6 +28,9 @@ export const OTP_ALLOWED_ATTEMPTS = 5;
 
 /** Better Auth's routes are not public: only the Google callback is mounted (§ 10.1). */
 export const BETTER_AUTH_BASE_PATH = '/api/auth';
+
+/** The endpoint of Better Auth behind `/api/auth/callback/google`, by its pattern. */
+const GOOGLE_CALLBACK_ENDPOINT = '/callback/:id';
 
 /** Google tokens are not kept after sign-in (§ 5.2): every write of an account row drops them. */
 const NO_PROVIDER_TOKENS = {
@@ -71,7 +81,7 @@ export function createAuth(
     session: {
       modelName: 'authSession',
       fields: { ipAddress: 'ipHash' },
-      expiresIn: 30 * DAY_SECONDS,
+      expiresIn: SESSION_TTL_SECONDS,
       updateAge: DAY_SECONDS, // sliding: extended at most once a day
       cookieCache: { enabled: false }, // a revoked session fails on the very next request
     },
@@ -134,9 +144,12 @@ export function createAuth(
       },
       session: {
         create: {
-          before: async (session) => ({
+          before: async (session, endpoint) => ({
             data: {
               ...session,
+              ...(endpoint?.path === GOOGLE_CALLBACK_ENDPOINT
+                ? { expiresAt: new Date(Date.now() + UNCLAIMED_SESSION_TTL_MS) }
+                : {}),
               ipAddress:
                 typeof session.ipAddress === 'string' && session.ipAddress.length > 0
                   ? await hashIp(session.ipAddress, config.LOG_HASH_SALT)

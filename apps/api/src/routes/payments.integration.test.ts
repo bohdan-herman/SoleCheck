@@ -1,12 +1,10 @@
 import { Payment } from '@solecheck/contracts';
-import { createScheduledController } from 'cloudflare:test';
-import { env } from 'cloudflare:workers';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import worker from '../index.ts';
 import { withSystemContext, type Tx } from '../server/db/request-context.ts';
 import { apiJson } from '../test/auth.ts';
 import { bodyOf } from '../test/chat.ts';
 import { bought, buy, runOut, stateOf } from '../test/checkout.ts';
+import { runCron } from '../test/cron.ts';
 import { testPrisma } from '../test/db.ts';
 import { createActiveListing } from '../test/fixtures.ts';
 import { signedIn, type Person } from '../test/sellers.ts';
@@ -61,7 +59,6 @@ const get = (id: string, person = buyer) => apiJson(`/payments/${id}`, undefined
 const cancel = (id: string, person = buyer) =>
   apiJson(`/payments/${id}/cancel`, undefined, { token: person.token, method: 'POST' });
 const read = async (id: string) => Payment.parse(await bodyOf(await get(id), 'get', '/payments/{paymentId}'));
-const runCron = () => worker.scheduled(createScheduledController({ cron: '*/5 * * * *' }), env);
 const salesOf = (paymentId: string) =>
   system((tx) => tx.ledgerTransaction.count({ where: { kind: 'sale_paid', order: { paymentId } } }));
 async function summary(id: string) {

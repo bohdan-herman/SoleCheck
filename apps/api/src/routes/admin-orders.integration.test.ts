@@ -16,6 +16,7 @@ import { queryString } from '../test/api.ts';
 import { apiJson } from '../test/auth.ts';
 import { bodyOf } from '../test/chat.ts';
 import { bought, RECIPIENT, stateOf } from '../test/checkout.ts';
+import { runCron } from '../test/cron.ts';
 import { testPrisma } from '../test/db.ts';
 import { createActiveListing } from '../test/fixtures.ts';
 import {
@@ -24,7 +25,6 @@ import {
   ledgerOf,
   orderRow,
   paidPurchase,
-  runCron,
   shippedDaysAgo,
   walletOf,
 } from '../test/orders.ts';

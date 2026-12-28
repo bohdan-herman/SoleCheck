@@ -151,6 +151,12 @@ async function reserveOnce(deps: CheckoutDeps, request: CheckoutRequest): Promis
   let overtaken: string[] = [];
   const { paymentId } = await withSystemContext(deps.prisma, (tx) =>
     idempotently(tx, { userId: buyerId, key, route: 'POST /checkout', input }, Reserved, async () => {
+      // The key itself is forgotten after a day (§ 5.16), the payment made with it is not.
+      const made = await tx.payment.findUnique({
+        where: { buyerId_idempotencyKey: { buyerId, idempotencyKey: key } },
+        select: { id: true },
+      });
+      if (made) return { paymentId: made.id };
       const created = await createPayment(tx, request, deps.config);
       overtaken = created.overtaken;
       return { paymentId: created.paymentId };
