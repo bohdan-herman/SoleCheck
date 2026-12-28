@@ -1,76 +1,17 @@
 import type { Order } from '@solecheck/contracts';
-import { radius, spacing } from '@solecheck/design/tokens';
+import { spacing } from '@solecheck/design/tokens';
 import { formatCzk, formatSize } from '@solecheck/domain';
-import { setStringAsync } from 'expo-clipboard';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
-import { errorNotice } from '../../api/error-notice';
 import { Badge } from '../../ui/Badge';
-import { IconButton } from '../../ui/IconButton';
-import { CopyIcon } from '../../ui/icons';
+import { Copyable } from '../../ui/Copyable';
+import { Section } from '../../ui/Section';
 import { StatusTimeline } from '../../ui/StatusTimeline';
 import { Text } from '../../ui/Text';
-import { useColors } from '../../ui/theme';
-import { useToast } from '../../ui/Toast';
 import { TotalLine } from '../cart/CartTotals';
 import { CARRIERS } from '../checkout/carriers';
 import { Thumb } from '../sell/Thumb';
 import { orderStatus, orderSteps } from './status';
-
-/** A block of the detail with its heading. */
-export function Section({
-  title,
-  children,
-  testID,
-}: {
-  title: string;
-  children: ReactNode;
-  testID?: string;
-}) {
-  const colors = useColors();
-  return (
-    <View testID={testID} style={{ gap: spacing[2] }}>
-      <Text variant="title3" accessibilityRole="header">
-        {title}
-      </Text>
-      <View
-        style={{
-          gap: spacing[3],
-          padding: spacing[4],
-          borderRadius: radius.lg,
-          backgroundColor: colors.bg.raised,
-        }}
-      >
-        {children}
-      </View>
-    </View>
-  );
-}
-
-/** Something to be written on a parcel or into a form of the carrier. */
-function Copyable({ label, value }: { label: string; value: string }) {
-  const toast = useToast();
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing[2] }}>
-      <View accessible style={{ flex: 1 }}>
-        <Text variant="footnote" tone="secondary">
-          {label}
-        </Text>
-        <Text>{value}</Text>
-      </View>
-      <IconButton
-        testID={`copy-${label}`}
-        icon={CopyIcon}
-        label={`Kopírovat, ${label}`}
-        onPress={() => {
-          setStringAsync(value).catch((error: unknown) => {
-            toast(errorNotice(error).text);
-          });
-        }}
-      />
-    </View>
-  );
-}
 
 function Timeline({ order }: { order: Order }) {
   const { trackingNumber, displayNumber } = order;

@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { Message, MessageReport } from './chat.ts';
-import { Cursor, cursorPage, Limit, ReportStatus, Uuid } from './common.ts';
-import { listParam } from './query.ts';
+import { Cursor, cursorPage, Limit, PayoutStatus, ReportStatus, Uuid } from './common.ts';
+import { freeText, listParam } from './query.ts';
 import { AiCardDefect, AiCheck, ListingDetail, PublicUser } from './listings.ts';
+import { Payout } from './wallet.ts';
 
 /** `GET /admin/ai-reviews`, parsed from the URL. */
 export const AdminAiReviewsQuery = z.object({ cursor: Cursor.optional(), limit: Limit });
@@ -69,3 +70,43 @@ export type AdminReportsPage = z.infer<typeof AdminReportsPage>;
 /** `POST /admin/reports/{id}/resolve`: nothing to do, or the message disappears for both people. */
 export const ResolveReportInput = z.strictObject({ action: z.enum(['resolve', 'hide_message']) });
 export type ResolveReportInput = z.infer<typeof ResolveReportInput>;
+
+/** `GET /admin/payouts`, parsed from the URL. */
+export const AdminPayoutsQuery = z.object({
+  status: listParam(PayoutStatus, PayoutStatus.options.length).optional(),
+  cursor: Cursor.optional(),
+  limit: Limit,
+});
+export type AdminPayoutsQuery = z.output<typeof AdminPayoutsQuery>;
+
+/** api.yaml `AdminPayout`: whose it is and what they have left, but not the account number. */
+export const AdminPayout = Payout.extend({
+  user: PublicUser,
+  accountHolder: z.string(),
+  walletAvailableCzk: z.number().int(),
+});
+export type AdminPayout = z.infer<typeof AdminPayout>;
+
+export const AdminPayoutsPage = cursorPage(AdminPayout);
+export type AdminPayoutsPage = z.infer<typeof AdminPayoutsPage>;
+
+/** `GET /admin/payouts/{id}/bank-details`: the whole number. Never kept anywhere, on either side. */
+export const PayoutBankDetails = z.object({ iban: z.string(), accountHolder: z.string() });
+export type PayoutBankDetails = z.infer<typeof PayoutBankDetails>;
+
+export const BANK_REFERENCE_MAX = 100;
+export const PAYOUT_REASON_MAX = 300;
+
+/** `POST /admin/payouts/{id}/decision`. The owner reads both the reference and the reason. */
+export const DecidePayoutInput = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('approve') }),
+  z.strictObject({
+    action: z.literal('mark_paid'),
+    bankReference: freeText(BANK_REFERENCE_MAX).optional(),
+  }),
+  z.strictObject({
+    action: z.literal('reject'),
+    reason: freeText(PAYOUT_REASON_MAX).pipe(z.string()),
+  }),
+]);
+export type DecidePayoutInput = z.input<typeof DecidePayoutInput>;

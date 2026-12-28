@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Alert } from 'react-native';
 import { CheckboxRow } from '../../ui/ChoiceRow';
 import { Input } from '../../ui/Input';
-import { OrderStepSheet, useSheetStep } from '../orders/OrderStepSheet';
+import { StepSheet, useSheetStep } from '../steps/StepSheet';
 import { nextStatus, STEP_LABELS } from './order-step';
 import { useAdminOrderActions, useAnyOrder } from './useAdminOrders';
 
@@ -23,7 +23,7 @@ export function StatusSheet({ orderId }: { orderId: string }) {
   const text = note.trim();
   const { error, submit } = useSheetStep(() => setStatus({ status, ...(text === '' ? {} : { note: text }) }));
   return (
-    <OrderStepSheet
+    <StepSheet
       title={STEP_LABELS[status]}
       testID="status-sheet"
       error={error}
@@ -43,7 +43,7 @@ export function StatusSheet({ orderId }: { orderId: string }) {
         maxLength={ORDER_NOTE_MAX}
         helper={`${note.length}/${ORDER_NOTE_MAX}`}
       />
-    </OrderStepSheet>
+    </StepSheet>
   );
 }
 
@@ -63,7 +63,7 @@ export function CancelOrderSheet({ orderId }: { orderId: string }) {
     ]);
   };
   return (
-    <OrderStepSheet
+    <StepSheet
       title="Zrušit a vrátit peníze"
       testID="cancel-sheet"
       error={error}
@@ -72,7 +72,7 @@ export function CancelOrderSheet({ orderId }: { orderId: string }) {
         onPress: ask,
         busy,
         disabled: !order || text.length < CANCEL_REASON_MIN,
-        danger: true,
+        variant: 'danger',
       }}
     >
       <Input
@@ -92,6 +92,6 @@ export function CancelOrderSheet({ orderId }: { orderId: string }) {
           setRelistListing(!relistListing);
         }}
       />
-    </OrderStepSheet>
+    </StepSheet>
   );
 }

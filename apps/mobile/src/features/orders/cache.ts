@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { MY_LISTINGS } from '../sell/useSelling';
+import { walletChanged } from '../wallet/cache';
 
 export const ORDERS = 'orders';
 export const ORDER = 'order';
@@ -10,6 +11,8 @@ export const ORDER = 'order';
  * what is on screen right away.
  */
 export function ordersChanged(client: QueryClient): void {
+  // The money of a sale moves with it.
+  walletChanged(client);
   for (const key of [ORDERS, ORDER, MY_LISTINGS, 'listing', 'listings', 'badges']) {
     void client.invalidateQueries({ queryKey: [key] });
   }

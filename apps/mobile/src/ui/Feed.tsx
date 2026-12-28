@@ -1,28 +1,38 @@
-import type { Order, OrdersPage } from '@solecheck/contracts';
 import { layout, spacing } from '@solecheck/design/tokens';
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import { FlatList, RefreshControl, View } from 'react-native';
-import { useRefreshErrorToast } from '../../api/useRefreshErrorToast';
-import { useRefetchOnFocus } from '../../navigation/useRefetchOnFocus';
-import { OFFLINE_HINT, useOnline } from '../../net/online';
-import { EmptyState, ErrorState } from '../../ui/EmptyState';
-import { WifiOffIcon } from '../../ui/icons';
-import { Skeleton, SkeletonBlock } from '../../ui/Skeleton';
-import { TextButton } from '../../ui/TextButton';
+import { useRefreshErrorToast } from '../api/useRefreshErrorToast';
+import { useRefetchOnFocus } from '../navigation/useRefetchOnFocus';
+import { OFFLINE_HINT, useOnline } from '../net/online';
+import { EmptyState, ErrorState } from './EmptyState';
+import { WifiOffIcon } from './icons';
+import { Skeleton, SkeletonBlock } from './Skeleton';
+import { TextButton } from './TextButton';
 
 const SKELETON_ROWS = [0, 1, 2, 3];
 
-type Props = {
-  query: UseInfiniteQueryResult<InfiniteData<OrdersPage, string | null>>;
-  orders: readonly Order[];
+type Props<Item> = {
+  query: UseInfiniteQueryResult<InfiniteData<{ items: Item[]; nextCursor: string | null }, string | null>>;
+  items: readonly Item[];
   /** When there is really nothing. */
   empty: ReactElement;
-  renderOrder: (order: Order) => ReactElement;
+  renderItem: (item: Item) => ReactElement;
+  /** Above the list, scrolled with it. */
+  header?: ReactElement;
+  /** Pulled down: also what is in the header has to be asked for again. */
+  onRefresh?: () => void;
 };
 
-/** A list of orders in all its states (design.md § 5), page after page. */
-export function OrderFeed({ query, orders, empty, renderOrder }: Props) {
+/** A list in all its states (design.md § 5), page after page. */
+export function Feed<Item extends { id: string }>({
+  query,
+  items,
+  empty,
+  renderItem,
+  header,
+  onRefresh,
+}: Props<Item>) {
   const online = useOnline();
   useRefetchOnFocus(query.refetch);
   useRefreshErrorToast(query);
@@ -32,7 +42,7 @@ export function OrderFeed({ query, orders, empty, renderOrder }: Props) {
     if (query.data) return empty;
     if (!online) return <EmptyState icon={WifiOffIcon} title={OFFLINE_HINT} />;
     return (
-      <Skeleton testID="orders-loading">
+      <Skeleton testID="feed-loading">
         <View style={{ gap: spacing[3] }}>
           {SKELETON_ROWS.map((row) => (
             <SkeletonBlock key={row} height={112} rounded="lg" />
@@ -44,25 +54,29 @@ export function OrderFeed({ query, orders, empty, renderOrder }: Props) {
 
   return (
     <FlatList
-      data={orders}
+      data={items}
       keyExtractor={({ id }) => id}
       contentContainerStyle={{ padding: layout.gutter, gap: spacing[3] }}
       refreshControl={
         <RefreshControl
           refreshing={query.isRefetching && !query.isFetchingNextPage}
-          onRefresh={() => void query.refetch()}
+          onRefresh={() => {
+            void query.refetch();
+            onRefresh?.();
+          }}
         />
       }
       onEndReached={() => {
         if (query.hasNextPage && !query.isFetching && !query.isFetchNextPageError) void query.fetchNextPage();
       }}
+      ListHeaderComponent={header}
       ListEmptyComponent={nothing()}
       ListFooterComponent={
         query.isFetchNextPageError ? (
           <TextButton label="Zkusit znovu" onPress={() => void query.fetchNextPage()} />
         ) : undefined
       }
-      renderItem={({ item }) => renderOrder(item)}
+      renderItem={({ item }) => renderItem(item)}
     />
   );
 }

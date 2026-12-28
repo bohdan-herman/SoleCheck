@@ -5,10 +5,10 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { EmptyState } from '../../ui/EmptyState';
+import { Feed } from '../../ui/Feed';
 import { PackageOpenIcon } from '../../ui/icons';
 import { SegmentedControl } from '../../ui/SegmentedControl';
 import { TitledScreen } from '../../ui/TitledScreen';
-import { OrderFeed } from './OrderFeed';
 import { OrderRow } from './OrderRow';
 import { useOrders } from './useOrders';
 
@@ -69,11 +69,11 @@ function Purchases({ segment }: { segment: Segment }) {
   const { query, orders } = useOrders('buyer', segment.statuses);
   const now = new Date();
   return (
-    <OrderFeed
+    <Feed
       query={query}
-      orders={orders}
+      items={orders}
       empty={<NoPurchases segment={segment} />}
-      renderOrder={(order) => (
+      renderItem={(order) => (
         <OrderRow
           order={order}
           title={`Objednávka ${order.displayNumber} · ${formatDay(new Date(order.createdAt), now)}`}
@@ -108,11 +108,11 @@ function Sales({ segment }: { segment: Segment }) {
   const { query, orders } = useOrders('seller', segment.statuses);
   const now = new Date();
   return (
-    <OrderFeed
+    <Feed
       query={query}
-      orders={orders}
+      items={orders}
       empty={<EmptyState testID="orders-empty" icon={PackageOpenIcon} title={segment.empty} />}
-      renderOrder={(order) => (
+      renderItem={(order) => (
         <OrderRow
           order={order}
           title={order.items.map(({ title }) => title).join(', ')}

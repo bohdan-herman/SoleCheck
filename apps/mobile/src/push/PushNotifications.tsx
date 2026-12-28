@@ -18,6 +18,8 @@ export function hrefOf(data: unknown): Href | null {
       const { role, orderId: id } = parsed.data;
       return { pathname: role === 'seller' ? '/account/sales/[id]' : '/account/orders/[id]', params: { id } };
     }
+    case 'payout.updated':
+      return '/account/wallet';
   }
 }
 

@@ -1,7 +1,7 @@
 import { TRACKING_NUMBER, TRACKING_NUMBER_MAX } from '@solecheck/contracts';
 import { useState } from 'react';
 import { Input } from '../../ui/Input';
-import { OrderStepSheet, useSheetStep } from './OrderStepSheet';
+import { StepSheet, useSheetStep } from '../steps/StepSheet';
 import { useOrderActions } from './useOrders';
 
 const HINT = 'Písmena bez diakritiky, číslice, mezery a pomlčky.';
@@ -14,7 +14,7 @@ export function ShipSheet({ orderId }: { orderId: string }) {
   const isValid = text === '' || TRACKING_NUMBER.test(text);
   const { error, submit } = useSheetStep(() => ship(text === '' ? {} : { trackingNumber: text }));
   return (
-    <OrderStepSheet
+    <StepSheet
       title="Označit jako odeslané"
       testID="ship-sheet"
       error={error}
@@ -35,6 +35,6 @@ export function ShipSheet({ orderId }: { orderId: string }) {
         maxLength={TRACKING_NUMBER_MAX}
         error={isValid ? null : HINT}
       />
-    </OrderStepSheet>
+    </StepSheet>
   );
 }

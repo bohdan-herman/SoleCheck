@@ -15,6 +15,7 @@ import {
 import { PAYMENT } from '../features/checkout/usePaymentStatus';
 import { ORDER, ORDERS, ordersChanged } from '../features/orders/cache';
 import { MY_LISTINGS } from '../features/sell/useSelling';
+import { WALLET, walletChanged } from '../features/wallet/cache';
 import { useOutbox } from '../state/outbox';
 
 /**
@@ -54,6 +55,9 @@ export function applyEvent(client: QueryClient, visitor: string, event: ServerEv
       void client.invalidateQueries({ queryKey: [PAYMENT] });
       ordersChanged(client);
       return;
+    case 'payout.updated':
+      walletChanged(client);
+      return;
     // The connection's own business.
     case 'hello':
     case 'pong':
@@ -88,6 +92,7 @@ export async function catchUp(client: QueryClient, visitor: string, withToken: W
     client.invalidateQueries({ queryKey: badgesKey(visitor) }),
     client.invalidateQueries({ queryKey: [ORDERS] }),
     client.invalidateQueries({ queryKey: [ORDER] }),
+    client.invalidateQueries({ queryKey: [WALLET] }),
     client.invalidateQueries({ queryKey: [MESSAGES, visitor], type: 'inactive' }),
     // A failure here is another lost connection: the next one starts over.
     ...conversations.map((id) => catchUpMessages(client, visitor, withToken, id)),

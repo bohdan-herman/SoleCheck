@@ -3,6 +3,7 @@ import { PAYMENT } from '../features/checkout/usePaymentStatus';
 import { listingKey } from '../features/listing-detail/useListing';
 import { ORDER, ORDERS } from '../features/orders/cache';
 import { MY_LISTINGS } from '../features/sell/useSelling';
+import { WALLET } from '../features/wallet/cache';
 import { useOutbox } from '../state/outbox';
 import { mine } from '../test/chat';
 import { listingDetail } from '../test/listings';
@@ -39,6 +40,19 @@ describe('applyEvent', () => {
       data: { orderId: listingDetail().id, status: 'new', paymentStatus: 'paid' },
     });
     for (const key of keys) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+  });
+
+  it('has the wallet asked for again when money moves in it', () => {
+    const payoutId = listingDetail().id;
+    for (const event of [
+      { type: 'payout.updated', data: { payoutId, status: 'paid' } },
+      { type: 'order.updated', data: { orderId: payoutId, status: 'delivered', paymentStatus: 'paid' } },
+    ] as const) {
+      const client = createTestQueryClient();
+      client.setQueryData([WALLET, 'v', 'balance'], {});
+      applyEvent(client, 'v', event);
+      expect(client.getQueryState([WALLET, 'v', 'balance'])?.isInvalidated).toBe(true);
+    }
   });
 
   it('settles a message whose answer got lost', () => {

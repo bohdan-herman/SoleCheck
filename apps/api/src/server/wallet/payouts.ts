@@ -1,4 +1,10 @@
-import type { Payout, PayoutsPage, RequestPayoutInput, WalletPageQuery } from '@solecheck/contracts';
+import type {
+  Payout,
+  PayoutsPage,
+  PayoutStatus,
+  RequestPayoutInput,
+  WalletPageQuery,
+} from '@solecheck/contracts';
 import { accountKey, ibanLast4, payoutRequestedLines } from '@solecheck/domain';
 import { z } from 'zod';
 import { Prisma, type PayoutRequest } from '../../generated/prisma/client.ts';
@@ -60,11 +66,16 @@ export async function listOwnPayouts(tx: Tx, userId: string, query: WalletPageQu
   return { items: payouts.map(toPayout), nextCursor };
 }
 
+/** What has happened to a payout, for its owner. */
+export type PayoutChange = { payoutId: string; status: PayoutStatus };
+
 export type PayoutDeps = {
   prisma: AppPrismaClient;
   payoutMinCzk: number;
   /** Throws without a usable key. */
   vault: () => IbanVault;
+  /** Called once for every change, after its commit, by whoever has made it. */
+  onChange: (change: PayoutChange) => void;
 };
 
 type Wanted = {
@@ -142,7 +153,7 @@ export const PayoutRef = z.object({ payoutId: z.uuid() });
  * repeated request gets the same payout as it is now.
  */
 export async function requestPayout(
-  { prisma, payoutMinCzk, vault: openVault }: PayoutDeps,
+  { prisma, payoutMinCzk, vault: openVault, onChange }: PayoutDeps,
   { userId, key }: { userId: string; key: string },
   { amountCzk, bankAccount, saveBankAccount }: z.output<typeof RequestPayoutInput>,
 ): Promise<Payout> {
@@ -153,7 +164,8 @@ export async function requestPayout(
   const mark = account && (await vault.fingerprint(JSON.stringify([account.iban, account.accountHolder])));
   const input = { amountCzk, account: mark, isSaved: toSave !== null };
 
-  const row = await withSystemContext(prisma, async (tx) => {
+  const { row, isNew } = await withSystemContext(prisma, async (tx) => {
+    let isNew = false;
     const { payoutId } = await idempotently(
       tx,
       { userId, key, route: 'POST /wallet/payouts', input },
@@ -168,10 +180,13 @@ export async function requestPayout(
         const wanted = { userId, key, amountCzk, account };
         await assertAffordable(tx, wanted, payoutMinCzk);
         if (toSave) await saveDetails(tx, userId, toSave);
+        isNew = true;
         return { payoutId: await createPayout(tx, vault, wanted) };
       },
     );
-    return tx.payoutRequest.findUniqueOrThrow({ where: { id: payoutId }, omit: WITHOUT_IBAN });
+    const row = await tx.payoutRequest.findUniqueOrThrow({ where: { id: payoutId }, omit: WITHOUT_IBAN });
+    return { row, isNew };
   });
+  if (isNew) onChange({ payoutId: row.id, status: row.status });
   return toPayout(row);
 }

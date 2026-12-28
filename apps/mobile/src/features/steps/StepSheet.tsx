@@ -5,13 +5,13 @@ import { useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
 import { OFFLINE_HINT, useOnline } from '../../net/online';
 import { Banner } from '../../ui/Banner';
-import { Button } from '../../ui/Button';
+import { Button, type ButtonVariant } from '../../ui/Button';
 import { Text } from '../../ui/Text';
 import { useToast } from '../../ui/Toast';
-import type { StepResult } from './useOrders';
+import type { StepResult } from './useStep';
 
 /**
- * Sends a step from its sheet: back to the order once it is done or makes no
+ * Sends a step from its sheet: back to the detail once it is done or makes no
  * sense any more. What has not worked is said in the sheet itself, a toast
  * would stay hidden under it.
  */
@@ -40,13 +40,13 @@ type Props = {
   /** The fields of the step. */
   children: ReactNode;
   error: string | null;
-  confirm: { label: string; onPress: () => void; busy: boolean; disabled?: boolean; danger?: boolean };
+  confirm: { label: string; onPress: () => void; busy: boolean; disabled?: boolean; variant?: ButtonVariant };
 };
 
-/** A sheet over the detail of an order with what one step needs to know. */
-export function OrderStepSheet({ title, testID, children, error, confirm }: Props) {
+/** A sheet with what one step needs to know. */
+export function StepSheet({ title, testID, children, error, confirm }: Props) {
   const online = useOnline();
-  const { label, onPress, busy, disabled = false, danger = false } = confirm;
+  const { label, onPress, busy, disabled = false, variant = 'primary' } = confirm;
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView
@@ -67,7 +67,7 @@ export function OrderStepSheet({ title, testID, children, error, confirm }: Prop
         <Button
           testID={`${testID}-confirm`}
           label={label}
-          variant={danger ? 'danger' : 'primary'}
+          variant={variant}
           loading={busy}
           disabled={!online || disabled}
           onPress={onPress}

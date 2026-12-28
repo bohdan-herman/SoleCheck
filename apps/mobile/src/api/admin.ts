@@ -1,4 +1,7 @@
 import {
+  AdminPayout,
+  AdminPayoutsPage,
+  PayoutBankDetails,
   AdminAiReviewItem,
   AdminAiReviewsPage,
   AdminReportItem,
@@ -9,6 +12,8 @@ import {
   OrdersPage,
   type AiReviewDecision,
   type CancelOrderInput,
+  type DecidePayoutInput,
+  type PayoutStatus,
   type OrderStatus,
   type PaymentStatus,
   type ReportStatus,
@@ -115,5 +120,39 @@ export function cancelOrder(token: string, id: string, key: string, body: Cancel
     body,
     headers: { 'idempotency-key': key },
     timeoutMs: REFUND_TIMEOUT_MS,
+  });
+}
+
+export function fetchPayouts(
+  token: string,
+  status: PayoutStatus,
+  cursor: string | null,
+): Promise<AdminPayoutsPage> {
+  const params = new URLSearchParams({ status, ...(cursor === null ? {} : { cursor }) });
+  return requestJson(`/admin/payouts?${params.toString()}`, AdminPayoutsPage, { token });
+}
+
+const payoutPath = (id: string) => `/admin/payouts/${encodeURIComponent(id)}`;
+
+export function fetchAnyPayout(token: string, id: string): Promise<AdminPayout> {
+  return requestJson(payoutPath(id), AdminPayout, { token });
+}
+
+/** The whole account number. The server writes down who has asked; do not keep the answer anywhere. */
+export function fetchBankDetails(token: string, id: string): Promise<PayoutBankDetails> {
+  return requestJson(`${payoutPath(id)}/bank-details`, PayoutBankDetails, { token });
+}
+
+export function decidePayout(
+  token: string,
+  id: string,
+  key: string,
+  body: DecidePayoutInput,
+): Promise<AdminPayout> {
+  return requestJson(`${payoutPath(id)}/decision`, AdminPayout, {
+    method: 'POST',
+    token,
+    body,
+    headers: { 'idempotency-key': key },
   });
 }

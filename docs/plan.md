@@ -658,7 +658,7 @@
 - *Тесты:* integration: **10 параллельных заявок на весь баланс → одна успешная**, остальные 409/422;
   недостаточно средств.
 
-**M6.5 · Админ: AD9 Výplaty и AD9a Detail výplaty** (0,5 д)
+[x] **M6.5 · Админ: AD9 Výplaty и AD9a Detail výplaty** (0,5 д)
 - *Зависит от:* M6.4, M3.7
 - *Файлы:* `server/admin/payouts.ts`, `app/admin/payouts/{index,[payoutId]}.tsx`.
 - *Критерии:* AD9 — список заявок (`adminListPayouts`); AD9a — `adminGetPayout` (IBAN скрыт),

@@ -9,6 +9,7 @@ import type { Delivery } from './notify/delivery.ts';
 import { createMailer, type Mailer } from './notify/mailer.ts';
 import { createHub } from './realtime/hub.ts';
 import { createStripeGateway, type StripeGateway } from './stripe/client.ts';
+import { announcePayout } from './wallet/announce.ts';
 import { createIbanVault, type IbanVault } from './wallet/crypto.ts';
 import type { PayoutDeps } from './wallet/payouts.ts';
 
@@ -91,8 +92,17 @@ export class RequestServices {
     return this.#ibanVault;
   }
 
+  /** Everything a payout can go through; its owner hears about it after the response. */
   payouts({ PAYOUT_MIN_CZK }: RuntimeConfig): PayoutDeps {
-    return { prisma: this.prisma, payoutMinCzk: PAYOUT_MIN_CZK, vault: () => this.ibanVault };
+    const { prisma, delivery } = this;
+    return {
+      prisma,
+      payoutMinCzk: PAYOUT_MIN_CZK,
+      vault: () => this.ibanVault,
+      onChange: (change) => {
+        this.defer(announcePayout({ delivery, mailer: () => this.mailer }, change));
+      },
+    };
   }
 
   /** For telling people about what has just been committed. */

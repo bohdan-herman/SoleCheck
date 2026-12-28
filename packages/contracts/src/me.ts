@@ -38,7 +38,7 @@ export type PushTokenInput = z.infer<typeof PushTokenInput>;
 
 /**
  * What a notification carries besides its text: ids, from which the app builds
- * the screen to open (design.md § 3.4). Payouts join in M6.
+ * the screen to open (design.md § 3.4). A payout opens the wallet.
  */
 export const PushData = z.discriminatedUnion('type', [
   z.object({ type: z.literal('message.created'), conversationId: z.uuid() }),
@@ -49,5 +49,6 @@ export const PushData = z.discriminatedUnion('type', [
     /** Which side of the order the recipient is: a sale and a purchase have different screens. */
     role: z.enum(['buyer', 'seller']),
   }),
+  z.object({ type: z.literal('payout.updated') }),
 ]);
 export type PushData = z.infer<typeof PushData>;

@@ -1,10 +1,12 @@
 import {
   AdminAiReviewsQuery,
   AdminOrdersQuery,
+  AdminPayoutsQuery,
   AdminReportsQuery,
   AiCheck,
   AiReviewDecision,
   CancelOrderInput,
+  DecidePayoutInput,
   ResolveReportInput,
   SetOrderStatusInput,
 } from '@solecheck/contracts';
@@ -12,6 +14,7 @@ import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../env.ts';
 import { decideAiReview, getAiReview, listAiReviews } from '../server/admin/ai-reviews.ts';
 import { getAnyOrder, listAllOrders, setOrderStatus } from '../server/admin/orders.ts';
+import { decidePayout, getPayout, listPayouts, revealBankDetails } from '../server/admin/payouts.ts';
 import { getReport, listReports, resolveReport } from '../server/admin/reports.ts';
 import { actorOf, authOf, requireAuth } from '../server/auth/context.ts';
 import { requirePolicy } from '../server/auth/policies.ts';
@@ -120,4 +123,28 @@ export const adminRoutes = new Hono<AppEnv>()
     const request = orderRequestOf(c, c.req.param('orderId'));
     const input = await parseJsonBody(c, CancelOrderInput);
     return c.json(await cancelOrder(c.get('services').orders(c.get('config')), request, input));
+  })
+  .get('/payouts', async (c) => {
+    const query = parseQuery(c, AdminPayoutsQuery, ['status']);
+    return c.json(await asAdmin(c, (tx) => listPayouts(tx, query)));
+  })
+  .get('/payouts/:payoutId', async (c) => {
+    const payoutId = resourceId(c.req.param('payoutId'));
+    return c.json(await asAdmin(c, (tx) => getPayout(tx, payoutId)));
+  })
+  .get('/payouts/:payoutId/bank-details', async (c) => {
+    const payoutId = resourceId(c.req.param('payoutId'));
+    const vault = c.get('services').ibanVault;
+    return c.json(
+      await asAdmin(c, (tx, _ctx, adminId) => revealBankDetails(tx, vault, { adminId, payoutId })),
+    );
+  })
+  .post('/payouts/:payoutId/decision', async (c) => {
+    const { userId: adminId } = authOf(c);
+    const request = { adminId, key: idempotencyKey(c), payoutId: resourceId(c.req.param('payoutId')) };
+    const input = await parseJsonBody(c, DecidePayoutInput);
+    const services = c.get('services');
+    const payout = await decidePayout(services.payouts(c.get('config')), request, input);
+    services.defer(quietly('badges', () => deliverBadges(services.delivery, adminId)));
+    return c.json(payout);
   });

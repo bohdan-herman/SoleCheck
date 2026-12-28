@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { Message } from './chat.ts';
-import { AiCheckStatus, ListingStatus, OrderStatus, PaymentStatus, Uuid } from './common.ts';
+import { AiCheckStatus, ListingStatus, OrderStatus, PaymentStatus, PayoutStatus, Uuid } from './common.ts';
 import { Badges } from './me.ts';
 
 /**
@@ -35,6 +35,8 @@ export const ServerEvent = z.discriminatedUnion('type', [
   event('conversation.updated', z.object({ conversationId: Uuid, listingStatus: ListingStatus })),
   event('ai_check.updated', z.object({ listingId: Uuid, aiCheckId: Uuid, status: AiCheckStatus })),
   event('order.updated', z.object({ orderId: Uuid, status: OrderStatus, paymentStatus: PaymentStatus })),
+  /** One's own payout; the wallet has changed with it. */
+  event('payout.updated', z.object({ payoutId: Uuid, status: PayoutStatus })),
   event('badges', Badges),
   event('pong', z.object({})),
   event('error', z.object({ code: z.string(), message: z.string() })),

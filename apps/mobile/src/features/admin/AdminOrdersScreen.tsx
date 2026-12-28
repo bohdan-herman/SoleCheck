@@ -6,10 +6,10 @@ import { ScrollView, View } from 'react-native';
 import type { OrdersFilter } from '../../api/admin';
 import { FilterChip } from '../../ui/Chip';
 import { EmptyState } from '../../ui/EmptyState';
+import { Feed } from '../../ui/Feed';
 import { PackageOpenIcon } from '../../ui/icons';
 import { SegmentedControl } from '../../ui/SegmentedControl';
 import { TitledScreen } from '../../ui/TitledScreen';
-import { OrderFeed } from '../orders/OrderFeed';
 import { OrderRow } from '../orders/OrderRow';
 import { useAllOrders } from './useAdminOrders';
 
@@ -66,11 +66,11 @@ function Orders({ filter }: { filter: OrdersFilter }) {
   const router = useRouter();
   const { query, orders } = useAllOrders(filter);
   return (
-    <OrderFeed
+    <Feed
       query={query}
-      orders={orders}
+      items={orders}
       empty={<EmptyState testID="orders-empty" icon={PackageOpenIcon} title="Žádné objednávky" />}
-      renderOrder={(order) => (
+      renderItem={(order) => (
         <OrderRow
           order={order}
           title={order.displayNumber}

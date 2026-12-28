@@ -2,6 +2,7 @@ import { afterAll, expect, it } from 'vitest';
 import { ownerPrisma } from '../../test/db.ts';
 import { explain, type Plan } from '../../test/explain.ts';
 import type { Tx } from '../db/request-context.ts';
+import { buildPayoutKeys } from '../admin/payouts.ts';
 import { buildOwnPayoutKeys } from './payouts.ts';
 import { buildMovements } from './read.ts';
 
@@ -68,6 +69,15 @@ it('reads the lists of a wallet from indexes', async () => {
         plans.set('more movements', await explain(tx, buildMovements(ME, at, 20)));
         plans.set('payouts', await explain(tx, buildOwnPayoutKeys(ME, null, 20)));
         plans.set('more payouts', await explain(tx, buildOwnPayoutKeys(ME, at, 20)));
+        await tx.$executeRaw`select set_config('app.role', 'admin', true)`;
+        const page = { limit: 20 };
+        plans.set('to approve', await explain(tx, buildPayoutKeys({ ...page, status: ['requested'] }, null)));
+        plans.set(
+          'more to approve',
+          await explain(tx, buildPayoutKeys({ ...page, status: ['requested'] }, at)),
+        );
+        plans.set('paid', await explain(tx, buildPayoutKeys({ ...page, status: ['paid'] }, at)));
+        plans.set('rejected', await explain(tx, buildPayoutKeys({ ...page, status: ['rejected'] }, null)));
         throw ROLLBACK;
       },
       { timeout: 60_000 },
@@ -88,5 +98,18 @@ it('reads the lists of a wallet from indexes', async () => {
   }
   for (const name of ['payouts', 'more payouts']) {
     expect(indexesOf(name), name).toEqual(['payout_requests_user_id_created_at_id_idx']);
+  }
+  const QUEUES = {
+    'to approve': 'payout_requests_open_idx',
+    'more to approve': 'payout_requests_open_idx',
+    paid: 'payout_requests_closed_idx',
+    rejected: 'payout_requests_closed_idx',
+  };
+  for (const [name, index] of Object.entries(QUEUES)) {
+    expect(indexesOf(name), name).toEqual([index]);
+    expect(
+      nodes(name).map((node) => node['Node Type']),
+      name,
+    ).not.toContain('Sort');
   }
 });

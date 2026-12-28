@@ -19,6 +19,8 @@ export const NotificationJob = z.discriminatedUnion('kind', [
     /** `sold` is for the seller; `shipped` and `refunded`, the money coming back, are for the buyer. */
     event: z.enum(['sold', 'shipped', 'refunded']),
   }),
+  /** To the owner of the payout; both are the end of it, so the news stays true. */
+  z.object({ kind: z.literal('payout'), payoutId: z.uuid(), status: z.enum(['paid', 'rejected']) }),
 ]);
 export type NotificationJob = z.infer<typeof NotificationJob>;
 

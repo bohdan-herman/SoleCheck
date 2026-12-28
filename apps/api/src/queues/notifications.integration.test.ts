@@ -252,6 +252,43 @@ describe('queue notifications', () => {
     expect(sent[0]?.data).toEqual({ type: 'ai_check.updated', listingId: listing.id });
   });
 
+  it('tells a seller how their payout has ended, and not a digit of the account', async () => {
+    const seller = await signedIn(prisma);
+    await register(seller);
+    const { payoutId } = await system(async (tx) => {
+      const { id } = await tx.payoutRequest.create({
+        data: {
+          userId: seller.id,
+          amountCzk: 2_000,
+          status: 'requested',
+          ibanSnapshotEncrypted: 'v1:test:test',
+          ibanLast4: '5399',
+          accountHolder: 'Test',
+          idempotencyKey: crypto.randomUUID(),
+        },
+      });
+      return { payoutId: id };
+    });
+    const job = (status: string) => ({ kind: 'payout', payoutId, status });
+    const expo = fakeExpo();
+    // Not yet true.
+    await deliver(expo.sender, [job('paid')]);
+    expect(expo.requests).toEqual([]);
+    const now = new Date();
+    await system((tx) =>
+      tx.payoutRequest.update({
+        where: { id: payoutId },
+        data: { status: 'paid', decidedBy: seller.id, decidedAt: now, paidAt: now },
+      }),
+    );
+    await deliver(expo.sender, [job('paid'), job('rejected')]);
+    const sent = expo.requests.flat();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.title).toMatch(/^Výplata 2\s000\sKč byla odeslána$/);
+    expect(sent[0]?.data).toEqual({ type: 'payout.updated' });
+    expect(JSON.stringify(sent)).not.toContain('5399');
+  });
+
   it('asks Expo for at most 100 at a time and never splits one message', async () => {
     const chat = await startChat(prisma);
     for (let n = 0; n < 3; n += 1) await register(chat.seller);

@@ -1,4 +1,5 @@
 import type { PushData } from '@solecheck/contracts';
+import { formatCzk } from '@solecheck/domain';
 import type { Order as OrderRow, Prisma } from '../../generated/prisma/client.ts';
 import { getPublicProfiles } from '../catalog/public-profile.ts';
 import type { Tx } from '../db/request-context.ts';
@@ -117,6 +118,20 @@ async function orderNotice(tx: Tx, { orderId, event }: JobOf<'order'>): Promise<
   };
 }
 
+async function payoutNotice(tx: Tx, { payoutId, status }: JobOf<'payout'>): Promise<Notice | null> {
+  const payout = await tx.payoutRequest.findUnique({
+    where: { id: payoutId },
+    select: { userId: true, amountCzk: true, status: true },
+  });
+  if (payout?.status !== status) return null;
+  return {
+    userId: payout.userId,
+    title:
+      status === 'paid' ? `Výplata ${formatCzk(payout.amountCzk)} byla odeslána` : 'Výplata byla zamítnuta',
+    data: { type: 'payout.updated' },
+  };
+}
+
 /** Null when there is nothing to say any more. Runs in the system context. */
 export function composeNotice(tx: Tx, job: NotificationJob): Promise<Notice | null> {
   switch (job.kind) {
@@ -126,5 +141,7 @@ export function composeNotice(tx: Tx, job: NotificationJob): Promise<Notice | nu
       return checkNotice(tx, job);
     case 'order':
       return orderNotice(tx, job);
+    case 'payout':
+      return payoutNotice(tx, job);
   }
 }

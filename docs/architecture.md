@@ -884,6 +884,12 @@ stateDiagram-v2
   rejected --> [*]
 ```
 
+Автомат — `canTransitionPayout` в `packages/domain`, вторая линия — триггер `payout_requests_guard`
+(0015). Решение берёт строку заявки `FOR UPDATE`, поэтому из одновременных решений проходит одно,
+остальные получают `409 invalid_state`; `payout_paid` и `payout_rejected` одной заявки вместе
+невозможны (UNIQUE). Админ сейчас может решать и по своей заявке; запрет — одна проверка в `decide`
+(`server/admin/payouts.ts`).
+
 Шаг `approved` оставлен для случая, когда перевод готовится заранее; экран AD9 может сразу
 отмечать выплату как отправленную.
 
@@ -1081,7 +1087,9 @@ sequenceDiagram
    суток удалён, но заявка с ним остаётся: `UNIQUE (user_id, idempotency_key)`, повтор вернёт её же.
 3. Админ (AD9) видит очередь, расшифровывает IBAN (запись в `audit_log`), переводит деньги из
    своего банка, отмечает `paid` (референс перевода необязателен) или отклоняет с причиной.
-   Продавец получает WS, push (Android) и письмо.
+   Продавец получает WS `payout.updated`, а о конце заявки ещё push (Android, если приложение закрыто) и
+   письмо — без номера счёта и без причины отказа. Полный номер отдаёт только
+   `GET /admin/payouts/{id}/bank-details`: запись в `audit_log` — в той же транзакции, ответ `no-store`.
 4. Ничего не уходит наружу автоматически: Worker не имеет доступа к банку.
 
 ---
@@ -1497,6 +1505,7 @@ sequenceDiagram
 | `conversation.updated` | `{ conversationId, listingStatus }` | объявление продано / снято |
 | `ai_check.updated` | `{ listingId, aiCheckId, status }` | изменился статус AI-проверки своего объявления |
 | `order.updated` | `{ orderId, status, paymentStatus }` | изменился заказ (покупатель или продавец) |
+| `payout.updated` | `{ payoutId, status }` | своя заявка на вывод создана или решена |
 | `badges` | `Badges` (как `GET /me/badges`) | изменились счётчики |
 | `pong` | `{}` | ответ на `ping` |
 | `error` | `{ code, message }` | ошибка кадра клиента |

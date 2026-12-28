@@ -1062,9 +1062,11 @@ Peníze posíláme ručně, obvykle do několika pracovních dnů.» → `Button
 - AD9: `GET /admin/payouts` (сегменты «Ke schválení · Schválené · Vyplacené · Zamítnuté»): продавец, сумма,
   «•••• 1234», дата.
 - AD9a: продавец, сумма, `walletAvailableCzk`, владелец счёта; IBAN скрыт: `Button secondary` «Zobrazit IBAN»
-  → `GET …/bank-details` (`footnote` «Zobrazení se zaznamená.») → IBAN группами + «Kopírovat». Действия по
-  статусу: `requested` — «Schválit» / «Zamítnout» (причина обязательна, ≤ 300); `approved` — «Označit jako
-  vyplacené» → лист «Reference platby (z banky)» (обязательно) / «Zamítnout».
+  → `GET …/bank-details` (`footnote` «Zobrazení se zaznamená.») → IBAN группами + «Kopírovat»; номер исчезает
+  при уходе с экрана. Действия: `requested` и `approved` — «Označit jako vyplacené» → лист «Reference platby z
+  banky (nepovinné)» / «Zamítnout» → лист «Důvod zamítnutí» (обязательна, ≤ 300, «Uvidí ho prodejce.»);
+  `requested` ещё «Schválit» (необязательный шаг) → Alert. `invalid_state` → «Tuto výplatu už vyřídil jiný
+  administrátor.» Пустой список: «Žádné výplaty».
 
 #### AD10 Objednávky / AD11 Detail objednávky
 - AD10: `GET /admin/orders` с фильтрами статуса и оплаты; строка: №, покупатель → продавец, сумма, статус.

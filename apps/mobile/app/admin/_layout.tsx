@@ -17,6 +17,8 @@ export default function AdminLayout() {
         <Stack.Screen name="reviews/[aiCheckId]/reject" options={sheet} />
         <Stack.Screen name="orders/[orderId]/status" options={sheet} />
         <Stack.Screen name="orders/[orderId]/cancel" options={sheet} />
+        <Stack.Screen name="payouts/[payoutId]/paid" options={sheet} />
+        <Stack.Screen name="payouts/[payoutId]/reject" options={sheet} />
       </Stack>
     </AdminGate>
   );

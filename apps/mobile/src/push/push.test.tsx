@@ -272,6 +272,8 @@ describe('a tapped notification', () => {
       pathname: '/account/orders/[id]',
       params: { id: CONVERSATION },
     });
+    mockPush.tap?.(tapped({ type: 'payout.updated' }));
+    expect(mockRouter.push).toHaveBeenLastCalledWith('/account/wallet');
   });
 
   it('leads nowhere with data that is not ours', () => {
