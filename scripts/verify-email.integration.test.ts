@@ -79,11 +79,11 @@ describe('dev:verify-email', () => {
   });
 
   it('refuses a database that is not listed as development', () => {
-    const result = runScript([email], {
-      APP_ENV: 'preview',
-      DATABASE_URL: LOCAL.replace('localhost', 'db.example.test'),
-    });
+    const elsewhere = new URL(LOCAL);
+    elsewhere.hostname = 'db.example.test';
+    const result = runScript([email], { APP_ENV: 'preview', DATABASE_URL: elsewhere.href });
     expect(result.status).toBe(1);
+    expect(result.stderr).toContain('refused');
     expect(result.stderr).not.toContain('solecheck_owner_local');
   });
 
