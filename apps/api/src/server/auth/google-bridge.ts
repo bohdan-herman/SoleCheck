@@ -6,6 +6,7 @@ import { ApiError } from '../security/errors.ts';
 import type { RequestServices } from '../services.ts';
 import { SESSION_TTL_SECONDS } from './better-auth.ts';
 import { googleConfigured } from './config.ts';
+import { confirmationOf, NOT_THE_CONFIRMED_USER } from './google-confirmation.ts';
 import { issueAuthSession } from './session.ts';
 import { constantTimeEqual, hmacBase64Url, randomToken, sha256Base64Url } from './tokens.ts';
 
@@ -32,6 +33,8 @@ const BridgeState = z.object({
   r: z.string(),
   c: z.string().regex(CODE_CHALLENGE_PATTERN),
   e: z.number().int(),
+  /** The user this sign-in is to confirm; without it an ordinary one. */
+  u: z.uuid().optional(),
 });
 type BridgeState = z.infer<typeof BridgeState>;
 
@@ -114,6 +117,7 @@ export async function startGoogleSignIn(
     r: query.redirect_uri,
     c: query.code_challenge,
     e: Math.floor(Date.now() / 1000) + STATE_TTL_SECONDS,
+    ...(query.reauth_user_id === undefined ? {} : { u: query.reauth_user_id }),
   });
   const completeUrl = `${config.BETTER_AUTH_URL}${GOOGLE_COMPLETE_PATH}?state=${encodeURIComponent(state)}`;
   const { headers, response } = await services.auth.api.signInSocial({
@@ -122,6 +126,7 @@ export async function startGoogleSignIn(
       callbackURL: completeUrl,
       errorCallbackURL: completeUrl,
       disableRedirect: true,
+      ...(query.reauth_user_id === undefined ? {} : { additionalData: confirmationOf(query.reauth_user_id) }),
     },
     headers: new Headers(),
     returnHeaders: true,
@@ -139,6 +144,20 @@ const LIBRARY_ACCOUNT_NOT_LINKED = 'account_not_linked';
  * so nothing but `handleGoogleCallback` can produce it.
  */
 const UNVERIFIED_LOCAL_ACCOUNT = 'local_account_unverified';
+
+/** A confirmation (`reauth_user_id`) refused because of whose Google account it was, not of a failure. */
+const OTHER_ACCOUNT: ReadonlySet<string> = new Set([
+  NOT_THE_CONFIRMED_USER,
+  LIBRARY_ACCOUNT_NOT_LINKED,
+  UNVERIFIED_LOCAL_ACCOUNT,
+]);
+
+/** What the app is told; `email_not_verified` only makes sense to somebody who is signing in. */
+function appErrorOf(error: string | undefined, state: BridgeState): string {
+  if (error === undefined) return 'oauth_failed';
+  if (state.u !== undefined) return OTHER_ACCOUNT.has(error) ? 'other_account' : 'oauth_failed';
+  return error === UNVERIFIED_LOCAL_ACCOUNT ? 'email_not_verified' : 'oauth_failed';
+}
 
 /** A live password account with this address that has never confirmed it. */
 async function hasUnverifiedPasswordAccount(services: RequestServices, email: string): Promise<boolean> {
@@ -200,8 +219,7 @@ export async function completeGoogleSignIn(
   const state = await readState(config.BETTER_AUTH_SECRET, params.state);
   if (!state || !isAllowedRedirect(config.ALLOWED_APP_REDIRECTS, state.r)) throw new InvalidBridgeState();
   const setCookies = await clearBrowserSession(services);
-  const appError = params.error === UNVERIFIED_LOCAL_ACCOUNT ? 'email_not_verified' : 'oauth_failed';
-  const failed = { location: withQuery(state.r, { error: appError }), setCookies };
+  const failed = { location: withQuery(state.r, { error: appErrorOf(params.error, state) }), setCookies };
   if (params.error !== undefined || !cookie) return failed;
 
   // Without the refresh, which would keep a session nobody has claimed yet for 30 days.

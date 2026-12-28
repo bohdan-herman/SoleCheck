@@ -92,7 +92,7 @@ export function locationOf(res: Response): URL {
  */
 export async function runGoogleFlow(
   browser: Browser,
-  options: { redirectUri?: string; challenge: string; googleError?: string },
+  options: { redirectUri?: string; challenge: string; googleError?: string; reauthUserId?: string },
 ): Promise<URL> {
   const redirectUri = options.redirectUri ?? 'solecheck://auth';
   const start = await browser.get(
@@ -100,6 +100,7 @@ export async function runGoogleFlow(
       redirect_uri: redirectUri,
       code_challenge: options.challenge,
       code_challenge_method: 'S256',
+      ...(options.reauthUserId === undefined ? {} : { reauth_user_id: options.reauthUserId }),
     }).toString()}`,
   );
   if (start.status !== 302) throw new Error(`start answered ${start.status}`);

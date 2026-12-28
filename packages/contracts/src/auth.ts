@@ -66,6 +66,8 @@ export const GoogleStartQuery = z.object({
   redirect_uri: z.string().min(1).max(300),
   code_challenge: z.string().regex(CODE_CHALLENGE_PATTERN),
   code_challenge_method: z.literal('S256'),
+  /** Only confirms that this user is still there (§ 10.5): no other account is signed in, linked or created. */
+  reauth_user_id: Uuid.optional(),
 });
 export type GoogleStartQuery = z.infer<typeof GoogleStartQuery>;
 

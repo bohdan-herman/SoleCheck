@@ -7,6 +7,12 @@ import { requestJson } from '../api/client';
 import { readApiBaseUrl } from '../api/config';
 
 /**
+ * `email_not_verified`: a password account with this address exists but its
+ * e-mail was never confirmed. `other_account`: not the one to be confirmed.
+ */
+type GoogleFailure = 'email_not_verified' | 'other_account' | 'failed';
+
+/**
  * Google sign-in through the server bridge with PKCE (architecture.md § 10.3).
  * The app opens the Worker's `/auth/google/start` in the system browser
  * (ASWebAuthenticationSession / Custom Tabs; Google forbids WebViews), gets
@@ -16,9 +22,8 @@ import { readApiBaseUrl } from '../api/config';
  */
 export class GoogleSignInFailed extends Error {
   override readonly name = 'GoogleSignInFailed';
-  /** `email_not_verified`: a password account with this address exists but its e-mail was never confirmed. */
-  readonly reason: 'email_not_verified' | 'failed';
-  constructor(reason: 'email_not_verified' | 'failed' = 'failed') {
+  readonly reason: GoogleFailure;
+  constructor(reason: GoogleFailure = 'failed') {
     super(`Google sign-in failed: ${reason}`);
     this.reason = reason;
   }
@@ -51,15 +56,21 @@ export async function createPkcePair(deps: Pick<GoogleDeps, 'randomBytes' | 'sha
 /**
  * The whole flow. Null when the user closed the browser (A0/A1 then show no
  * error, design.md § 6.1); GoogleSignInFailed for an error the bridge
- * reported; network and API errors as thrown by the client.
+ * reported; network and API errors as thrown by the client. With
+ * `reauthUserId` it only confirms this user: the server signs in, links and
+ * creates nobody else (architecture.md § 10.5).
  */
-export async function signInWithGoogle(deps: GoogleDeps = expoDeps): Promise<AuthSession | null> {
+export async function signInWithGoogle(
+  { reauthUserId }: { reauthUserId?: string } = {},
+  deps: GoogleDeps = expoDeps,
+): Promise<AuthSession | null> {
   const { verifier, challenge } = await createPkcePair(deps);
   const redirectUri = deps.redirectUri();
   const query = new URLSearchParams({
     redirect_uri: redirectUri,
     code_challenge: challenge,
     code_challenge_method: 'S256',
+    ...(reauthUserId === undefined ? {} : { reauth_user_id: reauthUserId }),
   });
   const result = await deps.openAuthSession(
     `${readApiBaseUrl()}/api/v1/auth/google/start?${query.toString()}`,
@@ -67,7 +78,7 @@ export async function signInWithGoogle(deps: GoogleDeps = expoDeps): Promise<Aut
   );
   if (result.type !== 'success') return null;
   const { code, error } = deps.queryOf(result.url);
-  if (error === 'email_not_verified') throw new GoogleSignInFailed('email_not_verified');
+  if (error === 'email_not_verified' || error === 'other_account') throw new GoogleSignInFailed(error);
   if (error !== undefined || typeof code !== 'string') throw new GoogleSignInFailed();
   return requestJson('/auth/exchange', AuthSession, {
     method: 'POST',

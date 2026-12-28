@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { memory, resetMock } from '../../../__mocks__/expo-secure-store';
-import { signInWithGoogle } from '../../auth/google';
+import { GoogleSignInFailed, signInWithGoogle } from '../../auth/google';
 import { SessionEndNotice } from '../../auth/SessionEndNotice';
 import { useCart } from '../../state/cart';
 import { apiError, authSession, installFetch, json, ME, noContent, type FetchMock } from '../../test/api';
@@ -205,7 +205,22 @@ describe('an account with Google only', () => {
     expect(calls('DELETE /me')[0]?.[1]?.body).toBe('{}');
   });
 
-  it('refuses another Google account and gives its session up', async () => {
+  it('asks the server to confirm only this user, and says when it was another Google account', async () => {
+    google.mockRejectedValue(new GoogleSignInFailed('other_account'));
+    await renderSheet();
+    await fireEvent.press(screen.getByTestId('delete-account-google'));
+    await waitFor(() => {
+      expect(screen.getByTestId('delete-account-error')).toHaveTextContent(
+        'Vyberte stejný Google účet, kterým jste přihlášeni.',
+      );
+    });
+    expect(google).toHaveBeenCalledWith({ reauthUserId: ME.id });
+    expect(calls('POST /auth/logout')).toEqual([]);
+    expect(memory.get(TOKEN_KEY)).toBe('stored.token');
+    expect(screen.getByTestId('delete-account-confirm')).toBeDisabled();
+  });
+
+  it('would refuse another account also if the server did not, and gives its session up', async () => {
     const id = '0193f0a0-0000-7000-8000-0000000000ff';
     google.mockResolvedValue({ ...authSession({ ...GOOGLE_ONLY, id }), token: 'other.token' });
     await renderSheet();

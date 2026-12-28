@@ -53,6 +53,7 @@ describe('signInWithGoogle', () => {
   it('opens the bridge in the system browser with the challenge and exchanges code + verifier', async () => {
     fetchMock.mockResolvedValue(json(200, authSession({ providers: ['google'] })));
     const session = await signInWithGoogle(
+      {},
       deps({ type: 'success', url: 'exp://192.168.1.10:8081/--/auth?code=one-time-code' }),
     );
     expect(session?.user.providers).toEqual(['google']);
@@ -72,25 +73,33 @@ describe('signInWithGoogle', () => {
 
   it('returns to the build scheme solecheck://auth outside Expo Go', async () => {
     fetchMock.mockResolvedValue(json(200, authSession()));
-    await signInWithGoogle(deps({ type: 'success', url: 'solecheck://auth?code=c' }, 'solecheck://auth'));
+    await signInWithGoogle({}, deps({ type: 'success', url: 'solecheck://auth?code=c' }, 'solecheck://auth'));
     expect(new URL(opened?.url ?? '').searchParams.get('redirect_uri')).toBe('solecheck://auth');
+  });
+
+  it('says whom it is to confirm, when it is to confirm somebody', async () => {
+    fetchMock.mockResolvedValue(json(200, authSession()));
+    const reauthUserId = '0193f0a0-0000-7000-8000-000000000001';
+    await signInWithGoogle({ reauthUserId }, deps({ type: 'success', url: 'solecheck://auth?code=c' }));
+    expect(new URL(opened?.url ?? '').searchParams.get('reauth_user_id')).toBe(reauthUserId);
   });
 
   it.each([WebBrowserResultType.CANCEL, WebBrowserResultType.DISMISS])(
     'returns null without an error when the browser is closed (%s)',
     async (type) => {
-      await expect(signInWithGoogle(deps({ type }))).resolves.toBeNull();
+      await expect(signInWithGoogle({}, deps({ type }))).resolves.toBeNull();
       expect(fetchMock).not.toHaveBeenCalled();
     },
   );
 
   it.each([
     ['error=email_not_verified', 'email_not_verified'],
+    ['error=other_account', 'other_account'],
     ['error=oauth_failed', 'failed'],
     ['error=something_new', 'failed'],
     ['', 'failed'],
   ])('reports «?%s» from the bridge as %s', async (query, reason) => {
-    const failure = signInWithGoogle(deps({ type: 'success', url: `solecheck://auth?${query}` }));
+    const failure = signInWithGoogle({}, deps({ type: 'success', url: `solecheck://auth?${query}` }));
     await expect(failure).rejects.toBeInstanceOf(GoogleSignInFailed);
     await expect(failure).rejects.toMatchObject({ reason });
     expect(fetchMock).not.toHaveBeenCalled();

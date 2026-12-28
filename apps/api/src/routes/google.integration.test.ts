@@ -293,6 +293,93 @@ describe('account linking (architecture.md § 10.3)', () => {
   });
 });
 
+describe('a sign-in that only confirms the user (architecture.md § 10.5)', () => {
+  /** Everything a sign-in could have written about this Google account. */
+  const traceOf = ({ sub, email }: GoogleProfile) =>
+    withSystemContext(prisma, async (tx) => ({
+      accounts: await tx.authAccount.count({ where: { accountId: sub } }),
+      users: await tx.user.findMany({
+        where: { email },
+        select: { id: true, emailVerified: true, updatedAt: true, _count: { select: { sessions: true } } },
+      }),
+    }));
+
+  async function signedUp(google: GoogleProfile): Promise<string> {
+    const { code, verifier } = await signInWithGoogle(google);
+    return AuthSession.parse(await (await exchange(code, verifier)).json()).user.id;
+  }
+
+  async function confirm(google: GoogleProfile, reauthUserId: string, googleError?: string) {
+    vi.restoreAllMocks();
+    vi.spyOn(LogRedactedMailer.prototype, 'send').mockResolvedValue('sent');
+    mockGoogle(google);
+    const { verifier, challenge } = await pkcePair();
+    const target = await runGoogleFlow(new Browser(), {
+      challenge,
+      reauthUserId,
+      ...(googleError === undefined ? {} : { googleError }),
+    });
+    return { verifier, code: target.searchParams.get('code'), error: target.searchParams.get('error') };
+  }
+
+  it('gives the user a new session', async () => {
+    const google = profile();
+    const id = await signedUp(google);
+    const { code, verifier } = await confirm(google, id);
+    const session = AuthSession.parse(await (await exchange(code ?? '', verifier)).json());
+    expect(session.user.id).toBe(id);
+  });
+
+  it('makes no account of a Google account nobody has signed up with', async () => {
+    const id = await signedUp(profile());
+    const stranger = profile();
+    expect(await confirm(stranger, id)).toMatchObject({ code: null, error: 'other_account' });
+    expect(await traceOf(stranger)).toEqual({ accounts: 0, users: [] });
+    // Which can still sign up in the ordinary way.
+    expect(await signedUp(stranger)).not.toBe(id);
+  });
+
+  it('does not sign in to the account of somebody else', async () => {
+    const id = await signedUp(profile());
+    const other = profile();
+    await signedUp(other);
+    const before = await traceOf(other);
+    expect(before.users).toHaveLength(1);
+    expect(await confirm(other, id)).toMatchObject({ code: null, error: 'other_account' });
+    expect(await traceOf(other)).toEqual(before);
+  });
+
+  it.each([
+    ['confirmed', true],
+    ['not confirmed', false],
+  ])('links nothing to a password account with the same address, %s', async (_name, emailVerified) => {
+    vi.spyOn(LogRedactedMailer.prototype, 'send').mockResolvedValue('sent');
+    const { email, session } = await registerUser();
+    const { id } = session.user;
+    await withSystemContext(prisma, (tx) => tx.user.update({ where: { id }, data: { emailVerified } }));
+    const google = profile({ email });
+    const before = await traceOf(google);
+    // Neither when it is the account to be confirmed, nor when it is another one.
+    for (const reauthUserId of [id, await signedUp(profile())]) {
+      expect(await confirm(google, reauthUserId)).toMatchObject({ code: null, error: 'other_account' });
+    }
+    expect(await traceOf(google)).toEqual(before);
+    expect(before.accounts).toBe(0);
+  });
+
+  it('says that it has failed when it has, not that the account is another one', async () => {
+    const google = profile();
+    const id = await signedUp(google);
+    expect(await confirm(google, id, 'access_denied')).toMatchObject({ code: null, error: 'oauth_failed' });
+  });
+
+  it('needs the id of a user', async () => {
+    const { challenge } = await pkcePair();
+    const flow = runGoogleFlow(new Browser(), { challenge, reauthUserId: 'me' });
+    await expect(flow).rejects.toThrow('start answered 400');
+  });
+});
+
 describe('Better Auth routes', () => {
   it('exposes only the Google callback, not sign-up or sign-in', async () => {
     for (const path of ['/api/auth/sign-up/email', '/api/auth/sign-in/email', '/api/auth/get-session']) {

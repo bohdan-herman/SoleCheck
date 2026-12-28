@@ -318,6 +318,13 @@ paths:
           in: query
           required: true
           schema: { const: S256 }
+        - name: reauth_user_id
+          in: query
+          required: false
+          description: >-
+            Вход только подтверждает этого пользователя (перед `DELETE /me`). Если выбран другой Google-аккаунт,
+            сервер никого не создаёт, не связывает и не впускает: `?error=other_account`.
+          schema: { type: string, format: uuid }
       responses:
         '302': { description: Редирект на Google }
         '400':
@@ -339,7 +346,8 @@ paths:
           description: >-
             Редирект на `redirect_uri?code=…` или `redirect_uri?error=<код>`. Коды: `email_not_verified` —
             Google-вход прошёл, но на этот e-mail есть парольный аккаунт с неподтверждённым адресом
-            (аккаунты не связываются); `oauth_failed` — любая другая ошибка.
+            (аккаунты не связываются); `other_account` — при `reauth_user_id` выбран Google-аккаунт не этого
+            пользователя; `oauth_failed` — любая другая ошибка.
 
   /auth/exchange:
     post:

@@ -11,6 +11,7 @@ import { hashIp } from '../security/client-ip.ts';
 import { errorCodeOf } from '../security/error-code.ts';
 import { log } from '../security/log.ts';
 import { googleConfigured, type AuthConfig } from './config.ts';
+import { refuseOtherThanConfirmed } from './google-confirmation.ts';
 import { hmacBase64Url } from './tokens.ts';
 
 const DAY_SECONDS = 24 * 60 * 60;
@@ -70,6 +71,7 @@ export function createAuth(
     secret: config.BETTER_AUTH_SECRET,
     database: prismaAdapter(systemScopedClient(prisma), { provider: 'postgresql', transaction: true }),
     user: {
+      validateUserInfo: refuseOtherThanConfirmed,
       fields: { image: 'imageUrl' },
       additionalFields: {
         // Read on every request for the AuthContext; written only by admins and scripts, never by input.

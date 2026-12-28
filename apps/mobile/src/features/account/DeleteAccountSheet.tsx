@@ -23,8 +23,11 @@ const REFUSALS: Partial<Record<ApiError['code'], string>> = {
   last_admin: 'Účet teď nelze smazat: jste jediný administrátor.',
 };
 
+const OTHER_GOOGLE_ACCOUNT = 'Vyberte stejný Google účet, kterým jste přihlášeni.';
+
 function refusalText(error: unknown): string {
-  if (error instanceof GoogleSignInFailed) return AUTH_TEXTS.googleFailed;
+  if (error instanceof GoogleSignInFailed)
+    return error.reason === 'other_account' ? OTHER_GOOGLE_ACCOUNT : AUTH_TEXTS.googleFailed;
   if (!(error instanceof ApiError)) return errorNotice(error).text;
   if (error.code === 'rate_limited') return tooManyAttemptsText(error);
   return REFUSALS[error.code] ?? errorNotice(error).text;
@@ -67,15 +70,17 @@ export function DeleteAccountSheet() {
 
   const confirmWithGoogle = () =>
     run('google', async () => {
-      const fresh = await signInWithGoogle();
+      if (!user) return;
+      const fresh = await signInWithGoogle({ reauthUserId: user.id });
       if (fresh === null) return;
-      const isSame = fresh.user.id === user?.id;
+      // The server has refused anybody else. What follows cannot be taken back, so the app looks as well.
+      const isSame = fresh.user.id === user.id;
       // Of the two sessions one is not needed any more; if the server cannot be told, it runs out by itself.
       const spare = isSame && state.status === 'signedIn' ? state.token : fresh.token;
       if (isSame) await session.signIn(fresh);
       await signOutSession(spare, null).catch(() => undefined);
       if (isSame) setIsConfirmed(true);
-      else setError('Vyberte stejný Google účet, kterým jste přihlášeni.');
+      else setError(OTHER_GOOGLE_ACCOUNT);
     });
 
   const remove = () => run('delete', () => session.deleteAccount(user?.hasPassword ? { password } : {}));
