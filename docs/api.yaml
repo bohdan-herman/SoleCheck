@@ -1505,7 +1505,6 @@ paths:
     get:
       tags: [wallet]
       operationId: getWallet
-      x-not-implemented-yet: M6.3
       summary: Балансы кошелька
       responses:
         '200':
@@ -1519,8 +1518,11 @@ paths:
     get:
       tags: [wallet]
       operationId: listWalletTransactions
-      x-not-implemented-yet: M6.3
-      summary: История проводок кошелька
+      summary: История движений кошелька, новые сверху
+      description: >-
+        Элемент — проводка по счёту продавца. Перемещение между двумя своими счетами
+        (`sale_released`, `payout_requested`, `payout_rejected`) отдаётся одной проводкой — по счёту
+        `available`; встречная проводка в историю не попадает.
       parameters:
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
@@ -1541,7 +1543,6 @@ paths:
     get:
       tags: [wallet]
       operationId: getPayoutDetails
-      x-not-implemented-yet: M6.3
       summary: Мои реквизиты для вывода
       responses:
         '200':
@@ -1558,7 +1559,6 @@ paths:
     put:
       tags: [wallet]
       operationId: setPayoutDetails
-      x-not-implemented-yet: M6.3
       summary: Сохранить IBAN и владельца счёта
       requestBody:
         required: true
@@ -3204,7 +3204,7 @@ components:
                 adjustment,
               ],
           }
-        title: { type: string, description: 'Напр. «Prodej · Nike Dunk Low» или «Výplata na účet …1234»' }
+        title: { type: string, description: '«Prodej · Nike Dunk Low», «Výplata na účet …1234», у `adjustment` — «Úprava zůstatku»' }
         payoutStatus:
           oneOf:
             - $ref: '#/components/schemas/PayoutStatus'

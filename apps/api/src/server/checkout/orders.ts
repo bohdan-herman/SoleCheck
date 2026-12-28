@@ -1,8 +1,7 @@
 import type { ListOrdersQuery, Order, OrdersPage, OrderStatus, PaymentStatus } from '@solecheck/contracts';
-import { z } from 'zod';
 import type { RuntimeConfig } from '../../config.ts';
 import { Prisma } from '../../generated/prisma/client.ts';
-import { decodeCursor, encodeCursor, queryFingerprint } from '../catalog/cursor.ts';
+import { pageOf, Position, timeKey } from '../catalog/keyset.ts';
 import { whereAll } from '../catalog/sql.ts';
 import type { AppPrismaClient } from '../db/client.ts';
 import { withRequestContext, withSystemContext, type Tx, type UserActor } from '../db/request-context.ts';
@@ -10,11 +9,6 @@ import { ApiError } from '../security/errors.ts';
 import { readOrders, type OrderViewer } from './dto.ts';
 
 export type OrderReader = { prisma: AppPrismaClient; config: RuntimeConfig; actor: UserActor };
-
-/** Microseconds matter: the orders of one purchase have the same time, down to the last digit. */
-const Timestamp = z.string().regex(/^20\d{2}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/);
-const Position = z.object({ key: Timestamp.pipe(z.iso.datetime()), id: z.uuid() });
-type Position = z.infer<typeof Position>;
 
 /**
  * An order exists for its seller once it has really been paid; one paid too
@@ -69,7 +63,7 @@ export function buildOrderKeys(
   if (paymentStatus) conditions.push(Prisma.sql`payment_status = ${PAYMENT_STATUS[paymentStatus]}`);
   if (at) conditions.push(Prisma.sql`(created_at, id) < (${at.key}::timestamptz, ${at.id}::uuid)`);
   return Prisma.sql`
-    select id, to_char(created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as key
+    select id, ${timeKey(Prisma.sql`created_at`)} as key
     from public.orders ${whereAll(conditions)}
     order by created_at desc, id desc limit ${limit + 1}`;
 }
@@ -84,25 +78,18 @@ export async function pageOfOrders(
   scope: Filter['scope'],
   viewer: OrderViewer,
 ): Promise<OrdersPage> {
-  const fingerprint = await queryFingerprint(query);
-  const at = query.cursor === undefined ? null : decodeCursor(query.cursor, fingerprint, Position);
-  const keys = z
-    .array(Position)
-    .parse(
+  const { rows, nextCursor } = await pageOf(query, async (at) =>
+    Position.array().parse(
       await withRequestContext(prisma, actor, (tx) =>
         tx.$queryRaw(buildOrderKeys({ ...query, scope }, at, query.limit)),
       ),
-    );
-  const page = keys.slice(0, query.limit);
-  const last = page.at(-1);
-  if (!last) return { items: [], nextCursor: null };
-  const ids = page.map(({ id }) => id);
+    ),
+  );
+  if (rows.length === 0) return { items: [], nextCursor };
+  const ids = rows.map(({ id }) => id);
   const orders = await withSystemContext(prisma, (tx) => readOrders(tx, { id: { in: ids } }, viewer, config));
   const byId = new Map(orders.map((order) => [order.id, order]));
-  return {
-    items: ids.flatMap((id) => byId.get(id) ?? []),
-    nextCursor: keys.length > query.limit ? encodeCursor(fingerprint, last) : null,
-  };
+  return { items: ids.flatMap((id) => byId.get(id) ?? []), nextCursor };
 }
 
 /** `GET /orders`: purchases or sales of the caller. An admin gets their own as well, nobody else's. */

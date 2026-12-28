@@ -34,6 +34,8 @@ export const POLICIES = {
   'payment.manage': { roles: EVERY_USER, verifiedEmail: false },
   // Nor here: the two sides of an order are checked in the query.
   'order.manage': { roles: EVERY_USER, verifiedEmail: false },
+  // Nor here: a wallet is always the caller's own.
+  'wallet.use': { roles: EVERY_USER, verifiedEmail: false },
   'admin.access': { roles: ['admin'], verifiedEmail: false },
 } as const satisfies Record<string, Rule>;
 

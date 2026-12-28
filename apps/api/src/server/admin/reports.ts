@@ -8,9 +8,8 @@ import type {
   ReportStatus,
   ResolveReportInput,
 } from '@solecheck/contracts';
-import { z } from 'zod';
 import { Prisma, type Message as MessageRow } from '../../generated/prisma/client.ts';
-import { decodeCursor, encodeCursor, queryFingerprint } from '../catalog/cursor.ts';
+import { pageOf, Position, timeKey } from '../catalog/keyset.ts';
 import { getPublicProfiles } from '../catalog/public-profile.ts';
 import { toMessage } from '../chat/message.ts';
 import { reportContextOf } from '../chat/report-context.ts';
@@ -65,10 +64,6 @@ async function toItems(
   }));
 }
 
-/** Microseconds matter, as in every keyset of ours. */
-const Timestamp = z.string().regex(/^20\d{2}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/);
-const Position = z.object({ key: Timestamp.pipe(z.iso.datetime()), id: z.uuid() });
-
 /**
  * Written out, not sent as parameters: only so can the planner prove that a
  * query fits one of the two partial indexes.
@@ -83,7 +78,7 @@ const LITERALS: Readonly<Record<ReportStatus, Prisma.Sql>> = {
 export function buildReportKeys(
   { status, limit }: AdminReportsQuery,
   adminId: string,
-  at: z.output<typeof Position> | null,
+  at: Position | null,
 ): Prisma.Sql {
   const isQueue = status?.length === 1 && status[0] === 'open';
   const direction = isQueue ? Prisma.sql`asc` : Prisma.sql`desc`;
@@ -95,7 +90,7 @@ export function buildReportKeys(
     ? Prisma.sql`and (r.created_at, r.id) ${beyond} (${at.key}::timestamptz, ${at.id}::uuid)`
     : Prisma.empty;
   return Prisma.sql`
-    select r.id, to_char(r.created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as key
+    select r.id, ${timeKey(Prisma.sql`r.created_at`)} as key
     from public.message_reports r join public.messages m on m.id = r.message_id
     where m.sender_id <> ${adminId}::uuid ${ofStatus} ${after}
     order by r.created_at ${direction}, r.id ${direction}
@@ -108,21 +103,16 @@ export async function listReports(
   ctx: AdminContext,
   query: AdminReportsQuery,
 ): Promise<AdminReportsPage> {
-  const fingerprint = await queryFingerprint(query);
-  const at = query.cursor === undefined ? null : decodeCursor(query.cursor, fingerprint, Position);
-  const keys = z.array(Position).parse(await tx.$queryRaw(buildReportKeys(query, ctx.adminId, at)));
-  const page = keys.slice(0, query.limit);
-  const last = page.at(-1);
+  const { rows: page, nextCursor } = await pageOf(query, async (at) =>
+    Position.array().parse(await tx.$queryRaw(buildReportKeys(query, ctx.adminId, at))),
+  );
   const rows = await tx.messageReport.findMany({
     where: { id: { in: page.map(({ id }) => id) } },
     include: INCLUDE,
   });
   const byId = new Map(rows.map((row) => [row.id, row]));
   const ordered = page.map(({ id }) => byId.get(id)).filter((row) => row !== undefined);
-  return {
-    items: await toItems(tx, ctx, ordered),
-    nextCursor: last && keys.length > query.limit ? encodeCursor(fingerprint, last) : null,
-  };
+  return { items: await toItems(tx, ctx, ordered), nextCursor };
 }
 
 async function findReport(tx: Tx, { adminId }: AdminContext, reportId: string): Promise<ReportWithMessage> {

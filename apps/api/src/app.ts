@@ -18,6 +18,7 @@ import { mediaRoutes } from './routes/media.ts';
 import { orderRoutes } from './routes/orders.ts';
 import { realtimeRoutes } from './routes/realtime.ts';
 import { paymentRoutes } from './routes/payments.ts';
+import { walletRoutes } from './routes/wallet.ts';
 import { webhookRoutes } from './routes/webhooks.ts';
 import { API_BASE_PATH } from './server/http/paths.ts';
 import { errorResponse, notFound, onError } from './server/security/errors.ts';
@@ -81,6 +82,7 @@ export const app = new Hono<AppEnv>()
   .route(`${API_BASE_PATH}/realtime`, realtimeRoutes)
   .route(`${API_BASE_PATH}/payments`, paymentRoutes)
   .route(`${API_BASE_PATH}/orders`, orderRoutes)
+  .route(`${API_BASE_PATH}/wallet`, walletRoutes)
   .route(WEBHOOKS_PATH, webhookRoutes)
   .route(`${API_BASE_PATH}/admin`, adminRoutes)
   .route(`${BETTER_AUTH_BASE_PATH}/callback`, betterAuthCallbackRoutes)

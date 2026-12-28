@@ -9,6 +9,7 @@ import type { Delivery } from './notify/delivery.ts';
 import { createMailer, type Mailer } from './notify/mailer.ts';
 import { createHub } from './realtime/hub.ts';
 import { createStripeGateway, type StripeGateway } from './stripe/client.ts';
+import { createIbanVault, type IbanVault } from './wallet/crypto.ts';
 
 /**
  * What one request may need, built on first use: `/health` never opens a
@@ -22,6 +23,7 @@ export class RequestServices {
   #mailer: Mailer | undefined;
   #auth: Auth | undefined;
   #stripe: StripeGateway | undefined;
+  #ibanVault: IbanVault | undefined;
   readonly #deferred: Promise<unknown>[] = [];
   /** Set while Better Auth handles the Google callback of this request. */
   googleIdentity: GoogleIdentity | undefined;
@@ -80,6 +82,12 @@ export class RequestServices {
         this.defer(announceOrder({ delivery, mailer: () => this.mailer }, change));
       },
     };
+  }
+
+  /** Throws without a usable key: only what works with whole account numbers needs one. */
+  get ibanVault(): IbanVault {
+    this.#ibanVault ??= createIbanVault(this.env);
+    return this.#ibanVault;
   }
 
   /** For telling people about what has just been committed. */

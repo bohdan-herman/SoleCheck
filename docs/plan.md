@@ -636,7 +636,7 @@
   повтор вебхука и Cron не дублируют.
 - *Тесты:* integration: полный цикл заказ → оплата → доставка → available; отмена; дубли.
 
-**M6.3 · API кошелька и реквизиты** (1 д)
+[x] **M6.3 · API кошелька и реквизиты** (1 д)
 - *Зависит от:* M6.1
 - *Файлы:* `server/wallet/{read.ts,payout-details.ts,crypto.ts}`, `packages/domain/src/iban.ts`,
   `routes/wallet.ts`.

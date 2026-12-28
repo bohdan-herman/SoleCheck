@@ -12,3 +12,4 @@ export * from './chat.ts';
 export * from './checkout.ts';
 export * from './me.ts';
 export * from './realtime.ts';
+export * from './wallet.ts';
