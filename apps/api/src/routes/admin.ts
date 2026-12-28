@@ -19,7 +19,13 @@ import type { AppEnv } from '../env.ts';
 import { decideAiReview, getAiReview, listAiReviews } from '../server/admin/ai-reviews.ts';
 import { getAnyOrder, listAllOrders, setOrderStatus } from '../server/admin/orders.ts';
 import { decidePayout, getPayout, listPayouts, revealBankDetails } from '../server/admin/payouts.ts';
-import { assertProduct, createProduct, saveProductImage, updateProduct } from '../server/admin/products.ts';
+import {
+  assertProduct,
+  createProduct,
+  listBrands,
+  saveProductImage,
+  updateProduct,
+} from '../server/admin/products.ts';
 import { getReport, listReports, resolveReport } from '../server/admin/reports.ts';
 import { getUser, listUsers, setUserRole } from '../server/admin/users.ts';
 import { actorOf, authOf, requireAuth } from '../server/auth/context.ts';
@@ -178,6 +184,7 @@ export const adminRoutes = new Hono<AppEnv>()
     if (isChanged) services.defer(quietly('badges', () => deliverBadges(services.delivery, userId)));
     return c.json(user);
   })
+  .get('/brands', async (c) => c.json(await asAdmin(c, (tx) => listBrands(tx))))
   .post('/products', async (c) => {
     const input = await parseJsonBody(c, ProductInput);
     const product = await asAdmin(c, (tx, { publicApiUrl }, adminId) =>

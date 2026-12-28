@@ -23,15 +23,6 @@ export function product(n: number, overrides: Partial<Product> = {}): Product {
   };
 }
 
-const FACETS = {
-  brands: ['Nike', 'Adidas'].map((brand) => ({ brand, count: 3 })),
-  colors: [],
-  price: { min: 0, max: 0 },
-  sizesEu: [],
-  releaseYears: { min: null, max: null },
-  totalActive: 6,
-};
-
 /** The catalogue in memory, as the API gives it to an admin; `answer` replaces the next answer to a write. */
 export function productsServer(fetchMock: FetchMock, products: Product[]) {
   const server = { products, answer: null as (() => Response) | null };
@@ -63,7 +54,7 @@ export function productsServer(fetchMock: FetchMock, products: Product[]) {
     const respond = () => {
       if (path === '/me') return json(200, ADMIN);
       if (path === '/me/badges') return json(200, { ...BADGES, adminQueues: QUEUES });
-      if (path === '/catalog/facets') return json(200, FACETS);
+      if (path === '/admin/brands') return json(200, { brands: ['Adidas', 'Nike'] });
       if (path.startsWith('/admin/products')) return write(path, init ?? {});
       if (path === '/products') {
         searches.push(search);

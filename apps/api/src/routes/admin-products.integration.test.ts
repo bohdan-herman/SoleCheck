@@ -1,5 +1,6 @@
 import {
   ApiErrorBody,
+  BrandList,
   Order,
   Product,
   ProductPage,
@@ -112,6 +113,53 @@ describe('POST /admin/products', () => {
     ['archived from the start', { isArchived: true }],
   ])('refuses %s', async (_what, wrong) => {
     expect(await errorOf(await create({ ...inputOf(), ...wrong }))).toBe('400 validation_failed');
+  });
+});
+
+describe('brands', () => {
+  const listed = async () =>
+    BrandList.parse(await bodyOf(await get('/admin/brands', admin.token), 'get', '/admin/brands')).brands;
+  const newBrand = () => `Značka ${crypto.randomUUID().slice(0, 8)}`;
+
+  it('are listed once, also without a listing and when their only model is archived', async () => {
+    const brand = newBrand();
+    await created({ brand });
+    await created({ brand });
+    expect((await listed()).filter((name) => name === brand)).toEqual([brand]);
+    const alone = newBrand();
+    const archived = await created({ brand: alone });
+    expect((await patch(archived.id, { isArchived: true })).status).toBe(200);
+    expect(await listed()).toContain(alone);
+  });
+
+  it('keep the spelling there is, whatever the case and the spaces', async () => {
+    const brand = newBrand();
+    await created({ brand });
+    for (const typed of [
+      brand.toUpperCase(),
+      brand.replace(' ', '  '),
+      brand.replace(' ', '').toLowerCase(),
+    ]) {
+      expect((await created({ brand: typed })).brand).toBe(brand);
+    }
+    const other = await created();
+    const res = await patch(other.id, { brand: brand.toLowerCase() });
+    expect(Product.parse(await res.json()).brand).toBe(brand);
+  });
+
+  it('can be corrected on the only model that has them', async () => {
+    const brand = newBrand();
+    const { id } = await created({ brand: brand.toLowerCase() });
+    expect(Product.parse(await (await patch(id, { brand })).json()).brand).toBe(brand);
+  });
+
+  it('get one spelling also from new models added at once', async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const brand = newBrand();
+      const spellings = [brand, brand.toUpperCase(), brand.toLowerCase()];
+      const models = await Promise.all(spellings.map((same) => created({ brand: same })));
+      expect(new Set(models.map((model) => model.brand)).size).toBe(1);
+    }
   });
 });
 

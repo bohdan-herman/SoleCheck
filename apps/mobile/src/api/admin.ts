@@ -11,6 +11,7 @@ import {
   AdminUser,
   AdminUsersPage,
   AiCheck,
+  BrandList,
   MessageReport,
   Order,
   OrdersPage,
@@ -206,6 +207,10 @@ export function fetchProducts(
     ...(cursor === null ? {} : { cursor }),
   });
   return requestJson(`/products?${params.toString()}`, ProductPage, { token });
+}
+
+export function fetchBrands(token: string): Promise<BrandList> {
+  return requestJson('/admin/brands', BrandList, { token });
 }
 
 export function fetchProduct(token: string, id: string): Promise<Product> {

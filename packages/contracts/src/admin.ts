@@ -149,6 +149,10 @@ export type AdminUser = z.infer<typeof AdminUser>;
 export const AdminUsersPage = cursorPage(AdminUser);
 export type AdminUsersPage = z.infer<typeof AdminUsersPage>;
 
+/** `GET /admin/brands`: every brand of the catalogue, also of archived models and of those nobody sells. */
+export const BrandList = z.object({ brands: z.array(z.string()) });
+export type BrandList = z.infer<typeof BrandList>;
+
 /** `PUT /admin/users/{id}/role`. */
 export const SetUserRoleInput = z.strictObject({ role: UserRole });
 export type SetUserRoleInput = z.infer<typeof SetUserRoleInput>;

@@ -3,13 +3,13 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useRef } from 'react';
 import {
   createProduct,
+  fetchBrands,
   fetchProduct,
   fetchProducts,
   updateProduct,
   uploadProductImage,
   type ProductsFilter,
 } from '../../api/admin';
-import { fetchFacets } from '../../api/catalog';
 import { useSession } from '../../auth/session';
 import type { PreparedPhoto } from '../../media/compress';
 import { PHOTO_ERRORS } from '../../media/errors';
@@ -20,6 +20,7 @@ import { patchOf } from './product-form';
 
 const PRODUCTS = 'admin-products';
 const PRODUCT = 'admin-product';
+const BRANDS = 'admin-brands';
 
 export function useProducts(filter: ProductsFilter) {
   const { state, withToken } = useSession();
@@ -42,10 +43,14 @@ export function useProduct(id: string) {
   });
 }
 
-/** The brands that are being sold, as the filter of the catalogue offers them. */
+/** Every brand of the catalogue; a model just saved may have added one. */
 export function useBrands(): readonly string[] {
-  const facets = useQuery({ queryKey: ['facets'], queryFn: fetchFacets });
-  return facets.data?.brands.map(({ brand }) => brand) ?? [];
+  const { state, withToken } = useSession();
+  const query = useQuery({
+    queryKey: [BRANDS, visitorKey(state)],
+    queryFn: () => withToken(fetchBrands),
+  });
+  return query.data?.brands ?? [];
 }
 
 type Save = { input: ProductInput; isArchived: boolean; photo: PreparedPhoto | null };
@@ -58,7 +63,7 @@ export function useProductSave(initial: Product | null) {
   const client = useQueryClient();
   const saved = useRef(initial);
   const refresh = () => {
-    for (const key of [PRODUCTS, PRODUCT, 'models', 'facets', 'badges', 'listing']) {
+    for (const key of [PRODUCTS, PRODUCT, BRANDS, 'models', 'facets', 'badges', 'listing']) {
       void client.invalidateQueries({ queryKey: [key] });
     }
   };

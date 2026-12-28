@@ -876,7 +876,7 @@ M6.1 (ядро кошелька) зависит только от M0.5; её н�
 | AD1/AD2 Ruční kontrola | `adminListAiReviews`, `adminGetAiReview`, `adminDecideAiReview` | M3.7 |
 | AD3/AD4 Nahlášené zprávy | `adminListReports`, `adminGetReport`, `adminResolveReport` | M4.6 |
 | AD5/AD6 Uživatelé a role | `adminListUsers`, `adminGetUser`, `adminSetUserRole` | M7.1 |
-| AD7/AD8 Katalog modelů | `listProducts` (`includeArchived`), `adminCreateProduct`, `adminUpdateProduct`, `adminUploadProductImage` | M7.2 |
+| AD7/AD8 Katalog modelů | `listProducts` (`includeArchived`), `adminListBrands`, `adminCreateProduct`, `adminUpdateProduct`, `adminUploadProductImage` | M7.2 |
 | AD9 Výplaty | `adminListPayouts` | M6.5 |
 | AD9a Detail výplaty («Zobrazit IBAN», «Schválit», «Zamítnout», «Označit jako vyplacené») | `adminGetPayout`, `adminRevealPayoutBankDetails`, `adminDecidePayout` | M6.5 |
 | AD10 Objednávky | `adminListOrders` | M5.8 |

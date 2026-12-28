@@ -1,4 +1,4 @@
-import type { Product, ProductInput, ProductPatch } from '@solecheck/contracts';
+import type { BrandList, Product, ProductInput, ProductPatch } from '@solecheck/contracts';
 import { Prisma } from '../../generated/prisma/client.ts';
 import { getProduct } from '../catalog/products.ts';
 import type { AppPrismaClient } from '../db/client.ts';
@@ -37,14 +37,44 @@ const audit = (tx: Tx, { adminId }: AdminContext, action: string, targetId: stri
     ...(fields ? { data: { fields } } : {}),
   });
 
+/** `GET /admin/brands`. */
+export async function listBrands(tx: Tx): Promise<BrandList> {
+  const rows = await tx.product.findMany({
+    distinct: ['brand'],
+    select: { brand: true },
+    orderBy: { brand: 'asc' },
+  });
+  return { brands: rows.map(({ brand }) => brand) };
+}
+
+/** Of a brand and of what an administrator has typed: case and spaces make no other brand. */
+const brandKey = (brand: Prisma.Sql) => Prisma.sql`lower(regexp_replace(${brand}, '\\s', '', 'g'))`;
+
+/**
+ * The brand as the catalogue writes it already: «new balance» is «New Balance».
+ * The model itself does not count, so its own brand can be corrected while no
+ * other model has it. Whoever adds the same new brand at the same time waits
+ * for the lock and then finds the spelling of the first.
+ */
+async function knownBrand(tx: Tx, typed: string, productId: string | null): Promise<string> {
+  const key = brandKey(Prisma.sql`${typed}::text`);
+  await tx.$executeRaw`select pg_advisory_xact_lock(hashtextextended('brand:' || ${key}, 0))`;
+  const rows = await tx.$queryRaw<{ brand: string }[]>`
+    select brand from public.products
+    where ${brandKey(Prisma.sql`brand`)} = ${key} and id is distinct from ${productId}::uuid
+    order by created_at, id limit 1`;
+  return rows[0]?.brand ?? typed;
+}
+
 /** `POST /admin/products`. */
 export async function createProduct(
   tx: Tx,
   ctx: AdminContext,
   { releaseDate = null, ...input }: ProductInput,
 ): Promise<Product> {
+  const brand = await knownBrand(tx, input.brand, null);
   const { id } = await withUniqueSku(
-    tx.product.create({ data: { ...input, releaseDate: toDate(releaseDate) }, select: { id: true } }),
+    tx.product.create({ data: { ...input, brand, releaseDate: toDate(releaseDate) }, select: { id: true } }),
   );
   await audit(tx, ctx, 'product.create', id);
   return read(tx, ctx, id);
@@ -70,6 +100,7 @@ export async function updateProduct(
   await lockProduct(tx, productId);
   const data = {
     ...Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined)),
+    ...(patch.brand === undefined ? {} : { brand: await knownBrand(tx, patch.brand, productId) }),
     ...(releaseDate === undefined ? {} : { releaseDate: toDate(releaseDate) }),
   };
   await withUniqueSku(tx.product.update({ where: { id: productId }, data, select: { id: true } }));

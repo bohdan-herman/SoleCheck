@@ -1953,6 +1953,24 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /admin/brands:
+    get:
+      tags: [admin]
+      operationId: adminListBrands
+      summary: Все бренды каталога (AD7, AD8), включая архивные модели и модели без объявлений
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [brands]
+                properties:
+                  brands: { type: array, items: { type: string } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /admin/products/{productId}:
     parameters:
       - $ref: '#/components/parameters/ProductId'
