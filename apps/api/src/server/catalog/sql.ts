@@ -8,8 +8,9 @@ export function whereAll(conditions: readonly Prisma.Sql[]): Prisma.Sql {
 /** Longer searches do not get more precise, only more expensive. */
 const MAX_TERMS = 8;
 
-function escapeLike(term: string): string {
-  return term.replace(/[\\%_]/g, (char) => `\\${char}`);
+/** A LIKE pattern for text that contains `term` as it is written: `%` and `_` in it are only themselves. */
+export function containing(term: string): string {
+  return `%${term.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
 }
 
 /**
@@ -20,5 +21,5 @@ function escapeLike(term: string): string {
  */
 export function searchConditions(q: string): Prisma.Sql[] {
   const terms = [...new Set(q.toLowerCase().split(/\s+/))].filter((term) => term.length > 0);
-  return terms.slice(0, MAX_TERMS).map((term) => Prisma.sql`p.search_text like ${`%${escapeLike(term)}%`}`);
+  return terms.slice(0, MAX_TERMS).map((term) => Prisma.sql`p.search_text like ${containing(term)}`);
 }

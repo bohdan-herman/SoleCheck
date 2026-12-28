@@ -7,7 +7,7 @@ import { ApiError } from '../security/errors.ts';
  * account has. The password hash is never selected: `hasPassword` is a
  * filtered count.
  */
-const ME_SELECT = {
+export const ME_SELECT = {
   id: true,
   email: true,
   emailVerified: true,
@@ -31,7 +31,7 @@ type MeRow = {
   _count: { accounts: number };
 };
 
-function toMe(row: MeRow): Me {
+export function toMe(row: MeRow): Me {
   const providers = new Set<AuthProvider>();
   for (const { providerId } of row.accounts) {
     const provider = AuthProvider.safeParse(providerId);

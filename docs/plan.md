@@ -692,7 +692,7 @@
 
 ## M7. Аккаунт и админка (остальное)
 
-**M7.1 · Админ: AD5 Uživatelé и AD6 Uživatel a role** (0,5 д)
+[x] **M7.1 · Админ: AD5 Uživatelé и AD6 Uživatel a role** (0,5 д)
 - *Зависит от:* M3.7
 - *Файлы:* `server/admin/users.ts`, `app/admin/users/{index,[id]}.tsx`.
 - *Критерии:* поиск по email/имени обязателен (без полного списка); AD6 — `adminGetUser` с числом

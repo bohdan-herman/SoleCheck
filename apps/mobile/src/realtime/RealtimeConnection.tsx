@@ -29,7 +29,7 @@ function useInForeground(): boolean {
  */
 export function RealtimeConnection() {
   const client = useQueryClient();
-  const { state, withToken } = useSession();
+  const { state, user, refresh, withToken } = useSession();
   const online = useOnline();
   const inForeground = useInForeground();
   const token = state.status === 'signedIn' ? state.token : null;
@@ -42,6 +42,10 @@ export function RealtimeConnection() {
   const receive = useEffectEvent((event: ServerEvent) => {
     if (event.type === 'hello') void catchUp(client, visitor, withToken);
     else applyEvent(client, visitor, event);
+    // Only administrators have queues: somebody has changed our role (AD6).
+    if (event.type === 'badges' && user && (event.data.adminQueues !== null) !== (user.role === 'admin')) {
+      void refresh();
+    }
   });
 
   const isWanted = token !== null && online && inForeground;

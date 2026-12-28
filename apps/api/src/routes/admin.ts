@@ -3,12 +3,14 @@ import {
   AdminOrdersQuery,
   AdminPayoutsQuery,
   AdminReportsQuery,
+  AdminUsersQuery,
   AiCheck,
   AiReviewDecision,
   CancelOrderInput,
   DecidePayoutInput,
   ResolveReportInput,
   SetOrderStatusInput,
+  SetUserRoleInput,
 } from '@solecheck/contracts';
 import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../env.ts';
@@ -16,6 +18,7 @@ import { decideAiReview, getAiReview, listAiReviews } from '../server/admin/ai-r
 import { getAnyOrder, listAllOrders, setOrderStatus } from '../server/admin/orders.ts';
 import { decidePayout, getPayout, listPayouts, revealBankDetails } from '../server/admin/payouts.ts';
 import { getReport, listReports, resolveReport } from '../server/admin/reports.ts';
+import { getUser, listUsers, setUserRole } from '../server/admin/users.ts';
 import { actorOf, authOf, requireAuth } from '../server/auth/context.ts';
 import { requirePolicy } from '../server/auth/policies.ts';
 import type { DetailContext } from '../server/catalog/listing-detail.ts';
@@ -147,4 +150,25 @@ export const adminRoutes = new Hono<AppEnv>()
     const payout = await decidePayout(services.payouts(c.get('config')), request, input);
     services.defer(quietly('badges', () => deliverBadges(services.delivery, adminId)));
     return c.json(payout);
+  })
+  .get('/users', async (c) => {
+    const query = parseQuery(c, AdminUsersQuery);
+    return c.json(await asAdmin(c, (tx) => listUsers(tx, query)));
+  })
+  .get('/users/:userId', async (c) => {
+    const userId = resourceId(c.req.param('userId'));
+    return c.json(await asAdmin(c, (tx) => getUser(tx, userId)));
+  })
+  .put('/users/:userId/role', async (c) => {
+    const userId = resourceId(c.req.param('userId'));
+    const { role } = await parseJsonBody(c, SetUserRoleInput);
+    const services = c.get('services');
+    const { user, isChanged } = await setUserRole(services.prisma, {
+      adminId: authOf(c).userId,
+      userId,
+      role,
+    });
+    // The queues of the administration appear on the user's open devices, or disappear from them.
+    if (isChanged) services.defer(quietly('badges', () => deliverBadges(services.delivery, userId)));
+    return c.json(user);
   });

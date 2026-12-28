@@ -6,6 +6,8 @@ import {
   AdminAiReviewsPage,
   AdminReportItem,
   AdminReportsPage,
+  AdminUser,
+  AdminUsersPage,
   AiCheck,
   MessageReport,
   Order,
@@ -19,6 +21,7 @@ import {
   type ReportStatus,
   type ResolveReportInput,
   type SetOrderStatusInput,
+  type UserRole,
 } from '@solecheck/contracts';
 import { requestJson } from './client';
 
@@ -155,4 +158,30 @@ export function decidePayout(
     body,
     headers: { 'idempotency-key': key },
   });
+}
+
+export type UsersFilter = { q: string; onlyAdmins: boolean };
+
+/** Customers are searched for; without a search there are only the administrators. */
+export function fetchUsers(
+  token: string,
+  { q, onlyAdmins }: UsersFilter,
+  cursor: string | null,
+): Promise<AdminUsersPage> {
+  const params = new URLSearchParams({
+    ...(q === '' ? {} : { q }),
+    ...(onlyAdmins ? { role: 'admin' } : {}),
+    ...(cursor === null ? {} : { cursor }),
+  });
+  return requestJson(`/admin/users?${params.toString()}`, AdminUsersPage, { token });
+}
+
+const userPath = (id: string) => `/admin/users/${encodeURIComponent(id)}`;
+
+export function fetchUser(token: string, id: string): Promise<AdminUser> {
+  return requestJson(userPath(id), AdminUser, { token });
+}
+
+export function setUserRole(token: string, id: string, role: UserRole): Promise<AdminUser> {
+  return requestJson(`${userPath(id)}/role`, AdminUser, { method: 'PUT', token, body: { role } });
 }

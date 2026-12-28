@@ -38,11 +38,14 @@ export function parseQuery<S extends z.ZodType>(
   return parseInput(schema, input);
 }
 
-/** An id from the path; anything but a UUID cannot exist, so it answers 404 like a missing row. */
+/**
+ * An id from the path, as Postgres writes it: compared with another id, capitals must not make it a different one.
+ * Anything but a UUID cannot exist, so it answers 404 like a missing row.
+ */
 export function resourceId(value: string): string {
   const id = z.uuid().safeParse(value);
   if (!id.success) throw new ApiError(404, 'not_found');
-  return id.data;
+  return id.data.toLowerCase();
 }
 
 /** A JSON body; an empty body counts as `{}` when the operation's body is optional. */

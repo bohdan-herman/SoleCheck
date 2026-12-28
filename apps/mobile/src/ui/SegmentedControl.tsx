@@ -13,11 +13,19 @@ type Props<T extends string> = {
   onChange: (value: T) => void;
   /** What the choice is about, for screen readers. */
   label: string;
+  disabled?: boolean;
   testID?: string;
 };
 
 /** design.md § 8.13: one of a few, always visible. */
-export function SegmentedControl<T extends string>({ options, value, onChange, label, testID }: Props<T>) {
+export function SegmentedControl<T extends string>({
+  options,
+  value,
+  onChange,
+  label,
+  disabled = false,
+  testID,
+}: Props<T>) {
   const { colors, scheme } = useUiTheme();
   return (
     <View
@@ -38,7 +46,8 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
             key={option.value}
             accessibilityRole="radio"
             accessibilityLabel={option.label}
-            accessibilityState={{ checked: selected }}
+            accessibilityState={{ checked: selected, disabled }}
+            disabled={disabled}
             hitSlop={{ top: slopFor(HEIGHT), bottom: slopFor(HEIGHT) }}
             onPress={() => {
               if (!selected) onChange(option.value);
@@ -57,7 +66,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
                 : {}),
             }}
           >
-            <Text variant="buttonSmall" tone={selected ? 'primary' : 'secondary'}>
+            <Text variant="buttonSmall" tone={disabled ? 'tertiary' : selected ? 'primary' : 'secondary'}>
               {option.label}
             </Text>
           </Pressable>

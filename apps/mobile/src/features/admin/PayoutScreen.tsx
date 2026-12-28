@@ -10,23 +10,13 @@ import { BottomBar } from '../../ui/BottomBar';
 import { Button } from '../../ui/Button';
 import { Copyable } from '../../ui/Copyable';
 import { DetailFrame } from '../../ui/DetailFrame';
+import { Fact } from '../../ui/Fact';
 import { Section } from '../../ui/Section';
 import { Text } from '../../ui/Text';
 import { useToast } from '../../ui/Toast';
 import { momentOf } from '../orders/status';
 import { masked, PAYOUT_STATUS } from '../wallet/status';
 import { useBankDetails, usePayout, usePayoutDecision } from './usePayouts';
-
-function Fact({ label, value }: { label: string; value: string }) {
-  return (
-    <View accessible>
-      <Text variant="footnote" tone="secondary">
-        {label}
-      </Text>
-      <Text>{value}</Text>
-    </View>
-  );
-}
 
 /** The number itself only after a tap, which the server writes down. */
 function BankAccount({ payout: { id, ibanLast4, accountHolder } }: { payout: AdminPayout }) {

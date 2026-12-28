@@ -1,3 +1,8 @@
+/** «12. 3. 2026». */
+export function formatDate(date: Date): string {
+  return `${date.getDate()}. ${date.getMonth() + 1}. ${date.getFullYear()}`;
+}
+
 /** «12. 3.» this year, «12. 3. 2025» otherwise (design.md § 11.1), in the device's time zone. */
 export function formatDay(date: Date, now: Date): string {
   const day = `${date.getDate()}. ${date.getMonth() + 1}.`;

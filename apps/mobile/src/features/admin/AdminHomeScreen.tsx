@@ -41,6 +41,13 @@ export function AdminHomeScreen() {
             router.push('/admin/orders');
           }}
         />
+        <ListRow
+          testID="admin-users"
+          label="Uživatelé"
+          onPress={() => {
+            router.push('/admin/users');
+          }}
+        />
       </View>
     </TitledScreen>
   );

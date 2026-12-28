@@ -214,7 +214,8 @@ enum PayoutStatus {
 // 5.1 users and 5.2 Better Auth tables
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// SQL: unique index on lower(email) WHERE deleted_at IS NULL; CHECK name length 2–100.
+/// SQL: unique index on lower(email) WHERE deleted_at IS NULL; CHECK name length 2–100;
+/// partial index (created_at DESC, id DESC) WHERE role = 'admin' (0017).
 model User {
   id              String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
   email           String    @db.VarChar(255)
@@ -251,6 +252,7 @@ model User {
   idempotencyKeys       IdempotencyKey[]
   auditLog              AuditLog[]
 
+  @@index([createdAt(sort: Desc), id(sort: Desc)], map: "users_newest_idx")
   @@map("users")
 }
 

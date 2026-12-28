@@ -29,7 +29,7 @@ export type Session = {
   acknowledgeExpiry(): void;
   setUser(user: Me): void;
   /** Reloads the profile; a 401 expires the session. */
-  refresh(): Promise<void>;
+  refresh: () => Promise<void>;
   /** Runs a request with the token; a 401 expires the session and rethrows. */
   withToken: <T>(request: (token: string) => Promise<T>) => Promise<T>;
 };

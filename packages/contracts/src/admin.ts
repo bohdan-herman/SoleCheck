@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { Me } from './auth.ts';
 import { Message, MessageReport } from './chat.ts';
-import { Cursor, cursorPage, Limit, PayoutStatus, ReportStatus, Uuid } from './common.ts';
+import { Cursor, cursorPage, Limit, PayoutStatus, ReportStatus, UserRole, Uuid } from './common.ts';
 import { freeText, listParam } from './query.ts';
 import { AiCardDefect, AiCheck, ListingDetail, PublicUser } from './listings.ts';
 import { Payout } from './wallet.ts';
@@ -110,3 +111,44 @@ export const DecidePayoutInput = z.discriminatedUnion('action', [
   }),
 ]);
 export type DecidePayoutInput = z.input<typeof DecidePayoutInput>;
+
+export const USER_SEARCH_MIN = 2;
+
+/**
+ * `GET /admin/users`, parsed from the URL. Customers are only ever searched
+ * for, never listed; the administrators are few and may be (plan.md M7.1).
+ */
+export const AdminUsersQuery = z
+  .object({
+    /** NUL characters go first: Postgres cannot even compare them. */
+    q: z
+      .string()
+      .transform((text) => text.replaceAll('\0', '').trim())
+      .pipe(z.string().min(USER_SEARCH_MIN).max(100))
+      .optional(),
+    role: UserRole.optional(),
+    cursor: Cursor.optional(),
+    limit: Limit,
+  })
+  .refine(({ q, role }) => q !== undefined || role === 'admin', {
+    path: ['q'],
+    error: 'search for an e-mail or a name',
+  });
+export type AdminUsersQuery = z.output<typeof AdminUsersQuery>;
+
+/** api.yaml `AdminUser`. The counts come only with one user, not in a list. */
+export const AdminUser = Me.extend({
+  /** A deleted account has an address no mail can go to (architecture.md § 10.5), and it is not a valid one. */
+  email: z.string(),
+  deletedAt: z.iso.datetime({ offset: true }).nullable(),
+  listingsCount: z.number().int().nonnegative().optional(),
+  ordersCount: z.number().int().nonnegative().optional(),
+});
+export type AdminUser = z.infer<typeof AdminUser>;
+
+export const AdminUsersPage = cursorPage(AdminUser);
+export type AdminUsersPage = z.infer<typeof AdminUsersPage>;
+
+/** `PUT /admin/users/{id}/role`. */
+export const SetUserRoleInput = z.strictObject({ role: UserRole });
+export type SetUserRoleInput = z.infer<typeof SetUserRoleInput>;
