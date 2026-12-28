@@ -37,7 +37,9 @@
       "binding": "HYPERDRIVE",
       "id": "00000000000000000000000000000000",
       // Local Docker Postgres (docker-compose.yml) for `wrangler dev` and the integration tests; local-only test credentials.
-      "localConnectionString": "postgresql://solecheck_app:solecheck_app_local@localhost:56532/solecheck",
+      // Not `localhost`: that is ::1 first, where nothing listens, and the port is in the ephemeral range of macOS.
+      // One connection in 16 384 then gets this very port as its own and hangs talking to itself (P2028).
+      "localConnectionString": "postgresql://solecheck_app:solecheck_app_local@127.0.0.1:56532/solecheck",
     },
   ],
 
@@ -139,7 +141,7 @@
           // Hyperdrive config `solecheck-preview` (Neon branch dev, caching off) — placeholder id:
           // the author creates it in the dashboard (spike S1), then the real id goes here.
           "id": "00000000000000000000000000000000",
-          "localConnectionString": "postgresql://solecheck_app:solecheck_app_local@localhost:56532/solecheck",
+          "localConnectionString": "postgresql://solecheck_app:solecheck_app_local@127.0.0.1:56532/solecheck",
         },
       ],
       // Created (EU jurisdiction).

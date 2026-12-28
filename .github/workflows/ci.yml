@@ -14,8 +14,8 @@ concurrency:
 
 env:
   # Local Docker Postgres from docker-compose.yml (test-only values, never a real database).
-  DATABASE_URL: postgresql://solecheck_owner:solecheck_owner_local@localhost:56532/solecheck
-  SHADOW_DATABASE_URL: postgresql://solecheck_owner:solecheck_owner_local@localhost:56532/solecheck_shadow
+  DATABASE_URL: postgresql://solecheck_owner:solecheck_owner_local@127.0.0.1:56532/solecheck
+  SHADOW_DATABASE_URL: postgresql://solecheck_owner:solecheck_owner_local@127.0.0.1:56532/solecheck_shadow
   APP_ENV: development
   WRANGLER_SEND_METRICS: 'false'
   EXPO_NO_TELEMETRY: '1'

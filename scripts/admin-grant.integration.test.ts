@@ -8,7 +8,7 @@ import { AdminGrantRefused, grantAdmin } from './admin-role.ts';
 /** plan.md M1.7 against the local Docker Postgres. */
 const OWNER = process.env.DATABASE_URL ?? '';
 // The Worker's runtime role (local-only credentials of docker-compose / wrangler.jsonc).
-const RUNTIME = 'postgresql://solecheck_app:solecheck_app_local@localhost:56532/solecheck';
+const RUNTIME = 'postgresql://solecheck_app:solecheck_app_local@127.0.0.1:56532/solecheck';
 const SCRIPT = join(import.meta.dirname, 'admin-grant.ts');
 
 function runScript(args: string[], env: Record<string, string>) {

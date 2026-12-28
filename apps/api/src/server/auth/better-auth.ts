@@ -8,6 +8,7 @@ import { systemScopedClient } from '../db/system-client.ts';
 import { passwordResetCodeMail, verificationCodeMail } from '../notify/mail-templates.ts';
 import type { Mailer } from '../notify/mailer.ts';
 import { hashIp } from '../security/client-ip.ts';
+import { errorCodeOf } from '../security/error-code.ts';
 import { log } from '../security/log.ts';
 import { googleConfigured, type AuthConfig } from './config.ts';
 import { hmacBase64Url } from './tokens.ts';
@@ -45,9 +46,11 @@ export function createAuth(
   onGoogleIdentity: (identity: GoogleIdentity) => void,
 ) {
   // The library's messages can quote an e-mail (e.g. a sign-up for an existing
-  // address); only the level reaches our allow-list logger.
-  const logLevel = (level: string) => {
-    if (level === 'error' || level === 'warn') log(level, { event: 'auth_library', reason: level });
+  // address); only the level and the codes of an error reach our allow-list logger.
+  const logLevel = (level: string, _message: string, ...details: unknown[]) => {
+    if (level !== 'error' && level !== 'warn') return;
+    const errorCode = details.map(errorCodeOf).find((code) => code !== undefined);
+    log(level, { event: 'auth_library', reason: level, errorCode });
   };
 
   return betterAuth({

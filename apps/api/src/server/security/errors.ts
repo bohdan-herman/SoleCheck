@@ -8,6 +8,7 @@ import type { Context, ErrorHandler, NotFoundHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { AppEnv } from '../../env.ts';
+import { errorCodeOf } from './error-code.ts';
 import { log } from './log.ts';
 
 /** An expected failure with a stable code (api.yaml `Error`); the message is safe to show. */
@@ -63,13 +64,13 @@ export const onError: ErrorHandler<AppEnv> = (err, c) => {
     const code = CODE_BY_STATUS[err.status];
     if (code) return errorResponse(c, err.status, code);
   }
-  // Unexpected: log the error class and code only. Messages can carry row data
+  // Unexpected: log the error class and the codes only. Messages can carry row data
   // (e.g. Postgres constraint details), and stack traces never leave the server.
   log('error', {
     event: 'unhandled_error',
     requestId: c.get('requestId'),
     errorName: err.name,
-    errorCode: 'code' in err && typeof err.code === 'string' ? err.code : undefined,
+    errorCode: errorCodeOf(err),
   });
   return errorResponse(c, 500, 'internal_error');
 };
