@@ -4,6 +4,7 @@ import { Email, PersonName, Phone } from './auth.ts';
 import { PaymentIntentStatus, ShippingMethod, Uuid } from './common.ts';
 import { ListingCard, PublicUser } from './listings.ts';
 import { Order } from './orders.ts';
+import { boolParam } from './query.ts';
 
 const Czk = z.number().int();
 
@@ -81,6 +82,10 @@ export const Payment = z.object({
   createdAt: z.iso.datetime(),
 });
 export type Payment = z.infer<typeof Payment>;
+
+/** `GET /payments/{id}`: `verify` asks Stripe even about a payment that has just begun. */
+export const GetPaymentQuery = z.strictObject({ verify: boolParam.default(false) });
+export type GetPaymentQuery = z.infer<typeof GetPaymentQuery>;
 
 export const CheckoutSession = z.object({
   payment: Payment,

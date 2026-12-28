@@ -46,6 +46,9 @@ let checkouts: Request[];
 let cancels: number;
 let onCheckout: Reply;
 let onCancel: Reply;
+/** What Stripe says about the payment when the sheet has failed. */
+let onVerify: Reply;
+let verified: string[];
 
 beforeEach(async () => {
   resetMock();
@@ -62,6 +65,8 @@ beforeEach(async () => {
   cancels = 0;
   onCheckout = () => json(201, sessionOf(QUOTE));
   onCancel = () => json(200, paymentOf({ status: 'canceled' }));
+  onVerify = () => json(200, paymentOf());
+  verified = [];
 });
 afterEach(() => {
   jest.useRealTimers();
@@ -78,6 +83,10 @@ async function openPayment() {
     if (path.endsWith('/cancel')) {
       cancels += 1;
       return onCancel();
+    }
+    if (path.includes(`/payments/${PAYMENT_ID}`)) {
+      verified.push(path);
+      return onVerify();
     }
     checkouts.push({
       key: new Headers(init?.headers).get('idempotency-key'),
@@ -193,15 +202,60 @@ describe('a closed sheet (N1)', () => {
     expect(mockRouter.replace).toHaveBeenCalledWith(RESULT);
   });
 
-  it('says when the sheet itself has failed', async () => {
+  it.each([
+    ['nothing has been paid', () => json(200, paymentOf())],
+    ['nobody can say', () => Promise.reject(new TypeError('offline'))],
+    ['the server is down', () => apiError(500, 'internal_error')],
+  ] as [string, Reply][])('says that the sheet has failed when %s', async (_name, reply) => {
+    onVerify = reply;
     presentPaymentSheet.mockResolvedValueOnce({ error: { code: 'Failed', message: 'secret detail' } });
     await openPayment();
     await pay();
+    expect(verified).toHaveLength(1);
+    expect(mockRouter.replace).not.toHaveBeenCalled();
     expect(screen.getByTestId('payment-error')).toHaveTextContent(
       'Platbu se nepodařilo dokončit. Zkuste to znovu.',
     );
     expect(screen.queryByText(/secret detail/)).toBeNull();
     expect(screen.getByTestId('reservation')).toBeOnTheScreen();
+  });
+});
+
+describe('a sheet that fails after the money has moved', () => {
+  const failures: [string, () => void][] = [
+    ['fails', () => presentPaymentSheet.mockResolvedValue({ error: { code: 'Failed', message: '' } })],
+    ['throws', () => presentPaymentSheet.mockRejectedValue(new Error('native'))],
+    // Stripe does not prepare the sheet for an intent that is paid already.
+    [
+      'cannot be prepared',
+      () => initPaymentSheet.mockResolvedValue({ error: { code: 'Failed', message: '' } }),
+    ],
+  ];
+  it.each(failures)('leads to K5 when it %s', async (_name, fail) => {
+    fail();
+    onVerify = () => json(200, paymentOf({ status: 'succeeded' }));
+    await openPayment();
+    await pay();
+    expect(mockRouter.replace).toHaveBeenCalledWith(RESULT);
+    expect(verified[0]).toContain(`/payments/${PAYMENT_ID}?verify=true`);
+    expect(screen.queryByTestId('payment-error')).toBeNull();
+  });
+
+  it('finds out with the next try when the connection was down', async () => {
+    presentPaymentSheet.mockResolvedValue({ error: { code: 'Failed', message: '' } });
+    onVerify = () => Promise.reject(new TypeError('offline'));
+    await openPayment();
+    await pay();
+    expect(screen.getByTestId('payment-error')).toBeOnTheScreen();
+    onVerify = () => json(200, paymentOf({ status: 'processing' }));
+    await pay();
+    expect(checkouts).toHaveLength(1);
+    expect(mockRouter.replace).toHaveBeenCalledWith(RESULT);
+  });
+
+  it('asks nothing when the buyer has only closed it', async () => {
+    await reserved();
+    expect(verified).toEqual([]);
   });
 });
 

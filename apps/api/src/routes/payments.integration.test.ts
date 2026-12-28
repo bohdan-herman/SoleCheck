@@ -116,6 +116,18 @@ describe('GET /payments/{id}', () => {
     expect(stripe.calls.length).toBe(after);
   });
 
+  it('asks Stripe at once when told to verify', async () => {
+    const { payment } = await bought(buyer.token, [await pair()]);
+    const verify = (query: string) =>
+      apiJson(`/payments/${payment.id}?verify=${query}`, undefined, { token: buyer.token });
+    stripe.move(payment.id, 'succeeded');
+    expect(Payment.parse(await (await verify('false')).json()).status).toBe('requires_payment');
+    const res = await verify('true');
+    expect(Payment.parse(await bodyOf(res, 'get', '/payments/{paymentId}')).status).toBe('succeeded');
+    expect(await summary(payment.id)).toEqual(SOLD);
+    expect((await verify('nonsense')).status).toBe(400);
+  });
+
   it.each([
     ['succeeded', SOLD],
     ['processing', { payment: 'processing', orders: ['new/pending/null'], listings: ['active/true'] }],

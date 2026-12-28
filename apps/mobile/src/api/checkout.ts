@@ -35,6 +35,14 @@ export function fetchPayment(token: string, paymentId: string): Promise<Payment>
   return requestJson(`/payments/${paymentId}`, Payment, { token });
 }
 
+/** `GET /payments/{id}` that always asks Stripe, also in the first seconds of a payment. */
+export function verifyPayment(token: string, paymentId: string): Promise<Payment> {
+  return requestJson(`/payments/${paymentId}?verify=true`, Payment, {
+    token,
+    timeoutMs: CHECKOUT_TIMEOUT_MS,
+  });
+}
+
 export function cancelPayment(token: string, paymentId: string): Promise<Payment> {
   return requestJson(`/payments/${paymentId}/cancel`, Payment, {
     method: 'POST',

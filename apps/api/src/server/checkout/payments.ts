@@ -30,18 +30,22 @@ async function reconcile(deps: () => PaymentDeps, intentId: string): Promise<voi
   }
 }
 
-/** `GET /payments/{id}`: the app polls it after the PaymentSheet, so it must not wait for a late webhook. */
+/**
+ * `GET /payments/{id}`: the app polls it after the PaymentSheet, so it must
+ * not wait for a late webhook. With `verify` a fresh status is no answer: the
+ * sheet has failed, and only Stripe knows whether the card was charged.
+ */
 export async function getPayment(
   prisma: AppPrismaClient,
   deps: () => PaymentDeps,
   buyer: UserActor,
-  id: string,
+  { id, verify }: { id: string; verify: boolean },
 ): Promise<Payment> {
   const payment = await readOwn(prisma, buyer, id);
   const { status, stripePaymentIntentId, updatedAt } = payment;
   const isUnfinished = status === 'requires_payment' || status === 'processing';
-  const isFresh = Date.now() - updatedAt.getTime() < TRUST_STATUS_MS;
-  if (!isUnfinished || isFresh || stripePaymentIntentId === null) return toPayment(payment);
+  const isTrusted = !verify && Date.now() - updatedAt.getTime() < TRUST_STATUS_MS;
+  if (!isUnfinished || isTrusted || stripePaymentIntentId === null) return toPayment(payment);
   await reconcile(deps, stripePaymentIntentId);
   return toPayment(await readOwn(prisma, buyer, id));
 }

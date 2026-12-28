@@ -871,6 +871,8 @@ administrátor SoleCheck. Odesílatel se o nahlášení nedozví.»; `Button dan
   změnila»); `own_listing` → то же; `payment_provider_error` → `Banner danger` «Platební brána teď
   neodpovídá. Nic jsme vám nestrhli, zkuste to za chvíli.»; `rate_limited` → «Zkuste to za chvíli»;
   `email_not_verified` → A6. Отказ карты показывает сам PaymentSheet.
+- **Ошибка PaymentSheet** → `GET /payments/{id}?verify=true`: оплата уже прошла или идёт → K5; иначе `Banner
+  danger` «Platbu se nepodařilo dokončit. Zkuste to znovu.», резерв остаётся.
 
 #### K5 Výsledek platby
 - Опрос `GET /payments/{id}` до 30 s.

@@ -3,7 +3,7 @@ import * as Crypto from 'expo-crypto';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Alert } from 'react-native';
-import { cancelPayment, createCheckout } from '../../api/checkout';
+import { cancelPayment, createCheckout, verifyPayment } from '../../api/checkout';
 import { ApiError } from '../../api/client';
 import { readStripeKey } from '../../api/config';
 import { errorNotice, type Notice } from '../../api/error-notice';
@@ -121,6 +121,21 @@ export function usePayment() {
     }
   }
 
+  /**
+   * The sheet may fail after the card has been charged, when the connection
+   * breaks on the way back from the bank, and it fails again for a payment
+   * that is already paid. So Stripe is asked before the buyer reads that
+   * nothing has happened. No answer changes nothing: the next try asks again.
+   */
+  async function hasMovedOn(paymentId: string): Promise<boolean> {
+    try {
+      const { status } = await session.withToken((token) => verifyPayment(token, paymentId));
+      return status !== 'requires_payment';
+    } catch {
+      return false;
+    }
+  }
+
   const pay = (purchase: Purchase) =>
     exclusively('paying', async () => {
       // Without a key the sheet could not open, and the pairs would be reserved for nothing.
@@ -138,11 +153,12 @@ export function usePayment() {
       // A repeated request may find that the payment has ended in the meantime.
       const outcome =
         checkout.payment.status === 'requires_payment'
-          ? // A native module that throws has not taken any money either: the pairs stay reserved.
+          ? // A native module that throws says as little about the money as one that has failed.
             await openSheet(checkout.stripe).catch(() => 'failed' as const)
           : 'paid';
-      if (outcome === 'paid') showResult(resultOf(checkout));
-      else if (outcome === 'failed') setNotice(NOT_FINISHED);
+      if (outcome === 'closed') return;
+      if (outcome === 'paid' || (await hasMovedOn(checkout.payment.id))) showResult(resultOf(checkout));
+      else setNotice(NOT_FINISHED);
     });
 
   /** True when the pairs are free again. When Stripe has the money after all, K5 takes over. */

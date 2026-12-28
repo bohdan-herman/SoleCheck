@@ -1347,12 +1347,21 @@ paths:
       tags: [checkout]
       operationId: getPayment
       summary: Статус платежа (опрос после PaymentSheet; при необходимости сверяется со Stripe)
+      description: |
+        Первые 10 с после изменения платежа отвечает статус из БД, позже незавершённый платёж сверяется со Stripe.
+        `verify=true` сверяет сразу: приложение спрашивает так, когда PaymentSheet завершился ошибкой, а карта
+        могла быть уже списана. Stripe не ответил → статус из БД.
+      parameters:
+        - name: verify
+          in: query
+          schema: { type: boolean, default: false }
       responses:
         '200':
           description: OK
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Payment' }
+        '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
