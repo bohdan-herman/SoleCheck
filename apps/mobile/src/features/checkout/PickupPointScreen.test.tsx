@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import type { ShippingMethod } from '@solecheck/contracts';
 import { act, fireEvent, screen } from '@testing-library/react-native';
+import { Linking } from 'react-native';
+import type { WebViewProps } from 'react-native-webview';
+import { createOnShouldStartLoadWithRequest } from 'react-native-webview/lib/WebViewShared';
+import type { ShouldStartLoadRequestEvent } from 'react-native-webview/lib/WebViewTypes';
 import { resetMock } from '../../../__mocks__/expo-secure-store';
 import { saveToken } from '../../auth/token-store';
 import { useCheckout } from '../../state/checkout';
@@ -26,12 +30,15 @@ beforeEach(async () => {
 });
 afterEach(() => {
   jest.useRealTimers();
+  jest.restoreAllMocks();
 });
 
 async function openPoint(method: ShippingMethod) {
   useCheckout.getState().setMethod(method);
   await renderWithProviders(<PickupPointScreen />);
 }
+const BY_HAND = 'Zadejte adresu výdejního místa ručně.';
+const NO_MAP = `Mapu se nepodařilo načíst. ${BY_HAND}`;
 const press = (id: string) => fireEvent.press(screen.getByTestId(id));
 const widget = () => screen.getByTestId('pickup-widget');
 const send = (message: unknown, url = `${PAGE_ORIGIN}/`) =>
@@ -58,20 +65,45 @@ describe('K3 Výdejní místo', () => {
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
   });
 
-  it('is closed in: a narrow whitelist, no other pages and nothing of the session', async () => {
+  it('is closed in: no new windows and nothing of the session', async () => {
     await openPoint('balikovna');
-    const { originWhitelist, setSupportMultipleWindows, source, onShouldStartLoadWithRequest } = widget()
-      .props as {
-      originWhitelist: string[];
+    const { setSupportMultipleWindows, source } = widget().props as {
       setSupportMultipleWindows: boolean;
       source: { html: string };
-      onShouldStartLoadWithRequest: (request: { url: string }) => boolean;
     };
-    expect(originWhitelist).toEqual([PAGE_ORIGIN, 'https://b2c.cpost.cz']);
     expect(setSupportMultipleWindows).toBe(false);
-    expect(onShouldStartLoadWithRequest({ url: 'https://example.com/' })).toBe(false);
     expect(source.html).not.toContain('token-secret');
     expect(source.html).not.toContain(ME.email);
+  });
+
+  it.each([
+    ['https://b2c.cpost.cz/locations/?type=BALIKOVNY', true],
+    ['about:srcdoc', true],
+    ['https://example.com/', false],
+    ['http://b2c.cpost.cz/', false],
+    ['tel:123', false],
+    ['intent://scan/#Intent;end', false],
+    ['market://details?id=x', false],
+    ['javascript:alert(1)', false],
+    ['data:text/html,x', false],
+  ])('%s loads: %s, and never opens another app', async (url, isLoaded) => {
+    const canOpen = jest.spyOn(Linking, 'canOpenURL').mockResolvedValue(true);
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    await openPoint('balikovna');
+    const { originWhitelist, onShouldStartLoadWithRequest } = widget().props as WebViewProps;
+    const load = jest.fn();
+    // The gate of the library itself: what its whitelist refuses, it gives to the system.
+    createOnShouldStartLoadWithRequest(
+      load,
+      originWhitelist ?? [],
+      onShouldStartLoadWithRequest,
+    )({
+      nativeEvent: { url, lockIdentifier: 1 },
+    } as ShouldStartLoadRequestEvent);
+    await act(() => Promise.resolve());
+    expect(load).toHaveBeenCalledWith(isLoaded, url, 1);
+    expect(canOpen).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
   });
 
   it.each(['error', 'renderProcessGone', 'contentProcessDidTerminate'])(
@@ -80,6 +112,7 @@ describe('K3 Výdejní místo', () => {
       await openPoint('balikovna');
       await fireEvent(widget(), event, {});
       expect(screen.getByTestId('pickup-manual')).toBeOnTheScreen();
+      expect(screen.getByText(NO_MAP)).toBeOnTheScreen();
     },
   );
 
@@ -96,11 +129,17 @@ describe('K3 Výdejní místo', () => {
     expect(screen.getByTestId('pickup-manual')).toBeOnTheScreen();
   });
 
+  it('blames no map when the buyer prefers to type', async () => {
+    await openPoint('balikovna');
+    await press('pickup-by-hand');
+    expect(screen.getByText(BY_HAND)).toBeOnTheScreen();
+    expect(screen.queryByText(/Mapu se nepodařilo/)).toBeNull();
+  });
+
   it.each(['ppl', 'zasilkovna'] as const)('is typed in for %s without a widget', async (method) => {
     await openPoint(method);
-    expect(
-      screen.getByText('Mapu se nepodařilo načíst. Zadejte adresu výdejního místa ručně.'),
-    ).toBeOnTheScreen();
+    expect(screen.getByText(BY_HAND)).toBeOnTheScreen();
+    expect(screen.queryByText(/Mapu se nepodařilo/)).toBeNull();
     await fireEvent.changeText(screen.getByTestId('pickup-label'), 'Box');
     await press('pickup-use');
     expect(screen.getByText('Zadejte název a adresu výdejního místa.')).toBeOnTheScreen();

@@ -20,8 +20,17 @@ import { widgetOf } from './widget-message';
 const Label = ShippingSelection.shape.pointLabel;
 const MAX_LENGTH = 300;
 
-/** The way around a widget that does not work (D2-5). */
-function ManualPoint({ initial, onPick }: { initial: string; onPick: (point: PickupPoint) => void }) {
+const BY_HAND = 'Zadejte adresu výdejního místa ručně.';
+
+type ManualPointProps = {
+  initial: string;
+  /** There was a map and it broke; without this the text speaks of no map at all. */
+  isMapBroken: boolean;
+  onPick: (point: PickupPoint) => void;
+};
+
+/** For a carrier without a widget, one that does not work, or a buyer who would rather type (D2-5). */
+function ManualPoint({ initial, isMapBroken, onPick }: ManualPointProps) {
   const [text, setText] = useState(initial);
   const [isChecked, setChecked] = useState(false);
   // Written on several lines, printed on one.
@@ -33,7 +42,7 @@ function ManualPoint({ initial, onPick }: { initial: string; onPick: (point: Pic
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: layout.gutter, gap: spacing[4] }}
       >
-        <Banner tone="info" text="Mapu se nepodařilo načíst. Zadejte adresu výdejního místa ručně." />
+        <Banner tone="info" text={isMapBroken ? `Mapu se nepodařilo načíst. ${BY_HAND}` : BY_HAND} />
         <Input
           testID="pickup-label"
           label="Název a adresa výdejního místa"
@@ -63,7 +72,7 @@ export function PickupPointScreen() {
   const router = useRouter();
   const { method, point, set } = useCheckout();
   const widget = method === null ? null : widgetOf(method);
-  const [isManual, setManual] = useState(false);
+  const [withoutMap, setWithoutMap] = useState<'broken' | 'chosen' | null>(null);
   if (method === null) return <Redirect href="/cart" />;
   const pick = (chosen: PickupPoint) => {
     set({ point: chosen });
@@ -97,9 +106,10 @@ export function PickupPointScreen() {
           </Text>
         </View>
       </View>
-      {widget === null || isManual ? (
+      {widget === null || withoutMap !== null ? (
         <ManualPoint
           initial={point !== null && point.pointId === null ? point.pointLabel : ''}
+          isMapBroken={withoutMap === 'broken'}
           onPick={pick}
         />
       ) : (
@@ -112,7 +122,7 @@ export function PickupPointScreen() {
               else router.back();
             }}
             onFail={() => {
-              setManual(true);
+              setWithoutMap('broken');
             }}
           />
           <View style={{ alignItems: 'center' }}>
@@ -120,7 +130,7 @@ export function PickupPointScreen() {
               testID="pickup-by-hand"
               label="Zadat adresu ručně"
               onPress={() => {
-                setManual(true);
+                setWithoutMap('chosen');
               }}
             />
           </View>

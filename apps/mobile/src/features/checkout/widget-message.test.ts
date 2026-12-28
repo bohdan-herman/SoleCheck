@@ -65,6 +65,9 @@ describe('the page around the widget', () => {
     ['https://example.com/', false],
     ['intent://scan/#Intent;end', false],
     ['tel:123', false],
+    ['market://details?id=x', false],
+    ['javascript:alert(1)', false],
+    ['data:text/html,x', false],
   ])('%s may open: %s', (url, expected) => {
     expect(mayNavigate(widget, url)).toBe(expected);
   });

@@ -41,7 +41,9 @@ export function PickupPointWebView({ method, widget, onMessage, onFail }: Props)
       <WebView
         testID="pickup-widget"
         source={{ html: widgetPage(widget), baseUrl: `${PAGE_ORIGIN}/` }}
-        originWhitelist={[PAGE_ORIGIN, widget.origin]}
+        // Not a hole: what this list refuses, the library hands to the system (`Linking.openURL`), which would open a
+        // browser or a phone call without a tap. With `*` everything comes to `mayNavigate`, and a no is a no.
+        originWhitelist={['*']}
         onShouldStartLoadWithRequest={({ url }) => mayNavigate(widget, url)}
         // Otherwise a link to a new window would open past the check above.
         setSupportMultipleWindows={false}

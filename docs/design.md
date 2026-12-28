@@ -847,8 +847,9 @@ administrátor SoleCheck. Odesílatel se o nahlášení nedozví.»; `Button dan
 #### K3 Výdejní místo (fullScreenModal)
 - Шапка «×» + «Výdejní místo · {dopravce}». Виджет перевозчика в `react-native-webview`, выбор приходит
   через `postMessage` → `pointId` + `pointLabel`.
-- Загрузка — скелетон; ошибка или таймаут 15 s, а также PPL/Balíkovna без ключа виджета → **ручной ввод**
-  (D11): `Banner info` «Mapu se nepodařilo načíst. Zadejte adresu výdejního místa ručně.» + `TextArea`
+- Загрузка — скелетон; ошибка или таймаут 15 s, нет виджета (PPL, Zásilkovna без ключа) или «Zadat adresu
+  ručně» под картой → **ручной ввод** (D11): `Banner info` «Zadejte adresu výdejního místa ručně.», а если
+  карта была и не загрузилась — «Mapu se nepodařilo načíst. Zadejte adresu výdejního místa ručně.»; `TextArea`
   «Název a adresa výdejního místa» (5–300 символов, пример «Z-BOX Praha 6, Evropská 120») + «Použít toto
   místo» (`pointId = null`). Отказ геолокации — виджет работает через поиск «Zadejte město nebo PSČ».
 

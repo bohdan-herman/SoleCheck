@@ -562,7 +562,7 @@
   `src/features/checkout/{PickupPointWebView.tsx,widget-message.ts}`, `StripeProvider` в `app/_layout.tsx`.
 - *Критерии:* K2 — один перевозчик (Zásilkovna / PPL / Balíkovna, 100 Kč) и один пункт на всё
   оформление, контакт (имя, телефон +420, email, «Uložit do profilu» → `PATCH /me`); K3 — официальный
-  виджет в WebView, сообщение `postMessage` проверяется zod-схемой и `originWhitelist`; при ошибке
+  виджет в WebView, сообщение `postMessage` проверяется zod-схемой и по странице-источнику; при ошибке
   виджета PPL/Balíkovna — ручной ввод адреса пункта (D2-5); K4 — PaymentSheet только карта, локаль
   `cs`, `urlScheme` для 3DS в Expo Go и в сборке; 409 → Alert «Jeden z párů mezitím koupil někdo
   jiný» → K1; **закрытие PaymentSheet резерв не снимает** (design N1): остаёмся на K4 с таймером до

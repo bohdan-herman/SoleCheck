@@ -909,7 +909,9 @@ sequenceDiagram
   (K2/K3); выбор копируется во все заказы оформления. Каждый заказ = 100 Kč доставки, итог
   «Doprava 2 × 100 Kč». Виджет пункта в WebView передаёт `{pointId, pointLabel}` в приложение через
   `window.ReactNativeWebView.postMessage`; приложение проверяет форму сообщения zod-схемой и
-  принимает его только со страницы виджета (`originWhitelist`). Ручной ввод: `pointId = null`.
+  принимает его только со страницы-обёртки. Чужие адреса отклоняет `onShouldStartLoadWithRequest`;
+  `originWhitelist` при этом `*`, потому что всё, чего в нём нет, библиотека сама открывает в системе
+  (`Linking.openURL`). Ручной ввод: `pointId = null`.
   В WebView открыта наша страница-обёртка с собственным origin (`pickup.solecheck.invalid`), виджет в
   ней — во фрейме; она пересылает только сообщения этого фрейма. По документации перевозчиков (12/2026):
   Balíkovna — `b2c.cpost.cz/locations`, без ключа; Zásilkovna — `widget.packeta.com/v6`, нужен
