@@ -906,7 +906,8 @@ administrátor SoleCheck. Odesílatel se o nahlášení nedozví.»; `Button dan
 #### U2 Moje nákupy
 `GET /orders?role=buyer`. `OrderRow`: миниатюры, «Objednávka SC-10234 · 12. 3. 2026» (`displayNumber`), «Prodejce
 {jméno}», `StatusBadge` (§ 11.3), сумма. Сегмент «Aktivní · Dokončené» (`new`,`shipped` / `delivered`,
-`cancelled`). Пусто: «Zatím jste nic nekoupili» / «Procházet katalog».
+`cancelled`). Пусто: «Zatím jste nic nekoupili» / «Procházet katalog»; если пуст только сегмент — «Žádné aktivní
+nákupy» / «Žádné dokončené nákupy». Дата — по § 11.1 (год только у прошлых лет).
 
 #### U3 Detail objednávky / U6 Detail prodeje (один компонент, режим по `myRole`)
 - `StatusTimeline`: «Zaplaceno {paidAt}» → «Odesláno {shippedAt}» (+ «Číslo zásilky {trackingNumber}» с
@@ -940,7 +941,8 @@ administrátor SoleCheck. Odesílatel se o nahlášení nedozví.»; `Button dan
 
 #### U5 Moje prodeje
 `GET /orders?role=seller` (только оплаченные). Сегменты «K odeslání · Odeslané · Dokončené». Строка: пары,
-покупатель, сумма, срок «zaplaceno před 2 dny». Тап → U6.
+покупатель, сумма, у `new` срок «zaplaceno dnes / včera / před 2 dny». Тап → U6. Пусто: «Nic nečeká na odeslání» /
+«Žádné odeslané páry» / «Žádné dokončené prodeje».
 
 #### U7 Peněženka
 - `GET /wallet`. Карточка баланса (`bg.inverse`, `priceLarge` `text.inverse`): «K výplatě **12 480 Kč**»

@@ -5,7 +5,8 @@ import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { Text } from '../../ui/Text';
 
-function Line({ name, children }: { name: string; children: ReactNode }) {
+/** One sum of a purchase: «Doprava 100 Kč». */
+export function TotalLine({ name, children }: { name: string; children: ReactNode }) {
   return (
     <View accessible style={{ flexDirection: 'row', justifyContent: 'space-between', gap: spacing[4] }}>
       <Text variant="callout" tone="secondary">
@@ -27,20 +28,20 @@ function shippingText({ groups, shippingCzk }: CheckoutQuote): string {
 export function CartTotals({ quote }: { quote: CheckoutQuote }) {
   return (
     <View testID="cart-totals" style={{ gap: spacing[1] }}>
-      <Line name="Zboží">
+      <TotalLine name="Zboží">
         <Text variant="callout">{formatCzk(quote.itemsCzk)}</Text>
-      </Line>
-      <Line name="Doprava">
+      </TotalLine>
+      <TotalLine name="Doprava">
         <Text variant="callout">{shippingText(quote)}</Text>
-      </Line>
+      </TotalLine>
       {quote.groups.length > 1 ? (
         <Text variant="footnote" tone="secondary">
           Každý prodejce posílá zvlášť.
         </Text>
       ) : null}
-      <Line name="Celkem">
+      <TotalLine name="Celkem">
         <Text variant="price">{formatCzk(quote.totalCzk)}</Text>
-      </Line>
+      </TotalLine>
     </View>
   );
 }

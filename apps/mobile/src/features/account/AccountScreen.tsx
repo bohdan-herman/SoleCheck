@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, Alert, View } from 'react-native';
 import { useSession } from '../../auth/session';
 import { Avatar } from '../../ui/Avatar';
+import type { BadgeTone } from '../../ui/Badge';
 import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
 import { ListRow } from '../../ui/ListRow';
@@ -11,6 +12,7 @@ import { Screen } from '../../ui/Screen';
 import { Text } from '../../ui/Text';
 import { useColors } from '../../ui/theme';
 import { SignInOptions } from '../auth/SignInOptions';
+import { useBadges } from '../chat/useChat';
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -23,17 +25,23 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+/** «2 k odeslání»; nothing when nothing waits. */
+function waiting(count: number | undefined, what: string, tone: BadgeTone = 'neutral') {
+  return count ? { label: `${count} ${what}`, tone } : null;
+}
+
 /**
- * U1 Účet (design.md § 6.6), the parts of blocks M1–M3: guest sign-in, profile
- * header, the unverified-address banner, «Osobní údaje» (U9) and signing out
- * (until U10 Nastavení takes it over in M7). Purchases, orders and wallet
- * rows arrive with their blocks.
+ * U1 Účet (design.md § 6.6): guest sign-in, profile header, the
+ * unverified-address banner, purchases and sales, «Osobní údaje» (U9) and
+ * signing out (until U10 Nastavení takes it over in M7). The wallet arrives
+ * with its block.
  */
 export function AccountScreen() {
   const router = useRouter();
   const session = useSession();
   const colors = useColors();
   const { state, user } = session;
+  const badges = useBadges();
 
   function confirmSignOut() {
     Alert.alert('Odhlásit se?', 'Pro nákup, prodej a zprávy se budete muset znovu přihlásit.', [
@@ -84,6 +92,16 @@ export function AccountScreen() {
               </View>
             </Banner>
           )}
+          <Group title="Nákupy">
+            <ListRow
+              label="Moje nákupy"
+              badge={waiting(badges?.ordersInTransit, 'na cestě')}
+              onPress={() => {
+                router.push('/account/orders');
+              }}
+              testID="account-orders"
+            />
+          </Group>
           <Group title="Prodej">
             <ListRow
               label="Moje inzeráty"
@@ -91,6 +109,14 @@ export function AccountScreen() {
                 router.push('/account/listings');
               }}
               testID="account-listings"
+            />
+            <ListRow
+              label="Moje prodeje"
+              badge={waiting(badges?.salesToShip, 'k odeslání', 'warning')}
+              onPress={() => {
+                router.push('/account/sales');
+              }}
+              testID="account-sales"
             />
           </Group>
           {user.role === 'admin' ? (

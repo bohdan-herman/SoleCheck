@@ -6,7 +6,7 @@ import { useColors } from './theme';
 
 const HEIGHT = 24;
 
-export type BadgeTone = 'neutral' | 'inverse' | 'accent' | 'success' | 'warning' | 'danger';
+export type BadgeTone = 'neutral' | 'inverse' | 'accent' | 'success' | 'warning' | 'danger' | 'info';
 
 type Props = {
   label: string;
@@ -24,6 +24,7 @@ export function Badge({ label, icon: Icon, tone = 'neutral', testID }: Props) {
     success: { bg: colors.success.solid, fg: colors.success.onSolid },
     warning: { bg: colors.warning.solid, fg: colors.warning.onSolid },
     danger: { bg: colors.danger.solid, fg: colors.danger.onSolid },
+    info: { bg: colors.info.solid, fg: colors.info.onSolid },
     accent: { bg: colors.accent.solid, fg: colors.accent.onSolid },
   }[tone];
   return (

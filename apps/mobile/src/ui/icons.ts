@@ -14,6 +14,7 @@ export { default as CircleAlertIcon } from 'lucide-react-native/icons/circle-ale
 export { default as CircleCheckIcon } from 'lucide-react-native/icons/circle-check';
 export { default as CirclePlusIcon } from 'lucide-react-native/icons/circle-plus';
 export { default as ClockIcon } from 'lucide-react-native/icons/clock';
+export { default as CopyIcon } from 'lucide-react-native/icons/copy';
 export { default as EllipsisIcon } from 'lucide-react-native/icons/ellipsis';
 export { default as EyeIcon } from 'lucide-react-native/icons/eye';
 export { default as EyeOffIcon } from 'lucide-react-native/icons/eye-off';
@@ -37,6 +38,8 @@ export { default as ShoppingBagIcon } from 'lucide-react-native/icons/shopping-b
 export { default as SlidersHorizontalIcon } from 'lucide-react-native/icons/sliders-horizontal';
 export { default as TrashIcon } from 'lucide-react-native/icons/trash-2';
 export { default as TriangleAlertIcon } from 'lucide-react-native/icons/triangle-alert';
+export { default as TruckIcon } from 'lucide-react-native/icons/truck';
+export { default as UndoIcon } from 'lucide-react-native/icons/undo-2';
 export { default as UserRoundCheckIcon } from 'lucide-react-native/icons/user-round-check';
 export { default as UserRoundIcon } from 'lucide-react-native/icons/user-round';
 export { default as UserRoundSearchIcon } from 'lucide-react-native/icons/user-round-search';

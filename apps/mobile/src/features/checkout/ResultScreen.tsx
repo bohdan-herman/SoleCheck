@@ -16,10 +16,8 @@ import { Text } from '../../ui/Text';
 import { TextButton } from '../../ui/TextButton';
 import { useColors } from '../../ui/theme';
 import { CART_TAB } from '../cart/useAddToCart';
+import { ordersChanged } from '../orders/cache';
 import { usePaymentStatus } from './usePaymentStatus';
-
-/** «Moje nákupy» and the order itself come with plan.md M5.7; until then, the tab they will be in. */
-const ORDERS = '/account';
 
 function useLeave() {
   const router = useRouter();
@@ -30,8 +28,11 @@ function useLeave() {
     toCart: () => {
       router.dismissTo(CART_TAB);
     },
-    toOrders: () => {
-      router.dismissTo(ORDERS);
+    /** The one order, or all of them; «‹» leads on to the account, not back to the payment. */
+    toOrders: (orderId?: string) => {
+      router.dismissTo('/account');
+      if (orderId === undefined) router.push('/account/orders');
+      else router.push({ pathname: '/account/orders/[id]', params: { id: orderId } });
     },
   };
 }
@@ -49,8 +50,8 @@ function Paid() {
       .getState()
       .remove(listingIds)
       .catch(() => undefined);
-    // They are sold now, also on their detail.
-    void client.invalidateQueries({ queryKey: ['listing'] });
+    // They are sold now, also on their detail, and there are new orders.
+    ordersChanged(client);
   }, [listingIds, client]);
   return (
     <View testID="result-paid" style={{ gap: spacing[6] }}>
@@ -72,7 +73,9 @@ function Paid() {
       <Button
         testID="show-orders"
         label={orders.length === 1 ? 'Zobrazit objednávku' : 'Moje nákupy'}
-        onPress={toOrders}
+        onPress={() => {
+          toOrders(orders.length === 1 ? orders[0]?.id : undefined);
+        }}
       />
       <View style={{ alignItems: 'center' }}>
         <TextButton testID="keep-shopping" label="Pokračovat v nákupu" onPress={toCatalogue} />
@@ -89,7 +92,12 @@ function Late() {
       icon={ClockIcon}
       title="Platbu ještě ověřujeme."
       text="Jakmile ji banka potvrdí, objednávka se objeví v Moje nákupy."
-      action={{ label: 'Moje nákupy', onPress: toOrders }}
+      action={{
+        label: 'Moje nákupy',
+        onPress: () => {
+          toOrders();
+        },
+      }}
     />
   );
 }

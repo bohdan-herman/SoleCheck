@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDay, formatDayHeading, formatRecent, formatTime } from './date-format.ts';
+import { formatDay, formatDayHeading, formatDaysAgo, formatRecent, formatTime } from './date-format.ts';
 
 describe('formatDay', () => {
   it('leaves out the current year', () => {
@@ -22,6 +22,13 @@ describe('times of messages', () => {
     expect(formatRecent(new Date(2026, 2, 29, 23, 59), now)).toBe('včera');
     expect(formatRecent(new Date(2026, 2, 28, 23, 59), now)).toBe('28. 3.');
     expect(formatRecent(new Date(2025, 11, 31), now)).toBe('31. 12. 2025');
+  });
+
+  it('says how long ago something was paid', () => {
+    expect(formatDaysAgo(new Date(2026, 2, 30, 0, 5), now)).toBe('dnes');
+    expect(formatDaysAgo(new Date(2026, 2, 29, 23, 59), now)).toBe('včera');
+    expect(formatDaysAgo(new Date(2026, 2, 28), now)).toBe('před 2 dny');
+    expect(formatDaysAgo(new Date(2026, 2, 1), now)).toBe('před 29 dny');
   });
 
   it('names the days of a conversation', () => {

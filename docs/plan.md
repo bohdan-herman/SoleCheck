@@ -589,7 +589,7 @@
   продавец не видит неоплаченные заказы.
 - *Тесты:* unit: автомат заказа; integration: роли, IDOR, Cron.
 
-**M5.7 · Мобильное: U2/U3 Moje objednávky, U5/U6 Prodeje** (1 д)
+[x] **M5.7 · Мобильное: U2/U3 Moje objednávky, U5/U6 Prodeje** (1 д)
 - *Зависит от:* M5.6
 - *Файлы:* `app/account/orders/{index,[id]}.tsx`, `app/account/sales/{index,[id]}.tsx`, `src/features/orders/`.
 - *Критерии:* U2 — сегменты «Aktivní · Dokončené», `SC-…`, статус; U3 — таймлайн «Zaplaceno →

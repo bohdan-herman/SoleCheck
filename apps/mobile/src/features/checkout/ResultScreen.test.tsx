@@ -75,6 +75,8 @@ describe('K5 Výsledek platby', () => {
       expect(useCart.getState().items?.map(({ listingId }) => listingId)).toEqual([other.listingId]);
     });
     expect(haptic).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByRole('button', { name: 'Moje nákupy' }));
+    expect(mockRouter.push).toHaveBeenCalledWith('/account/orders');
     await fireEvent.press(screen.getByTestId('keep-shopping'));
     expect(mockRouter.dismissTo).toHaveBeenCalledWith('/');
     haptic.mockRestore();
@@ -83,7 +85,13 @@ describe('K5 Výsledek platby', () => {
   it('offers the order itself when there is one', async () => {
     await openResult(['succeeded'], ORDERS.slice(0, 1));
     await shows('result-paid');
-    expect(screen.getByRole('button', { name: 'Zobrazit objednávku' })).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Zobrazit objednávku' }));
+    // «Zpět» of the order leads to the account, never to the payment.
+    expect(mockRouter.dismissTo).toHaveBeenCalledWith('/account');
+    expect(mockRouter.push).toHaveBeenCalledWith({
+      pathname: '/account/orders/[id]',
+      params: { id: 'a' },
+    });
   });
 
   it.each([

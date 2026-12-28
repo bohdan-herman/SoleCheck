@@ -13,6 +13,7 @@ import {
   type MessagesData,
 } from '../features/chat/cache';
 import { PAYMENT } from '../features/checkout/usePaymentStatus';
+import { ORDER, ORDERS, ordersChanged } from '../features/orders/cache';
 import { MY_LISTINGS } from '../features/sell/useSelling';
 import { useOutbox } from '../state/outbox';
 
@@ -51,6 +52,7 @@ export function applyEvent(client: QueryClient, visitor: string, event: ServerEv
     }
     case 'order.updated':
       void client.invalidateQueries({ queryKey: [PAYMENT] });
+      ordersChanged(client);
       return;
     // The connection's own business.
     case 'hello':
@@ -84,6 +86,8 @@ export async function catchUp(client: QueryClient, visitor: string, withToken: W
     client.invalidateQueries({ queryKey: conversationsKey(visitor) }),
     client.invalidateQueries({ queryKey: [CONVERSATION, visitor] }),
     client.invalidateQueries({ queryKey: badgesKey(visitor) }),
+    client.invalidateQueries({ queryKey: [ORDERS] }),
+    client.invalidateQueries({ queryKey: [ORDER] }),
     client.invalidateQueries({ queryKey: [MESSAGES, visitor], type: 'inactive' }),
     // A failure here is another lost connection: the next one starts over.
     ...conversations.map((id) => catchUpMessages(client, visitor, withToken, id)),

@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import { PAYMENT } from '../features/checkout/usePaymentStatus';
 import { listingKey } from '../features/listing-detail/useListing';
+import { ORDER, ORDERS } from '../features/orders/cache';
 import { MY_LISTINGS } from '../features/sell/useSelling';
 import { useOutbox } from '../state/outbox';
 import { mine } from '../test/chat';
@@ -23,15 +24,21 @@ describe('applyEvent', () => {
     expect(client.getQueryState(other)?.isInvalidated).toBe(false);
   });
 
-  it('has the payment asked for again when its order moves', () => {
+  it('has everything an order is in asked for again when it moves', () => {
     const client = createTestQueryClient();
-    const key = [PAYMENT, 'v', 'a'];
-    client.setQueryData(key, {});
+    const keys = [
+      [PAYMENT, 'v', 'a'],
+      [ORDERS, 'v', 'buyer', ['new']],
+      [ORDER, 'v', 'party', 'a'],
+      [MY_LISTINGS, 'v', ['sold']],
+      listingKey('a', 'v'),
+    ];
+    for (const key of keys) client.setQueryData(key, {});
     applyEvent(client, 'v', {
       type: 'order.updated',
       data: { orderId: listingDetail().id, status: 'new', paymentStatus: 'paid' },
     });
-    expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    for (const key of keys) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
   });
 
   it('settles a message whose answer got lost', () => {

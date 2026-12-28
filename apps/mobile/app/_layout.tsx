@@ -53,6 +53,7 @@ function Navigator() {
         <Stack.Screen name="chat/new" />
         <Stack.Screen name="chat/photo" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="chat/report" options={sheet([0.8, 1])} />
+        <Stack.Screen name="account/sales/[id]/ship" options={sheet([0.5, 1])} />
         <Stack.Screen name="admin" />
         <Stack.Screen name="push-prompt" options={sheet([0.5, 1])} />
         <Stack.Screen name="ai-info" options={sheet([0.5, 1])} />

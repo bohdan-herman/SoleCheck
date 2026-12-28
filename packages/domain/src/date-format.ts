@@ -38,6 +38,13 @@ export function formatRecent(date: Date, now: Date): string {
   return days === 1 ? 'včera' : formatDay(date, now);
 }
 
+/** After a verb, as in «zaplaceno před 2 dny» (design.md U5): «dnes», «včera», «před 2 dny». */
+export function formatDaysAgo(date: Date, now: Date): string {
+  const days = daysAgo(date, now);
+  if (days <= 0) return 'dnes';
+  return days === 1 ? 'včera' : `před ${days} dny`;
+}
+
 /** A heading above a day of messages: «Dnes», «Včera», «12. března», «12. března 2025». */
 export function formatDayHeading(date: Date, now: Date): string {
   const days = daysAgo(date, now);
