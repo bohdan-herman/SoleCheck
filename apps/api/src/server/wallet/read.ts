@@ -1,4 +1,6 @@
 import {
+  IbanLast4,
+  PayoutStatus,
   WalletTransactionKind,
   type Wallet,
   type WalletPageQuery,
@@ -45,6 +47,8 @@ const Movement = Position.extend({
   amountCzk: z.bigint().transform(Number),
   orderId: z.uuid().nullable(),
   payoutId: z.uuid().nullable(),
+  payoutStatus: PayoutStatus.nullable(),
+  ibanLast4: IbanLast4.nullable(),
   memo: z.string().nullable(),
 });
 type Movement = z.output<typeof Movement>;
@@ -65,10 +69,12 @@ export function buildMovements(userId: string, at: Position | null, limit: numbe
   return Prisma.sql`
     select e.id, ${timeKey(Prisma.sql`e.created_at`)} as key, a.kind::text as account,
       e.amount_czk as "amountCzk", t.kind::text as kind, t.order_id as "orderId",
-      t.payout_request_id as "payoutId", t.memo
+      t.payout_request_id as "payoutId", t.memo,
+      p.status::text as "payoutStatus", p.iban_last4 as "ibanLast4"
     from public.ledger_accounts a
     join public.ledger_entries e on e.account_id = a.id
     join public.ledger_transactions t on t.id = e.transaction_id
+    left join public.payout_requests p on p.id = t.payout_request_id
     where a.owner_id = ${userId}::uuid and not ${OTHER_SIDE} ${after}
     order by e.created_at desc, e.id desc limit ${limit + 1}`;
 }
@@ -80,7 +86,8 @@ async function modelsByOrder(tx: Tx, rows: readonly Movement[]): Promise<Readonl
   return new Map(orders.map(({ id, items }) => [id, modelsOf(items)]));
 }
 
-function titleOf({ orderId }: Movement, models: ReadonlyMap<string, string>): string {
+function titleOf({ orderId, ibanLast4 }: Movement, models: ReadonlyMap<string, string>): string {
+  if (ibanLast4 !== null) return `Výplata na účet …${ibanLast4}`;
   const sold = orderId === null ? undefined : models.get(orderId);
   return sold === undefined ? 'Úprava zůstatku' : `Prodej · ${sold}`;
 }
@@ -97,12 +104,12 @@ export async function listMovements(
   const models = await modelsByOrder(tx, rows);
   return {
     items: rows.map((row): WalletTransaction => {
-      const { id, key, kind, account, amountCzk, orderId, payoutId, memo } = row;
+      const { id, key, kind, account, amountCzk, orderId, payoutId, payoutStatus, memo } = row;
       return {
         id,
         kind,
         title: titleOf(row, models),
-        payoutStatus: null,
+        payoutStatus,
         account: ACCOUNTS[account],
         amountCzk,
         orderId,

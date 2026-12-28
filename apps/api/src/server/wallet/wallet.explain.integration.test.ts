@@ -2,6 +2,7 @@ import { afterAll, expect, it } from 'vitest';
 import { ownerPrisma } from '../../test/db.ts';
 import { explain, type Plan } from '../../test/explain.ts';
 import type { Tx } from '../db/request-context.ts';
+import { buildOwnPayoutKeys } from './payouts.ts';
 import { buildMovements } from './read.ts';
 
 /**
@@ -35,6 +36,20 @@ async function insertMovements(tx: Tx): Promise<void> {
   await tx.$executeRaw`analyze public.ledger_accounts, public.ledger_transactions, public.ledger_entries`;
 }
 
+/** The same sellers with 100 payouts each; every fiftieth of all is open. */
+async function insertPayouts(tx: Tx): Promise<void> {
+  await tx.$executeRaw`
+    insert into public.payout_requests (user_id, amount_czk, status, iban_snapshot_encrypted, iban_last4,
+      account_holder, idempotency_key, created_at, decided_by, decided_at, paid_at, reject_reason)
+    select case when m = 1 and s.n % 2 = 0 then gen_random_uuid() else s.id end, 500, d.status::public.payout_status,
+           'v1:test:test', '5399', 'Test', gen_random_uuid()::text, now() - (m * 200 + s.n) * interval '1 minute',
+           case when d.status <> 'requested' then s.id end, case when d.status <> 'requested' then now() end,
+           case when d.status = 'paid' then now() end, case when d.status = 'rejected' then 'Test' end
+    from sellers s cross join generate_series(1, 100) m cross join lateral (
+      select case when m = 1 and s.n % 2 = 0 then 'requested' when m % 10 = 0 then 'rejected' else 'paid' end as status) d`;
+  await tx.$executeRaw`analyze public.payout_requests`;
+}
+
 it('reads the lists of a wallet from indexes', async () => {
   const plans = new Map<string, Plan[]>();
   const at = {
@@ -46,10 +61,13 @@ it('reads the lists of a wallet from indexes', async () => {
       async (tx) => {
         await tx.$executeRaw`set local session_replication_role = replica`;
         await insertMovements(tx);
+        await insertPayouts(tx);
         await tx.$executeRaw`set local role solecheck_app`;
         await tx.$executeRaw`select set_config('app.user_id', ${ME}, true), set_config('app.role', 'customer', true)`;
         plans.set('movements', await explain(tx, buildMovements(ME, null, 20)));
         plans.set('more movements', await explain(tx, buildMovements(ME, at, 20)));
+        plans.set('payouts', await explain(tx, buildOwnPayoutKeys(ME, null, 20)));
+        plans.set('more payouts', await explain(tx, buildOwnPayoutKeys(ME, at, 20)));
         throw ROLLBACK;
       },
       { timeout: 60_000 },
@@ -67,5 +85,8 @@ it('reads the lists of a wallet from indexes', async () => {
       nodes(name).filter((node) => node['Node Type'] === 'Seq Scan'),
       name,
     ).toEqual([]);
+  }
+  for (const name of ['payouts', 'more payouts']) {
+    expect(indexesOf(name), name).toEqual(['payout_requests_user_id_created_at_id_idx']);
   }
 });

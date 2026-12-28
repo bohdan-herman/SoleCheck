@@ -71,6 +71,26 @@ export function canTransitionOrder(from: OrderState, to: OrderState, actor: Orde
   return ORDER_TRANSITIONS[from][to]?.includes(actor) ?? false;
 }
 
+export const PAYOUT_STATUSES = ['requested', 'approved', 'paid', 'rejected'] as const;
+export type PayoutState = (typeof PAYOUT_STATUSES)[number];
+
+/** § 6.3; every step is a decision of an admin. `approved` may be left out. */
+const PAYOUT_TRANSITIONS: Readonly<Record<PayoutState, readonly PayoutState[]>> = {
+  requested: ['approved', 'paid', 'rejected'],
+  approved: ['paid', 'rejected'],
+  paid: [],
+  rejected: [],
+};
+
+export function canTransitionPayout(from: PayoutState, to: PayoutState): boolean {
+  return PAYOUT_TRANSITIONS[from].includes(to);
+}
+
+/** Its money is set aside and waits for a decision; a person has at most one such request. */
+export function isOpenPayout(status: PayoutState): boolean {
+  return PAYOUT_TRANSITIONS[status].length > 0;
+}
+
 /** Every listing is checked with one photo of each, in this order (`position` 0–5). */
 export const PHOTO_ANGLES = ['side', 'toe', 'heel', 'sole', 'label', 'box'] as const;
 export type PhotoAngleName = (typeof PHOTO_ANGLES)[number];

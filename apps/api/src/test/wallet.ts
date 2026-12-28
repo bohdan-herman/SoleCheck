@@ -1,3 +1,4 @@
+import type { RequestPayoutInput } from '@solecheck/contracts';
 import { salePaidLines, saleReleasedLines } from '@solecheck/domain';
 import { env } from 'cloudflare:workers';
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
@@ -8,6 +9,8 @@ import { withSystemContext } from '../server/db/request-context.ts';
 import { postAll } from '../server/wallet/post.ts';
 import { BASE_URL } from './api.ts';
 import { randomIp } from './auth.ts';
+import { decide } from './orders.ts';
+import type { Person } from './sellers.ts';
 
 /** Published examples (IBAN Registry, ČNB); nobody's real accounts. */
 export const IBAN = 'CZ6508000000192000145399';
@@ -41,6 +44,34 @@ export function earn(
           ]),
     ]),
   );
+}
+
+/** A request for a payout as the app sends it; a new key unless given. */
+export const askForPayout = (
+  { token }: Person,
+  body: RequestPayoutInput | Record<string, unknown>,
+  key: string | null = crypto.randomUUID(),
+): Promise<Response> => decide('/wallet/payouts', token, { key, body });
+
+/** All of a person's accounts that have ever had anything on them. */
+export async function balancesOf(prisma: AppPrismaClient, { id }: Person): Promise<Record<string, number>> {
+  const accounts = await withSystemContext(prisma, (tx) =>
+    tx.ledgerAccount.findMany({ where: { ownerId: id }, orderBy: { kind: 'asc' } }),
+  );
+  return Object.fromEntries(accounts.map(({ kind, balanceCzk }) => [kind, Number(balanceCzk)]));
+}
+
+/** What a payout has written to the ledger: `kind account amount`, in alphabetical order. */
+export async function payoutLedger(prisma: AppPrismaClient, payoutRequestId: string): Promise<string[]> {
+  const entries = await withSystemContext(prisma, (tx) =>
+    tx.ledgerEntry.findMany({
+      where: { transaction: { payoutRequestId } },
+      include: { transaction: true, account: true },
+    }),
+  );
+  return entries
+    .map(({ transaction, account, amountCzk }) => `${transaction.kind} ${account.kind} ${amountCzk}`)
+    .sort();
 }
 
 /** Everything the Worker says to its logs from now on. */

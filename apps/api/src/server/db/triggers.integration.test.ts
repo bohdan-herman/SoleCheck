@@ -139,6 +139,135 @@ describe('integrity triggers (migration 0002)', () => {
     });
   });
 
+  describe('payout_requests_guard (§ 6.3, 0015)', () => {
+    type Status = 'requested' | 'approved' | 'paid' | 'rejected';
+    const now = new Date();
+    const FIELDS: Record<Status, () => Prisma.PayoutRequestUncheckedUpdateInput> = {
+      requested: () => ({}),
+      approved: () => ({ decidedBy: m.users.admin.id, decidedAt: now }),
+      paid: () => ({ decidedBy: m.users.admin.id, decidedAt: now, paidAt: now }),
+      rejected: () => ({ decidedBy: m.users.admin.id, decidedAt: now, rejectReason: 'Test' }),
+    };
+    const move = (id: string, status: Status) =>
+      withSystemContext(prisma, (tx) =>
+        tx.payoutRequest.update({ where: { id }, data: { ...FIELDS[status](), status } }),
+      );
+    async function payoutIn(...steps: Status[]): Promise<string> {
+      const { id: userId } = await createUser(prisma);
+      const { id } = await withSystemContext(prisma, (tx) =>
+        tx.payoutRequest.create({ data: { ...payoutFor(userId), status: 'requested' } }),
+      );
+      for (const status of steps) await move(id, status);
+      return id;
+    }
+    const payoutFor = (userId: string) => ({
+      userId,
+      amountCzk: 500,
+      ibanSnapshotEncrypted: 'v1:test:test',
+      ibanLast4: '5399',
+      accountHolder: 'Test',
+      idempotencyKey: crypto.randomUUID(),
+    });
+
+    it.each<[Status, Status[], Status[]]>([
+      ['requested', [], ['approved', 'paid', 'rejected']],
+      ['approved', ['approved'], ['paid', 'rejected']],
+      ['paid', ['paid'], []],
+      ['rejected', ['rejected'], []],
+    ])('lets a %s payout go only where § 6.3 says', async (from, steps, allowed) => {
+      for (const to of ['requested', 'approved', 'paid', 'rejected'] as const) {
+        const moved = move(await payoutIn(...steps), to);
+        if (allowed.includes(to)) await expect(moved).resolves.toMatchObject({ status: to });
+        else await expect(moved).rejects.toThrow(`payout transition ${from} -> ${to} is not allowed`);
+      }
+    });
+
+    it('starts only as requested, once per person', async () => {
+      const { id: userId } = await createUser(prisma);
+      const insert = (data: Partial<Prisma.PayoutRequestUncheckedCreateInput>) =>
+        withSystemContext(prisma, (tx) =>
+          tx.payoutRequest.create({ data: { ...payoutFor(userId), status: 'requested', ...data } }),
+        );
+      await expect(insert({ ...(FIELDS.paid() as object), status: 'paid' })).rejects.toThrow(
+        /starts as requested/,
+      );
+      await insert({});
+      await expect(insert({})).rejects.toThrow(/Unique constraint/);
+    });
+
+    it('never changes whose it is, how much and where to', async () => {
+      const id = await payoutIn();
+      const other = await createUser(prisma);
+      const changes: Prisma.PayoutRequestUncheckedUpdateInput[] = [
+        { amountCzk: 5_000 },
+        { userId: other.id },
+        { ibanSnapshotEncrypted: 'v1:other:other' },
+        { ibanLast4: '0000' },
+        { accountHolder: 'Somebody' },
+      ];
+      for (const data of changes) {
+        const update = withSystemContext(prisma, (tx) =>
+          tx.payoutRequest.update({
+            where: { id },
+            data: { ...FIELDS.approved(), status: 'approved', ...data },
+          }),
+        );
+        await expect(update).rejects.toThrow(/does not change/);
+      }
+    });
+
+    it('needs with each status what belongs to it', async () => {
+      const id = await payoutIn();
+      const decided = { decidedBy: m.users.admin.id, decidedAt: now };
+      const changes: Prisma.PayoutRequestUncheckedUpdateInput[] = [
+        { status: 'approved' },
+        { status: 'paid', ...decided },
+        { status: 'rejected', ...decided },
+        { status: 'approved', ...decided, bankReference: 'X' },
+        { status: 'approved', ...decided, paidAt: now },
+        { status: 'paid', ...decided, paidAt: now, rejectReason: 'Test' },
+      ];
+      for (const data of changes) {
+        await expect(
+          withSystemContext(prisma, (tx) => tx.payoutRequest.update({ where: { id }, data })),
+        ).rejects.toThrow(/payout_requests_\w+_ck/);
+      }
+    });
+
+    it('keeps only one end of its money in the ledger', async () => {
+      const id = await payoutIn();
+      await expect(
+        withSystemContext(prisma, (tx) =>
+          tx.ledgerTransaction.createMany({
+            data: (['payout_paid', 'payout_rejected'] as const).map((kind) => ({
+              kind,
+              idempotencyKey: `${kind}:${id}`,
+              payoutRequestId: id,
+            })),
+          }),
+        ),
+      ).rejects.toThrow(/Unique constraint/);
+    });
+
+    it('is written by the system alone, not by its owner or an admin', async () => {
+      const id = await payoutIn();
+      const { id: userId } = await createUser(prisma);
+      const owner: RequestActor = { kind: 'user', userId, role: 'customer' };
+      const admin: RequestActor = { kind: 'user', userId: m.users.admin.id, role: 'admin' };
+      for (const actor of [owner, { ...admin, userId }]) {
+        await expect(
+          withRequestContext(prisma, actor, (tx) =>
+            tx.payoutRequest.createMany({ data: [{ ...payoutFor(userId), status: 'requested' }] }),
+          ),
+        ).rejects.toThrow(/row-level security/);
+      }
+      const { count } = await withRequestContext(prisma, admin, (tx) =>
+        tx.payoutRequest.updateMany({ where: { id }, data: { ...FIELDS.paid(), status: 'paid' } }),
+      );
+      expect(count).toBe(0);
+    });
+  });
+
   describe('messages (§ 5.12)', () => {
     it('cannot be edited, while read_at and hidden_at can be set', async () => {
       await expect(

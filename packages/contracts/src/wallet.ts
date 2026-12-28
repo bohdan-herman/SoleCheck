@@ -65,6 +65,16 @@ export const BankAccountInput = z.strictObject({
 });
 export type BankAccountInput = z.input<typeof BankAccountInput>;
 
+/** The least and the rest of the wallet are for the server to say: 422 `below_minimum`, `insufficient_funds`. */
+export const RequestPayoutInput = z.strictObject({
+  amountCzk: z.number().int().positive(),
+  /** Without it the saved account is used. */
+  bankAccount: BankAccountInput.optional(),
+  /** «Zapamatovat účet»; only together with `bankAccount`. */
+  saveBankAccount: z.boolean().default(false),
+});
+export type RequestPayoutInput = z.input<typeof RequestPayoutInput>;
+
 export const IbanLast4 = z.string().regex(/^[0-9A-Z]{4}$/);
 
 /** `GET /wallet/payout-details`: never the whole IBAN. */
@@ -74,3 +84,20 @@ export const PayoutDetails = z.object({
   updatedAt: Moment,
 });
 export type PayoutDetails = z.infer<typeof PayoutDetails>;
+
+/** A payout request as its owner sees it. */
+export const Payout = z.object({
+  id: Uuid,
+  amountCzk: Czk,
+  status: PayoutStatus,
+  ibanLast4: IbanLast4,
+  bankReference: z.string().nullable().optional(),
+  rejectReason: z.string().nullable().optional(),
+  createdAt: Moment,
+  decidedAt: Moment.nullable().optional(),
+  paidAt: Moment.nullable().optional(),
+});
+export type Payout = z.infer<typeof Payout>;
+
+export const PayoutsPage = cursorPage(Payout);
+export type PayoutsPage = z.infer<typeof PayoutsPage>;

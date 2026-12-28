@@ -265,6 +265,8 @@ export async function createMarketplace(prisma: AppPrismaClient) {
         amountCzk: 500,
         status: 'requested',
         ibanSnapshotEncrypted: 'v1:test:test',
+        ibanLast4: '5399',
+        accountHolder: 'Test Seller',
         idempotencyKey: crypto.randomUUID(),
       },
     });

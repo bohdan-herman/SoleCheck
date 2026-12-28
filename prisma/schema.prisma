@@ -704,14 +704,18 @@ model PayoutDetails {
   @@map("payout_details")
 }
 
-/// SQL: partial index (created_at) and partial UNIQUE (user_id) WHERE status IN ('requested','approved')
-/// (one open request per user); CHECK amount_czk > 0.
+/// SQL: partial index (created_at, id) and partial UNIQUE (user_id) WHERE status IN ('requested','approved')
+/// (one open request per user); partial index (created_at desc, id desc) of the others; CHECK amount_czk > 0
+/// and what belongs to each status. Trigger (0015): the state machine of § 6.3, nothing else changes.
 model PayoutRequest {
   id                    String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
   userId                String       @map("user_id") @db.Uuid
   amountCzk             Int          @map("amount_czk")
   status                PayoutStatus
+  /// As in PayoutDetails, but sealed for this request.
   ibanSnapshotEncrypted String       @map("iban_snapshot_encrypted")
+  ibanLast4             String       @map("iban_last4") @db.Char(4)
+  accountHolder         String       @map("account_holder") @db.VarChar(100)
   idempotencyKey        String       @map("idempotency_key") @db.VarChar(100)
   bankReference         String?      @map("bank_reference") @db.VarChar(100)
   rejectReason          String?      @map("reject_reason") @db.VarChar(300)
@@ -725,7 +729,7 @@ model PayoutRequest {
   ledgerTransactions LedgerTransaction[]
 
   @@unique([userId, idempotencyKey])
-  @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, createdAt(sort: Desc), id(sort: Desc)])
   @@map("payout_requests")
 }
 

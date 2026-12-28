@@ -1537,6 +1537,7 @@ paths:
                 properties:
                   items: { type: array, items: { $ref: '#/components/schemas/WalletTransaction' } }
                   nextCursor: { $ref: '#/components/schemas/NextCursor' }
+        '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
   /wallet/payout-details:
@@ -1583,7 +1584,6 @@ paths:
     get:
       tags: [wallet]
       operationId: listMyPayouts
-      x-not-implemented-yet: M6.4
       summary: Мои заявки на вывод
       parameters:
         - $ref: '#/components/parameters/Cursor'
@@ -1599,12 +1599,15 @@ paths:
                 properties:
                   items: { type: array, items: { $ref: '#/components/schemas/Payout' } }
                   nextCursor: { $ref: '#/components/schemas/NextCursor' }
+        '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
     post:
       tags: [wallet]
       operationId: requestPayout
-      x-not-implemented-yet: M6.4
       summary: Заявка на вывод (available → payout_reserved)
+      description: >-
+        Повтор с тем же `Idempotency-Key` возвращает ту же заявку в её текущем состоянии. Пока есть
+        открытая заявка, ответ — `payout_open` при любой сумме.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -1631,6 +1634,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Payout' }
+        '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '409':
           description: '`payout_open` (уже есть открытая заявка)'
@@ -1638,7 +1642,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '422':
-          description: '`insufficient_funds` | `below_minimum` | `payout_details_missing` | `invalid_iban` | `idempotency_mismatch`'
+          description: '`insufficient_funds` | `below_minimum` (сумма от 1 до 199) | `payout_details_missing` | `invalid_iban` | `idempotency_mismatch`'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }

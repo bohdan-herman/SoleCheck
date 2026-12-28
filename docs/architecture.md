@@ -707,20 +707,28 @@ DELETE в `ledger_entries` и `ledger_transactions` (журнал только �
 | user_id | uuid | FK → users |
 | amount_czk | integer | NOT NULL, CHECK > 0; ≥ `PAYOUT_MIN_CZK` = 200 Kč (D2-7, проверка в сервисе) |
 | status | enum `payout_status(requested, approved, paid, rejected)` | NOT NULL |
-| iban_snapshot_encrypted | text | NOT NULL (реквизиты на момент заявки) |
+| iban_snapshot_encrypted | text | NOT NULL (реквизиты на момент заявки; шифртекст привязан к заявке) |
+| iban_last4 | char(4) | NOT NULL (0015: для списков, без расшифровки) |
+| account_holder | varchar(100) | NOT NULL (0015: владелец на момент заявки) |
 | idempotency_key | varchar(100) | NOT NULL, UNIQUE `(user_id, idempotency_key)` |
 | bank_reference | varchar(100) | NULL (необязательный референс перевода, админ вводит при `paid`) |
 | reject_reason | varchar(300) | NULL |
 | decided_by | uuid | FK → users, NULL |
 | created_at, decided_at, paid_at | timestamptz | |
 
-Индексы: `(user_id, created_at DESC)`, частичный `(created_at) WHERE status IN ('requested','approved')`,
+Индексы: `(user_id, created_at DESC, id DESC)`, частичные `(created_at, id) WHERE status IN
+('requested','approved')` и `(created_at DESC, id DESC) WHERE status IN ('paid','rejected')`,
 частичный UNIQUE `(user_id) WHERE status IN ('requested','approved')` — одна открытая заявка.
+Триггер `payout_requests_guard` (0015): создаётся только `requested`, дальше только переходы § 6.3;
+владелец, сумма, реквизиты и ключ не меняются. CHECK: `paid_at` только у `paid`, `reject_reason`
+только у `rejected`, `decided_by`/`decided_at` у всех, кроме `requested`. UNIQUE в
+`ledger_transactions`: у заявки одна проводка из `payout_paid` и `payout_rejected`.
 
 Ч (все таблицы кошелька): продавец — свои счета, проводки по своим счетам, свои реквизиты
 (только `iban_last4`, `account_holder`) и заявки; админ — всё, IBAN расшифровывается только в
 экране обработки заявки и действие пишется в `audit_log`. З: только система через `wallet`-сервис;
-продавец создаёт заявку и меняет реквизиты; админ меняет статус заявки.
+продавец создаёт заявку и меняет реквизиты; админ меняет статус заявки — через сервис: сам он, как и
+продавец, писать в `payout_requests` не может (RLS, 0015), потому что с каждой записью движутся деньги.
 
 ### 5.16 `idempotency_keys` (+)
 
@@ -1066,7 +1074,11 @@ sequenceDiagram
 2. `POST /wallet/payouts {amountCzk, bankAccount?, saveBankAccount?}`: сумма ≥ `PAYOUT_MIN_CZK`
    (**200 Kč**, D2-7) и ≤ `available`. Если `bankAccount` не передан — берутся сохранённые реквизиты
    (`PUT /wallet/payout-details`); если передан и `saveBankAccount = true` — сохраняются
-   («Zapamatovat účet»). В заявку всегда пишется снимок реквизитов.
+   («Zapamatovat účet»). В заявку всегда пишется снимок реквизитов. Порядок в одной транзакции: ключ
+   идемпотентности → блокировка счетов продавца → нет открытой заявки → сумма → реквизиты → заявка →
+   проводка. В `idempotency_keys` попадает не номер счёта и не его обычный хэш (номера можно перебрать),
+   а HMAC с ключом, выведенным из `PAYOUT_DETAILS_KEY`; в ответе хранится только id заявки. Ключ старше
+   суток удалён, но заявка с ним остаётся: `UNIQUE (user_id, idempotency_key)`, повтор вернёт её же.
 3. Админ (AD9) видит очередь, расшифровывает IBAN (запись в `audit_log`), переводит деньги из
    своего банка, отмечает `paid` (референс перевода необязателен) или отклоняет с причиной.
    Продавец получает WS, push (Android) и письмо.

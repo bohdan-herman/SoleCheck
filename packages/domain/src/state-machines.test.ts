@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   AI_CHECK_STATUSES,
   canTransitionAiCheck,
+  canTransitionPayout,
+  isOpenPayout,
+  PAYOUT_STATUSES,
   canTransitionListing,
   canTransitionOrder,
   isDecidedAiCheck,
@@ -75,6 +78,27 @@ describe('state machine of a paid order (architecture.md § 6.2)', () => {
 
   it.each(combinations)('$from → $to ($actor)', ({ from, to, actor }) => {
     expect(canTransitionOrder(from, to, actor)).toBe(allowed.has(`${from} → ${to} (${actor})`));
+  });
+});
+
+describe('state machine of a payout (architecture.md § 6.3)', () => {
+  const allowed = new Set([
+    'requested → approved',
+    'requested → paid',
+    'requested → rejected',
+    'approved → paid',
+    'approved → rejected',
+  ]);
+
+  it.each(PAYOUT_STATUSES.flatMap((from) => PAYOUT_STATUSES.map((to) => ({ from, to }))))(
+    '$from → $to',
+    ({ from, to }) => {
+      expect(canTransitionPayout(from, to)).toBe(allowed.has(`${from} → ${to}`));
+    },
+  );
+
+  it('is open until the money has left or come back', () => {
+    expect(PAYOUT_STATUSES.filter(isOpenPayout)).toEqual(['requested', 'approved']);
   });
 });
 

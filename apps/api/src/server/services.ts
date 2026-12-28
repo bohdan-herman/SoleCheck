@@ -10,6 +10,7 @@ import { createMailer, type Mailer } from './notify/mailer.ts';
 import { createHub } from './realtime/hub.ts';
 import { createStripeGateway, type StripeGateway } from './stripe/client.ts';
 import { createIbanVault, type IbanVault } from './wallet/crypto.ts';
+import type { PayoutDeps } from './wallet/payouts.ts';
 
 /**
  * What one request may need, built on first use: `/health` never opens a
@@ -88,6 +89,10 @@ export class RequestServices {
   get ibanVault(): IbanVault {
     this.#ibanVault ??= createIbanVault(this.env);
     return this.#ibanVault;
+  }
+
+  payouts({ PAYOUT_MIN_CZK }: RuntimeConfig): PayoutDeps {
+    return { prisma: this.prisma, payoutMinCzk: PAYOUT_MIN_CZK, vault: () => this.ibanVault };
   }
 
   /** For telling people about what has just been committed. */
