@@ -26,6 +26,7 @@ const TABLES = [
   'ledger_entries',
   'payout_details',
   'payout_requests',
+  'ledger_checks',
   'idempotency_keys',
   'audit_log',
 ];

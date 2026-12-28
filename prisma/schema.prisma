@@ -733,6 +733,15 @@ model PayoutRequest {
   @@map("payout_requests")
 }
 
+/// What the nightly reconciliation has found (0016). SQL CHECK: mismatches >= 0.
+model LedgerCheck {
+  night      DateTime @id @db.Date
+  mismatches Int
+  checkedAt  DateTime @default(now()) @map("checked_at") @db.Timestamptz(6)
+
+  @@map("ledger_checks")
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // 5.16–5.17 idempotency and audit
 // ─────────────────────────────────────────────────────────────────────────────

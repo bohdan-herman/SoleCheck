@@ -6,6 +6,7 @@ import { giveUpStuckChecks, resendLostChecks } from './server/jobs/ai-checks.ts'
 import { autoDeliver, releaseHeldFunds } from './server/jobs/auto-deliver.ts';
 import { removeUnsentImages } from './server/jobs/chat-images.ts';
 import { expireReservations } from './server/jobs/expire-reservations.ts';
+import { reconcileLedger } from './server/jobs/reconcile-ledger.ts';
 import { runJobs } from './server/jobs/run.ts';
 import { createPushSender } from './server/notify/expo-push.ts';
 import { checkPushReceipts } from './server/notify/receipts.ts';
@@ -16,7 +17,7 @@ export { UserHub } from './durable/user-hub.ts';
 export default {
   fetch: app.fetch,
   queue: handleQueue,
-  /** Every 5 minutes; the reconciliation of the ledger joins in M6. */
+  /** Every 5 minutes; a job that has less to do keeps track of that itself. */
   async scheduled(_controller, env) {
     // Also refuses a live key of Stripe, as every request does.
     const config = readConfig(env);
@@ -36,6 +37,7 @@ export default {
           () => checkPushReceipts({ prisma, cache: env.CACHE, sender: createPushSender(env) }),
         ],
         ['remove_unsent_images', () => removeUnsentImages({ prisma, bucket: env.MEDIA, cache: env.CACHE })],
+        ['reconcile_ledger', () => reconcileLedger(prisma)],
       ]);
     } finally {
       await services.dispose();

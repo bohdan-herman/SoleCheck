@@ -17,6 +17,10 @@ export function buildUnreadConversations(userId: string): Prisma.Sql {
 
 /** Without reports of the admin's own messages, as in the queue itself (server/admin/reports.ts). */
 async function adminQueues(tx: Tx, userId: string): Promise<NonNullable<Badges['adminQueues']>> {
+  const lastNight = await tx.ledgerCheck.findFirst({
+    orderBy: { night: 'desc' },
+    select: { mismatches: true },
+  });
   return {
     aiReviews: await tx.aiCheck.count({ where: { status: 'needs_review' } }),
     reports: await tx.messageReport.count({
@@ -24,6 +28,7 @@ async function adminQueues(tx: Tx, userId: string): Promise<NonNullable<Badges['
     }),
     payouts: await tx.payoutRequest.count({ where: { status: { in: ['requested', 'approved'] } } }),
     products: await tx.product.count(),
+    ledgerMismatches: lastNight?.mismatches ?? 0,
   };
 }
 

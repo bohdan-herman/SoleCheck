@@ -26,6 +26,9 @@ type Case = {
   count: (tx: Tx, m: Marketplace) => Promise<number>;
 };
 
+/** Nights cannot be deleted; this one is never the latest, which the admins see. */
+const OLD_NIGHT = new Date('1900-01-01');
+
 const CASES: Case[] = [
   {
     name: 'users: own row and admin',
@@ -128,6 +131,11 @@ const CASES: Case[] = [
     count: (tx, m) => tx.payoutRequest.count({ where: { id: m.payout.id } }),
   },
   {
+    name: 'ledger_checks: admin only',
+    sees: ['admin'],
+    count: (tx) => tx.ledgerCheck.count({ where: { night: OLD_NIGHT } }),
+  },
+  {
     name: 'idempotency_keys: the owner only',
     sees: ['buyer'],
     count: (tx, m) =>
@@ -153,6 +161,9 @@ describe('row level security (architecture.md § 10.4)', () => {
   beforeAll(async () => {
     m = await createMarketplace(prisma);
     await addAllPhotos(prisma, m.draft.id);
+    await withSystemContext(prisma, (tx) =>
+      tx.ledgerCheck.createMany({ data: { night: OLD_NIGHT, mismatches: 0 }, skipDuplicates: true }),
+    );
     await withSystemContext(prisma, (tx) =>
       tx.aiCheck.create({
         data: { listingId: m.draft.id, status: 'queued', modelVersion: 'l4scout-p1', modelId: 'test' },
