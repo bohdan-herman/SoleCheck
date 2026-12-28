@@ -1,4 +1,4 @@
-import type { AdminAiReviewItem } from '@solecheck/contracts';
+import type { AdminAiReviewItem, Badges } from '@solecheck/contracts';
 import { apiError, json, ME, type FetchMock } from './api';
 import { listingDetail } from './listings';
 import { aiCheck } from './selling';
@@ -30,15 +30,31 @@ export function review(
   };
 }
 
+export const QUEUES = { aiReviews: 4, reports: 2, payouts: 0, products: 1052, ledgerMismatches: 0 };
+
+export const badgesOf = (adminQueues: Badges['adminQueues']): Badges => ({
+  unreadConversations: 0,
+  salesToShip: 0,
+  ordersInTransit: 0,
+  activeListings: 0,
+  pendingAiChecks: 0,
+  adminQueues,
+});
+
 export type Decision = { id: string; body: unknown; key: string | undefined };
 
 /** The admin's side of the API with its queue in memory; `answer` replaces the next decision's answer. */
 export function adminServer(fetchMock: FetchMock, queue: AdminAiReviewItem[], me: unknown = ADMIN) {
-  const server = { queue, answer: null as (() => Response | Promise<Response>) | null };
+  const server = {
+    queue,
+    answer: null as (() => Response | Promise<Response>) | null,
+    badges: (): Response | Promise<Response> => json(200, badgesOf(QUEUES)),
+  };
   const decisions: Decision[] = [];
   fetchMock.mockImplementation((input, init) => {
     const path = new URL(input as string).pathname.replace('/api/v1', '');
     if (path === '/me') return Promise.resolve(json(200, me));
+    if (path === '/me/badges') return Promise.resolve(server.badges());
     if (path === '/admin/ai-reviews') {
       return Promise.resolve(json(200, { items: server.queue, nextCursor: null }));
     }

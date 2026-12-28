@@ -49,7 +49,7 @@ export function useResolution(reportId: string) {
   const [busy, setBusy] = useState(false);
 
   async function backToQueue() {
-    void client.invalidateQueries({ queryKey: ['report'] });
+    for (const key of ['report', 'badges']) void client.invalidateQueries({ queryKey: [key] });
     await client.invalidateQueries({ queryKey: [REPORTS], refetchType: 'all' });
     router.dismissTo('/admin/reports');
   }

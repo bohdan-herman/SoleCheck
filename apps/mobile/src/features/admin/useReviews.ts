@@ -44,7 +44,7 @@ export function useDecision(aiCheckId: string) {
   const attempt = useRef<{ body: string; key: string } | null>(null);
 
   async function backToQueue({ openNext }: { openNext: boolean }) {
-    for (const queryKey of [['ai-review', aiCheckId], ['listing'], ['listings']]) {
+    for (const queryKey of [['ai-review', aiCheckId], ['listing'], ['listings'], ['badges']]) {
       void client.invalidateQueries({ queryKey });
     }
     // `all`: the queue is under this screen, and the next check is chosen from it.

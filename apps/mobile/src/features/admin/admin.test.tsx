@@ -4,8 +4,8 @@ import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 import { resetMock } from '../../../__mocks__/expo-secure-store';
 import { saveToken } from '../../auth/token-store';
-import { adminServer, review } from '../../test/admin';
-import { apiError, installFetch, ME, type FetchMock } from '../../test/api';
+import { adminServer, badgesOf, QUEUES, review } from '../../test/admin';
+import { apiError, installFetch, json, ME, type FetchMock } from '../../test/api';
 import { menuItems, pressAlert, pressMenu, spyOnAlert, spyOnMenu } from '../../test/selling';
 import { exactPercent, waitingFor } from './labels';
 
@@ -75,15 +75,59 @@ describe('AD0 and AD1', () => {
     expect(screen.getByText('EU 43 · 5\u00a0890\u00a0Kč · čeká 3 h')).toBeOnTheScreen();
   });
 
+  it('count what waits, and have nothing to say about the tiles without a count', async () => {
+    adminServer(fetchMock, []);
+    await renderRouter('./app', { initialUrl: '/admin' });
+    await waitFor(() => {
+      expect(screen.getByLabelText('Ruční kontrola, 4')).toBeOnTheScreen();
+    });
+    for (const label of [
+      'Nahlášené zprávy, 2',
+      'Výplaty, Vše vyřízeno',
+      'Objednávky',
+      'Uživatelé',
+      'Katalog modelů, 1\u00a0052',
+    ]) {
+      expect(screen.getByLabelText(label)).toBeOnTheScreen();
+    }
+    expect(screen.queryByTestId('admin-mismatches')).toBeNull();
+  });
+
+  it('explain the badge of the tab when the nightly check of the wallets has found something', async () => {
+    const { server } = adminServer(fetchMock, []);
+    server.badges = () => json(200, badgesOf({ ...QUEUES, ledgerMismatches: 3 }));
+    await renderRouter('./app', { initialUrl: '/admin' });
+    await shows('admin-mismatches');
+    expect(screen.getByTestId('admin-mismatches')).toHaveTextContent('Nesrovnalosti v peněženkách: 3');
+  });
+
+  it('lead on without the counts, which can be asked for again', async () => {
+    const { server } = adminServer(fetchMock, [FIRST]);
+    const { badges } = server;
+    server.badges = () => apiError(500, 'internal_error');
+    const app = await renderRouter('./app', { initialUrl: '/admin' });
+    await shows('admin-counts-error');
+    expect(screen.queryByText('Vše vyřízeno')).toBeNull();
+    server.badges = badges;
+    await fireEvent.press(screen.getByText('Zkusit znovu'));
+    await waitFor(() => {
+      expect(screen.getByLabelText('Ruční kontrola, 4')).toBeOnTheScreen();
+    });
+    expect(screen.queryByTestId('admin-counts-error')).toBeNull();
+    await press('admin-reviews');
+    await shows(rowOf(FIRST));
+    expect(app.getPathname()).toBe('/admin/reviews');
+  });
+
   it('say when nothing waits', async () => {
     adminServer(fetchMock, []);
     await renderRouter('./app', { initialUrl: '/admin/reviews' });
     await shows('reviews-empty');
   });
 
-  it('are closed to anybody else', async () => {
+  it.each(['/admin', '/admin/reviews'])('are closed to anybody else: %s', async (initialUrl) => {
     const { decisions } = adminServer(fetchMock, [FIRST], ME);
-    const app = await renderRouter('./app', { initialUrl: '/admin/reviews' });
+    const app = await renderRouter('./app', { initialUrl });
     await waitFor(() => {
       expect(app.getPathname()).toBe('/account');
     });

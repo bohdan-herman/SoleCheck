@@ -40,13 +40,17 @@ export function useChatCache(): ChatCache {
   return useMemo(() => chatCache(client, visitor), [client, visitor]);
 }
 
-export function useBadges() {
+export function useBadgesQuery() {
   const { state, withToken } = useSession();
   return useQuery({
     queryKey: badgesKey(visitorKey(state)),
     queryFn: () => withToken(fetchBadges),
     enabled: state.status === 'signedIn',
-  }).data;
+  });
+}
+
+export function useBadges() {
+  return useBadgesQuery().data;
 }
 
 export function useConversations() {

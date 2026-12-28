@@ -1028,6 +1028,9 @@ Peníze posíláme ručně, obvykle do několika pracovních dnů.» → `Button
 #### AD0 Administrace
 Плитки 2×3 (`badges.adminQueues`): «Ruční kontrola **4**», «Nahlášené zprávy **2**», «Výplaty **1**»,
 «Objednávky», «Uživatelé», «Katalog modelů **52**» (`adminQueues.products`). Нулевая очередь — «Vše vyřízeno» с `check`.
+При `adminQueues.ledgerMismatches` > 0 над плитками `Banner` warning «Nesrovnalosti v peněženkách: {n}» (итог ночной
+сверки, входит в метку таба); при нуле его нет. Плитки ведут дальше и без счётчиков: пока они грузятся — скелетон на
+месте числа, при ошибке — `Banner` с «Zkusit znovu».
 
 #### AD1 Ruční kontrola
 `GET /admin/ai-reviews` (старые первыми): фото «Bok», модель, «EU 43 · 5 890 Kč», `Badge` причины
