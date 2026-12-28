@@ -113,6 +113,7 @@ export const ApiErrorCode = z.enum([
   'payment_too_large',
   'payment_provider_error',
   'funds_released',
+  'refund_in_progress',
   'insufficient_funds',
   'below_minimum',
   'payout_open',

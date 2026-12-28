@@ -8,6 +8,10 @@ import { log } from '../security/log.ts';
 /** Stripe is asked while somebody waits: a hanging answer is a failure. */
 const TIMEOUT_MS = 8_000;
 const MAX_RETRIES = 1;
+/** The library waits half a second before its first retry, whatever Stripe says. */
+const RETRY_DELAY_MS = 500;
+/** A refund of an order is at most two requests: the list of refunds and a new one. */
+export const REFUND_ORDER_MAX_MS = 2 * (TIMEOUT_MS * (1 + MAX_RETRIES) + RETRY_DELAY_MS * MAX_RETRIES);
 
 /** The only currency there is (`payments_currency_ck`), as Stripe writes it. */
 export const STRIPE_CURRENCY = 'czk';
@@ -95,16 +99,15 @@ function toProviderError(error: unknown): PaymentProviderError {
   return new PaymentProviderError(error.code ?? error.type, isOutage);
 }
 
-/** What Stripe says no to; with anything else it is not certain that nothing has happened. */
+/**
+ * What Stripe says no to; with anything else it is not certain that nothing
+ * has happened. A refused key of ours is not a refusal either: it is checked
+ * before the idempotency key, so it says nothing about a request that was sent
+ * before it and got lost.
+ */
 function isRefusal(error: unknown): boolean {
-  const { StripeInvalidRequestError, StripeCardError, StripePermissionError, StripeAuthenticationError } =
-    Stripe.errors;
-  return (
-    error instanceof StripeInvalidRequestError ||
-    error instanceof StripeCardError ||
-    error instanceof StripePermissionError ||
-    error instanceof StripeAuthenticationError
-  );
+  const { StripeInvalidRequestError, StripeCardError } = Stripe.errors;
+  return error instanceof StripeInvalidRequestError || error instanceof StripeCardError;
 }
 
 /** Money that has not left, or has come back to us. */

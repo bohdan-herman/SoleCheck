@@ -70,7 +70,9 @@ export async function transitionOrder(tx: Tx, { order, to, actor, data }: Move):
   return count === 1;
 }
 
-const invalidState = () => new ApiError(409, 'invalid_state');
+/** Why the order cannot take a step: its money is just going back, or the step does not follow. */
+const refusalOf = ({ refundStartedAt }: OrderRow) =>
+  new ApiError(409, refundStartedAt === null ? 'invalid_state' : 'refund_in_progress');
 
 /** new → shipped; the number of the parcel is up to whoever ships it (D2-6). */
 export async function shipOrder(
@@ -79,7 +81,7 @@ export async function shipOrder(
   { actor, trackingNumber }: { actor: OrderActor; trackingNumber?: string | undefined },
 ): Promise<void> {
   const data = { shippedAt: new Date(), trackingNumber: trackingNumber ?? null };
-  if (!(await transitionOrder(tx, { order, to: 'shipped', actor, data }))) throw invalidState();
+  if (!(await transitionOrder(tx, { order, to: 'shipped', actor, data }))) throw refusalOf(order);
 }
 
 const DELIVERED_BY = { buyer: 'buyer', system: 'auto', admin: 'admin' } as const;
@@ -97,7 +99,7 @@ export async function deliverOrder(
     deliveredBy: DELIVERED_BY[actor],
     fundsReleasedAt: isReleased ? deliveredAt : null,
   };
-  if (!(await transitionOrder(tx, { order, to: 'delivered', actor, data }))) throw invalidState();
+  if (!(await transitionOrder(tx, { order, to: 'delivered', actor, data }))) throw refusalOf(order);
   if (isReleased) await postRelease(tx, order);
 }
 

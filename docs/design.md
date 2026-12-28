@@ -1107,6 +1107,7 @@ Peníze posíláme ručně, obvykle do několika pracovních dnů.» → `Button
 | `oauth_failed` и любой другой `?error=` от моста Google | «Přihlášení přes Google se nezdařilo. Zkuste to znovu.» | `Banner danger` под Google-кнопкой |
 | `validation_failed` | по `details.issues` под полями | фокус на первое поле с ошибкой |
 | `invalid_state` | «Stav se mezitím změnil.» | перезагрузить экран |
+| `refund_in_progress` | «Vracení peněz právě probíhá. Zkuste to za chvíli.» | перечитать заказ; лист (AD11, U6) остаётся открытым с этим текстом, без листа — тост |
 | `version_conflict` | «Inzerát se mezitím změnil. Načetli jsme aktuální verzi.» | перезагрузить, ввод сохранить |
 | `reserved` | «Pár se právě kupuje. Zkuste to za pár minut.» | тост |
 | `rate_limited` | «Moc rychle. Zkuste to za {N} s.»; больше 90 секунд — в минутах с округлением вверх: «…za 15 min.»; нет `Retry-After` — «Moc rychle. Zkuste to za chvíli.» | тост, кнопка disabled на время |

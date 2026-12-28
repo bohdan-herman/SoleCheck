@@ -168,6 +168,25 @@ describe('AD11', () => {
     expect(steps[0]?.body).toEqual({ reason: 'Prodejce pár nemá.', relistListing: true });
   });
 
+  it('waits in the sheet while the money is just going back, and gets the cancelled order then', async () => {
+    const { server, steps, app } = await openCancellation();
+    const isReadAgain = () => fetchMock.mock.calls.filter(([url]) => (url as string).endsWith(detail)).length;
+    const before = isReadAgain();
+    server.answer = () => apiError(409, 'refund_in_progress');
+    await confirmCancellation();
+    await shows('cancel-sheet-error');
+    expect(screen.getByText('Vracení peněz právě probíhá. Zkuste to za chvíli.')).toBeOnTheScreen();
+    expect(screen.getByTestId('cancel-reason').props.value).toBe(' Prodejce pár nemá. ');
+    await waitFor(() => {
+      expect(isReadAgain()).toBeGreaterThan(before);
+    });
+    await confirmCancellation();
+    await waitFor(() => {
+      expect(app.getPathname()).toBe(detail);
+    });
+    expect(steps[0]).toEqual(steps[1]);
+  });
+
   it('says that the seller has the money already', async () => {
     const { server, app } = await openCancellation();
     server.answer = () => {

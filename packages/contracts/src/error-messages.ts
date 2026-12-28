@@ -37,6 +37,7 @@ export const ERROR_MESSAGES_CS: Readonly<Record<ApiErrorCode, string>> = {
   payment_too_large: `Najednou lze zaplatit nejvýše ${formatCzk(PAYMENT_MAX_CZK)}. Rozdělte nákup.`,
   payment_provider_error: 'Platbu se nepodařilo zpracovat. Zkuste to znovu.',
   funds_released: 'Peníze už byly uvolněny prodejci.',
+  refund_in_progress: 'Vracení peněz právě probíhá. Zkuste to za chvíli.',
   insufficient_funds: 'Částka je vyšší než zůstatek',
   below_minimum: 'Minimální výplata je 200 Kč.',
   payout_open: 'Už máte otevřenou žádost o výplatu.',

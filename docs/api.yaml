@@ -1476,7 +1476,7 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/InvalidState' }
+        '409': { $ref: '#/components/responses/OrderConflict' }
         '422': { $ref: '#/components/responses/IdempotencyMismatch' }
 
   /orders/{orderId}/confirm-delivery:
@@ -1497,7 +1497,7 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/InvalidState' }
+        '409': { $ref: '#/components/responses/OrderConflict' }
         '422': { $ref: '#/components/responses/IdempotencyMismatch' }
 
   # ───────────────────────────── wallet ─────────────────────────────
@@ -2097,7 +2097,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/InvalidState' }
+        '409': { $ref: '#/components/responses/OrderConflict' }
         '422': { $ref: '#/components/responses/IdempotencyMismatch' }
 
   /admin/orders/{orderId}/cancel:
@@ -2109,8 +2109,10 @@ paths:
       summary: Отмена с возвратом через Stripe (только оплаченный заказ до `delivered`, D2-8)
       description: |
         Возвращается сумма этого заказа, даже если в платеже их несколько. При 502 итог может быть неизвестен: тогда
-        заказ заблокирован (`invalid_state` на остальных действиях), повторный запрос или Cron доводит возврат до
-        конца, второго возврата не будет. Неоплаченный заказ — `invalid_state`.
+        заказ остаётся заблокирован, и повторный запрос или Cron доводит возврат до конца; второго возврата не будет.
+        Возврат ведёт один запрос: остальным, в том числе повтору после потерянного ответа, — `refund_in_progress`,
+        пока он не закончит (или 2 минуты, если он умер). Повтор с тем же ключом после конца возвращает отменённый
+        заказ. Неоплаченный заказ — `invalid_state`.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -2135,7 +2137,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: '`invalid_state` | `funds_released`'
+          description: '`invalid_state` | `funds_released` | `refund_in_progress`'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -2344,6 +2346,13 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+    OrderConflict:
+      description: |
+        `invalid_state` — переход недопустим из текущего статуса; `refund_in_progress` — админ отменяет заказ, деньги
+        как раз возвращаются покупателю
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
     IdempotencyMismatch:
       description: '`idempotency_mismatch` — ключ уже использован с другим телом'
       content:
@@ -2401,6 +2410,7 @@ components:
                 - payment_too_large
                 - payment_provider_error
                 - funds_released
+                - refund_in_progress
                 - insufficient_funds
                 - below_minimum
                 - payout_open

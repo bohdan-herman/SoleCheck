@@ -2,10 +2,16 @@ import { ApiErrorBody, Order, OrdersPage } from '@solecheck/contracts';
 import { env } from 'cloudflare:workers';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readConfig } from '../config.ts';
-import { cancelOrder, type RefundDeps } from '../server/checkout/refund.ts';
-import { withSystemContext } from '../server/db/request-context.ts';
+import { cancelOrder, CLAIM_SECONDS, finishRefunds, type RefundDeps } from '../server/checkout/refund.ts';
+import { REQUEST_TX_OPTIONS, withSystemContext } from '../server/db/request-context.ts';
 import { autoDeliver } from '../server/jobs/auto-deliver.ts';
-import { createStripeGateway, PaymentProviderError } from '../server/stripe/client.ts';
+import { ApiError } from '../server/security/errors.ts';
+import {
+  createStripeGateway,
+  PaymentProviderError,
+  REFUND_ORDER_MAX_MS,
+  type StripeGateway,
+} from '../server/stripe/client.ts';
 import { queryString } from '../test/api.ts';
 import { apiJson } from '../test/auth.ts';
 import { bodyOf } from '../test/chat.ts';
@@ -77,27 +83,73 @@ const forgottenFor = (id: string, minutes: number) =>
   withSystemContext(
     prisma,
     (tx) =>
-      tx.$executeRaw`update public.orders set updated_at = now() - make_interval(mins => ${minutes}::int)
+      tx.$executeRaw`update public.orders set refund_claimed_at = now() - make_interval(mins => ${minutes}::int)
         where id = ${id}::uuid`,
   );
-/** The cancellation as the route does it, with something happening right after the refund. */
-function cancelWith(orderId: string, between: (deps: RefundDeps) => Promise<unknown>): Promise<Order> {
+type RefundOrder = StripeGateway['refundOrder'];
+/** What a refund works with, asking Stripe in another way than usual. */
+const depsWith = (refundOrder: (ask: RefundOrder) => RefundOrder): RefundDeps => {
   const gateway = createStripeGateway(env);
-  const deps: RefundDeps = {
+  return {
     prisma,
     config: readConfig(env),
     onChange: () => undefined,
-    stripe: () => ({
-      ...gateway,
-      refundOrder: async (refund) => {
-        const refusal = await gateway.refundOrder(refund);
-        await between(deps);
-        return refusal;
-      },
-    }),
+    stripe: () => ({ ...gateway, refundOrder: refundOrder((refund) => gateway.refundOrder(refund)) }),
   };
-  const request = { adminId: admin.id, key: crypto.randomUUID(), orderId };
-  return cancelOrder(deps, request, { reason: REASON, relistListing: true });
+};
+type By = { by?: Person; key?: string };
+const cancelBy = (
+  deps: RefundDeps,
+  orderId: string,
+  { by = admin, key = crypto.randomUUID() }: By = {},
+): Promise<Order> =>
+  cancelOrder(deps, { adminId: by.id, key, orderId }, { reason: REASON, relistListing: true });
+/** The cancellation as the route does it, with something happening right after the refund. */
+function cancelWith(orderId: string, between: (deps: RefundDeps) => Promise<unknown>): Promise<Order> {
+  const deps = depsWith((ask) => async (refund) => {
+    const refusal = await ask(refund);
+    await between(deps);
+    return refusal;
+  });
+  return cancelBy(deps, orderId);
+}
+/** A cancellation that has asked Stripe and does not get on until it is told how Stripe has answered. */
+async function startSlow(orderId: string, options: By = {}) {
+  let answer: (ask: ReturnType<RefundOrder>) => void = () => undefined;
+  const answered = new Promise<string | null>((resolve) => {
+    answer = resolve;
+  });
+  let hasAsked: () => void = () => undefined;
+  const asked = new Promise<void>((resolve) => {
+    hasAsked = resolve;
+  });
+  let money: () => ReturnType<RefundOrder> = () => Promise.resolve(null);
+  const end = cancelBy(
+    depsWith((ask) => (refund) => {
+      money = () => ask(refund);
+      hasAsked();
+      return answered;
+    }),
+    orderId,
+    options,
+  ).then(
+    ({ status }) => status as string,
+    (error: unknown) => (error instanceof ApiError ? error.code : String(error)),
+  );
+  const refused = await Promise.race([asked.then(() => null), end]);
+  if (refused !== null) throw new Error(refused);
+  return {
+    /** Stripe says no for a reason it does not keep under the key. */
+    refuse: () => {
+      answer(Promise.resolve('parameter_invalid'));
+      return end;
+    },
+    /** Stripe gives the money back. */
+    pay: () => {
+      answer(money());
+      return end;
+    },
+  };
 }
 const isRefund = ({ method, path }: StripeCall) => method === 'POST' && path === '/v1/refunds';
 /** Stripe does what it is asked to, and nobody learns about it. */
@@ -370,6 +422,7 @@ describe('between the two transactions', () => {
     const cancelled = await cancelWith(orderId, async (deps) => {
       meanwhile.push(await errorOf(await confirm(orderId)));
       meanwhile.push(await errorOf(await setStatus(orderId, 'delivered')));
+      meanwhile.push(await errorOf(await cancel(orderId)));
       await autoDeliver(deps);
       meanwhile.push(await stateIn(orderId));
       // The reason is not there until the refund is: Stripe may still refuse it.
@@ -377,7 +430,9 @@ describe('between the two transactions', () => {
       meanwhile.push(String(Order.parse(await seen.json()).cancelNote));
     });
     expect(cancelled.status).toBe('cancelled');
-    expect(meanwhile).toEqual(['409 invalid_state', '409 invalid_state', 'shipped/paid/refunding', 'null']);
+    const refused = '409 refund_in_progress';
+    expect(meanwhile).toEqual([refused, refused, refused, 'shipped/paid/refunding', 'null']);
+    expect(stripe.count('POST', /refunds/)).toBe(1);
     expect(await ledgerOf(prisma, orderId)).toEqual([...PAID, ...REFUNDED]);
   });
 
@@ -394,6 +449,134 @@ describe('between the two transactions', () => {
     await eventually(() => {
       expect(news.mails.filter(({ template }) => template === 'order_cancelled')).toHaveLength(1);
     });
+  });
+});
+
+describe('one at a time', () => {
+  const other = () => signedIn(prisma, { role: 'admin' });
+  const errors: string[] = [];
+  beforeEach(() => {
+    errors.length = 0;
+    vi.spyOn(console, 'error').mockImplementation((line) => {
+      errors.push(String(line));
+    });
+  });
+  const expectCancelled = async (orderId: string) => {
+    expect(await stateIn(orderId)).toBe('cancelled/refunded');
+    expect(await ledgerOf(prisma, orderId)).toEqual([...PAID, ...REFUNDED]);
+    expect(stripe.refunds).toHaveLength(1);
+    expect(await auditOf(orderId)).toHaveLength(1);
+    expect(await orderRow(prisma, orderId)).toMatchObject({ refundClaim: null, refundClaimedAt: null });
+  };
+
+  it('a claim lasts longer than the longest refund', () => {
+    const transaction = REQUEST_TX_OPTIONS.maxWait + REQUEST_TX_OPTIONS.timeout;
+    expect(CLAIM_SECONDS * 1_000).toBeGreaterThan(2 * (transaction + REFUND_ORDER_MAX_MS + transaction));
+  });
+
+  it('a refusal of the first never leaves the refund of the second behind', async () => {
+    const { orderId } = await paidOrder();
+    const first = await startSlow(orderId);
+    const second = await startSlow(orderId, { by: await other() }).catch(() => null);
+    const lastly: string[] = [await first.refuse()];
+    if (second !== null) lastly.push(await second.pay());
+    // The money and the order tell the same story.
+    expect(await stateIn(orderId)).toBe(stripe.refunds.length === 0 ? 'new/paid' : 'cancelled/refunded');
+    expect(lastly[0]).toBe('payment_provider_error');
+  });
+
+  it('the second hears that the money is going back, and Stripe hears nothing of the second', async () => {
+    const { orderId, paymentId } = await paidOrder();
+    const key = crypto.randomUUID();
+    const first = await startSlow(orderId, { key });
+    for (const by of [admin, await other()]) {
+      const res = await cancel(orderId, { key }, by);
+      expect(res.status).toBe(409);
+      const { error } = ApiErrorBody.parse(await bodyOf(res, 'post', '/admin/orders/{orderId}/cancel', 409));
+      expect(error).toMatchObject({
+        code: 'refund_in_progress',
+        message: 'Vracení peněz právě probíhá. Zkuste to za chvíli.',
+      });
+    }
+    await finishRefunds(depsWith((ask) => ask));
+    const { id: intentId } = stripe.of(paymentId);
+    const isAboutUs = ({ body, query }: StripeCall) =>
+      [body, query].some((params) => params.get('payment_intent') === intentId);
+    expect(stripe.calls.filter(isAboutUs)).toEqual([]);
+    expect(await first.pay()).toBe('cancelled');
+    // The same request once more gets what it has asked for.
+    expect((await cancel(orderId, { key })).status).toBe(200);
+    await expectCancelled(orderId);
+  });
+
+  it('whoever is late cannot take the mark back from Cron', async () => {
+    const { orderId } = await paidOrder();
+    const late = await startSlow(orderId);
+    await forgottenFor(orderId, 3);
+    let answerOfLate = '';
+    // Cron has taken over and Stripe has just given the money back.
+    await finishRefunds(
+      depsWith((ask) => async (refund) => {
+        if (refund.orderId !== orderId) return ask(refund);
+        const refusal = await ask(refund);
+        answerOfLate = await late.refuse();
+        expect(await stateIn(orderId)).toBe('new/paid/refunding');
+        return refusal;
+      }),
+    );
+    expect(answerOfLate).toBe('refund_in_progress');
+    await expectCancelled(orderId);
+  });
+
+  it('an admin takes over after the time too, and the late one ends the same refund', async () => {
+    const { orderId } = await paidOrder();
+    const late = await startSlow(orderId);
+    await forgottenFor(orderId, 3);
+    const second = await startSlow(orderId, { by: await other() });
+    expect(await late.pay()).toBe('cancelled');
+    expect(await second.pay()).toBe('cancelled');
+    await expectCancelled(orderId);
+  });
+
+  it('money that has gone back ends the order even without the mark', async () => {
+    const { orderId, listingId } = await paidOrder();
+    const late = await startSlow(orderId);
+    await forgottenFor(orderId, 3);
+    const second = await startSlow(orderId, { by: await other() });
+    expect(await second.refuse()).toBe('payment_provider_error');
+    expect(await stateIn(orderId)).toBe('new/paid');
+    // The seller goes on, not knowing of anything.
+    expect((await ship(orderId)).status).toBe(200);
+    expect(await late.pay()).toBe('cancelled');
+    await expectCancelled(orderId);
+    expect(await orderRow(prisma, orderId)).toMatchObject({ cancelNote: REASON, cancelReason: 'admin' });
+    expect(await auditOf(orderId)).toMatchObject([{ actorId: admin.id }]);
+    expect((await listingRow(listingId)).status).toBe('active');
+    expect(errors.join('\n')).toContain('refund_mark_restored');
+  });
+
+  it('money that has gone back after the delivery is loud in the log', async () => {
+    const { orderId } = await paidOrder();
+    const late = await startSlow(orderId);
+    await forgottenFor(orderId, 3);
+    const second = await startSlow(orderId, { by: await other() });
+    await second.refuse();
+    await ship(orderId);
+    await confirm(orderId);
+    expect(await late.pay()).toBe('funds_released');
+    expect(await stateIn(orderId)).toBe('delivered/paid');
+    expect(await ledgerOf(prisma, orderId)).toEqual([...PAID, ...RELEASED]);
+    expect(errors.find((line) => line.includes('refund_after_delivery'))).toContain(orderId);
+  });
+
+  it('a key of ours that Stripe refuses says nothing about a request sent before', async () => {
+    const { orderId } = await paidOrder();
+    stripe.failure = (call) => (isRefund(call) ? { status: 401 } : null);
+    expect((await cancel(orderId)).status).toBe(502);
+    expect(await stateIn(orderId)).toBe('new/paid/refunding');
+    work();
+    expect((await cancel(orderId)).status).toBe(200);
+    await expectCancelled(orderId);
   });
 });
 
@@ -490,7 +673,7 @@ describe('when nobody knows what Stripe has done', () => {
     expect(await errorOf(await cancel(orderId, { key }))).toBe('502 payment_provider_error');
     expect(await stateIn(orderId)).toBe('new/paid/refunding');
     expect(stripe.refunds).toHaveLength(made);
-    expect(await errorOf(await ship(orderId))).toBe('409 invalid_state');
+    expect(await errorOf(await ship(orderId))).toBe('409 refund_in_progress');
     work();
     // Even if Stripe did not remember our key any more.
     stripe.forgetKeys();

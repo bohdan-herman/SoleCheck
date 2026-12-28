@@ -26,6 +26,10 @@ import { lockPairs } from './unpaid.ts';
  * A clear refusal of Stripe takes the mark back. After anything else (no
  * answer, a crash of ours) the mark stays, and the admin or Cron goes on from
  * it: the refund says of which order it is, so it is never made twice.
+ *
+ * One request at a time does this: it holds a claim on the order, and only the
+ * holder may take the mark back. A claim ends with its request, or runs out if
+ * the Worker has died. Money that has gone back counts whoever has learnt it.
  */
 export type RefundDeps = OrderDeps & { stripe: () => StripeGateway };
 
@@ -38,11 +42,19 @@ type Refund = {
   attempt: number;
   /** Somebody has asked Stripe before, and we may not know what it has said. */
   isRepeated: boolean;
+  /** Ours alone; the order has another one as soon as somebody else has taken over. */
+  claim: string;
+  adminId: string;
+  decision: Decision;
 };
 
 type Decision = z.output<typeof CancelOrderInput>;
 
+/** A Worker that has not finished for this long is dead; then an admin or Cron may take over. */
+export const CLAIM_SECONDS = 120;
+
 const invalidState = () => new ApiError(409, 'invalid_state');
+const inProgress = () => new ApiError(409, 'refund_in_progress');
 
 /** Refuses what cannot be cancelled. An unpaid order is not up to an admin: it ends with its payment. */
 function assertRefundable({ status, paymentStatus }: OrderRow): void {
@@ -51,7 +63,26 @@ function assertRefundable({ status, paymentStatus }: OrderRow): void {
   if (paymentStatus !== 'paid') throw invalidState();
 }
 
-/** Marks the order, or joins a refund that has not been finished; the newest decision about it counts. */
+/** What the mark says: who wants the money back, why, and what is to become of the pairs. */
+const markOf = (adminId: string, { reason, relistListing }: Decision) => ({
+  refundRequestedBy: adminId,
+  refundRelist: relistListing,
+  cancelNote: reason,
+});
+
+/** Refuses while somebody else is just asking Stripe about the same order. */
+async function claimRefund(tx: Tx, orderId: string): Promise<string> {
+  const claim = crypto.randomUUID();
+  const count = await tx.$executeRaw`
+    update public.orders set refund_claim = ${claim}::uuid, refund_claimed_at = clock_timestamp()
+    where id = ${orderId}::uuid
+      and (refund_claim is null
+        or refund_claimed_at <= clock_timestamp() - make_interval(secs => ${CLAIM_SECONDS}::int))`;
+  if (count === 0) throw inProgress();
+  return claim;
+}
+
+/** Marks the order, or joins a refund nobody is working on any more; the newest decision about it counts. */
 async function begin(tx: Tx, order: OrderRow, adminId: string, decision: Decision): Promise<Refund> {
   assertRefundable(order);
   const { stripePaymentIntentId: intentId } = await tx.payment.findUniqueOrThrow({
@@ -65,12 +96,13 @@ async function begin(tx: Tx, order: OrderRow, adminId: string, decision: Decisio
     data: {
       refundStartedAt: order.refundStartedAt ?? new Date(),
       refundAttempts: attempt,
-      refundRequestedBy: adminId,
-      refundRelist: decision.relistListing,
-      cancelNote: decision.reason,
+      ...markOf(adminId, decision),
     },
   });
   return {
+    claim: await claimRefund(tx, order.id),
+    adminId,
+    decision,
     orderId: order.id,
     intentId,
     amountCzk: order.totalCzk,
@@ -107,15 +139,33 @@ async function updatePayment(tx: Tx, paymentId: string): Promise<void> {
 }
 
 /**
- * Stripe has given the money back: the order ends in one transaction. True for
- * whoever has done it; of several that come here at once, it is one.
+ * The money is back although the mark is not there any more: somebody who has
+ * taken over was refused. The order still has to end, as this admin wanted.
  */
-async function complete(tx: Tx, { orderId, attempt }: Refund): Promise<boolean> {
+async function markAgain(tx: Tx, { orderId, adminId, decision }: Refund): Promise<OrderRow> {
+  log('error', { event: 'refund_mark_restored', orderId });
+  return tx.order.update({
+    where: { id: orderId },
+    data: { refundStartedAt: new Date(), ...markOf(adminId, decision) },
+  });
+}
+
+/** `delivered`: too late, the seller has the money as well. */
+type Ending = 'cancelled now' | 'cancelled before' | 'delivered';
+
+/**
+ * Stripe has given the money back: the order ends in one transaction, whoever
+ * holds the claim by now. Of several that come here at once, one ends it.
+ */
+async function complete(tx: Tx, refund: Refund): Promise<Ending> {
+  const { orderId, attempt } = refund;
   const { paymentId } = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
   await tx.$queryRaw`select 1 from public.payments where id = ${paymentId}::uuid for update`;
   await lockPairs(tx, paymentId);
-  const order = await lockOrder(tx, orderId, null);
-  if (order.status === 'cancelled') return false;
+  const found = await lockOrder(tx, orderId, null);
+  if (found.status === 'cancelled') return 'cancelled before';
+  if (found.status === 'delivered') return 'delivered';
+  const order = found.refundStartedAt === null ? await markAgain(tx, refund) : found;
   const { refundRequestedBy: adminId, refundRelist } = order;
   const now = new Date();
   const data = {
@@ -124,6 +174,8 @@ async function complete(tx: Tx, { orderId, attempt }: Refund): Promise<boolean> 
     cancelledAt: now,
     refundedAt: now,
     refundStartedAt: null,
+    refundClaim: null,
+    refundClaimedAt: null,
   } as const;
   const isCancelled = await transitionOrder(tx, { order, to: 'cancelled', actor: 'admin', data });
   if (!isCancelled || adminId === null) throw new Error('a refunded order could not be cancelled');
@@ -138,28 +190,72 @@ async function complete(tx: Tx, { orderId, attempt }: Refund): Promise<boolean> 
     // The reason stays with the order (`cancel_note`).
     data: { from: order.status, totalCzk: order.totalCzk, isRelisted: refundRelist === true, attempt },
   });
-  return true;
+  return 'cancelled now';
 }
 
-/** Nothing has been given back: the order goes on as if nobody had tried. */
-async function takeBack(tx: Tx, { orderId, attempt }: Refund): Promise<void> {
-  await tx.order.updateMany({
-    where: { id: orderId, refundAttempts: attempt, refundStartedAt: { not: null } },
-    data: { refundStartedAt: null, refundRequestedBy: null, refundRelist: null, cancelNote: null },
+/** Nothing has been given back: the order goes on as if nobody had tried. False when it is not ours to say. */
+async function takeBack(tx: Tx, { orderId, claim }: Refund): Promise<boolean> {
+  const { count } = await tx.order.updateMany({
+    where: { id: orderId, refundClaim: claim },
+    data: {
+      refundStartedAt: null,
+      refundRequestedBy: null,
+      refundRelist: null,
+      cancelNote: null,
+      refundClaim: null,
+      refundClaimedAt: null,
+    },
   });
+  return count === 1;
+}
+
+/** We do not know how it has ended and have stopped asking: the admin may go on at once, Cron a little later. */
+async function letGo({ prisma }: RefundDeps, { orderId, claim }: Refund): Promise<void> {
+  try {
+    await withSystemContext(prisma, (tx) =>
+      tx.order.updateMany({ where: { id: orderId, refundClaim: claim }, data: { refundClaim: null } }),
+    );
+  } catch {
+    // The claim runs out by itself.
+    log('warn', { event: 'refund_claim_kept', orderId });
+  }
+}
+
+/** Stripe has given the money back; from here on a failure of ours must at least be seen. */
+async function record({ prisma, onChange }: RefundDeps, refund: Refund): Promise<void> {
+  const { orderId } = refund;
+  let ending: Ending;
+  try {
+    ending = await withSystemContext(prisma, (tx) => complete(tx, refund));
+  } catch (error) {
+    log('error', { event: 'refund_not_recorded', orderId });
+    throw error;
+  }
+  if (ending === 'cancelled now') onChange({ orderId, outcome: 'refunded' });
+  if (ending !== 'delivered') return;
+  // Both have the money now, and only a person can sort that out.
+  log('error', { event: 'refund_after_delivery', orderId });
+  throw new ApiError(409, 'funds_released');
 }
 
 /** From the mark to the end. Throws when Stripe has refused, or when nobody knows what it has done. */
-async function carryOut({ prisma, stripe, onChange }: RefundDeps, refund: Refund): Promise<void> {
+async function carryOut(deps: RefundDeps, refund: Refund): Promise<void> {
   const { orderId } = refund;
-  const refusal = await stripe().refundOrder(refund);
-  if (refusal !== null) {
-    await withSystemContext(prisma, (tx) => takeBack(tx, refund));
+  try {
+    const refusal = await deps.stripe().refundOrder(refund);
+    if (refusal === null) {
+      await record(deps, refund);
+      return;
+    }
     log('error', { event: 'refund_refused', orderId, errorCode: refusal });
+    const isOurs = await withSystemContext(deps.prisma, (tx) => takeBack(tx, refund));
+    // Somebody has taken over: how it ends is up to them.
+    if (!isOurs) throw inProgress();
     throw new PaymentProviderError(refusal, false);
+  } catch (error) {
+    await letGo(deps, refund);
+    throw error;
   }
-  const isDone = await withSystemContext(prisma, (tx) => complete(tx, refund));
-  if (isDone) onChange({ orderId, outcome: 'refunded' });
 }
 
 type Request = { adminId: string; key: string; orderId: string };
@@ -202,8 +298,6 @@ export async function cancelOrder(
   return withSystemContext(deps.prisma, (tx) => readOrder(tx, orderId, { as: 'admin' }, deps.config));
 }
 
-/** An admin still waits for the answer for this long; after that it is up to Cron. */
-const PATIENCE_MINUTES = 2;
 /** Each of them asks Stripe once or twice; the rest waits for the next run. */
 const MAX_PER_RUN = 50;
 
@@ -213,24 +307,36 @@ const Unfinished = z.array(
     intentId: z.string(),
     amountCzk: z.number().int(),
     attempt: z.number().int(),
+    claim: z.uuid(),
+    adminId: z.uuid(),
+    reason: z.string(),
+    relistListing: z.boolean(),
   }),
 );
 
-/** The one not looked at for the longest time; from now on it is the last, so it cannot block the others. */
+/**
+ * The one not looked at for the longest time, also when its claim was given
+ * up: the admin may be just trying again. From now on it is the last, so it
+ * cannot block the others.
+ */
 async function takeUnfinished(tx: Tx): Promise<Refund | null> {
   const [found] = Unfinished.parse(
     await tx.$queryRaw`
-      update public.orders o set updated_at = now()
+      update public.orders o
+      set refund_claim = ${crypto.randomUUID()}::uuid, refund_claimed_at = clock_timestamp()
       from public.payments p
       where p.id = o.payment_id and o.id = (
         select id from public.orders
         where refund_started_at is not null
-          and updated_at <= now() - make_interval(mins => ${PATIENCE_MINUTES}::int)
-        order by updated_at limit 1 for update skip locked)
+          and refund_claimed_at <= clock_timestamp() - make_interval(secs => ${CLAIM_SECONDS}::int)
+        order by refund_claimed_at limit 1 for update skip locked)
       returning o.id as "orderId", p.stripe_payment_intent_id as "intentId", o.total_czk as "amountCzk",
-        o.refund_attempts as attempt`,
+        o.refund_attempts as attempt, o.refund_claim as claim, o.refund_requested_by as "adminId",
+        o.cancel_note as reason, o.refund_relist as "relistListing"`,
   );
-  return found ? { ...found, isRepeated: true } : null;
+  if (!found) return null;
+  const { reason, relistListing, ...refund } = found;
+  return { ...refund, isRepeated: true, decision: { reason, relistListing } };
 }
 
 /** Whether to go on with the next one. */

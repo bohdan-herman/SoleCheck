@@ -481,6 +481,10 @@ model Order {
   refundAttempts    Int                   @default(0) @map("refund_attempts") @db.SmallInt
   refundRequestedBy String?               @map("refund_requested_by") @db.Uuid
   refundRelist      Boolean?              @map("refund_relist")
+  /// Token of whoever is asking Stripe for the refund right now; null when nobody is.
+  refundClaim       String?               @map("refund_claim") @db.Uuid
+  /// The start of the last claim, by the clock of the database.
+  refundClaimedAt   DateTime?             @map("refund_claimed_at") @db.Timestamptz(6)
   /// When the seller could start using the money; null while it is pending.
   fundsReleasedAt   DateTime?             @map("funds_released_at") @db.Timestamptz(6)
   updatedAt         DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)

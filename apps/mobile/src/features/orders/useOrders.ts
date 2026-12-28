@@ -80,6 +80,8 @@ export function useOrderStep(id: string, scope: OrderScope, texts: StepTexts = {
         ordersChanged(client);
         return { outcome: 'changed', text: changed };
       }
+      // What becomes of the order is just being decided: the step may still make sense, or be done already.
+      if (code === 'refund_in_progress') ordersChanged(client);
       const failed = code === null ? undefined : texts.failed?.[code];
       return { outcome: 'failed', text: failed ?? errorNotice(error).text };
     } finally {
