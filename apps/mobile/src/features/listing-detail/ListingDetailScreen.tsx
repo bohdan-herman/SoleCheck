@@ -1,6 +1,6 @@
 import type { ListingDetail, PhotoAngle } from '@solecheck/contracts';
 import { layout, spacing } from '@solecheck/design/tokens';
-import { formatCount, formatCzk, formatSize, fromEu, isPublicListing, spokenSize } from '@solecheck/domain';
+import { formatCount, formatCzk, formatSize, isPublicListing, spokenSize } from '@solecheck/domain';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
@@ -15,7 +15,9 @@ import {
   GENDER_LABELS,
   STATUS_LABELS,
 } from '../../labels/catalog';
+import { otherSizes } from '../../labels/size';
 import { useOnline } from '../../net/online';
+import { usePreferences } from '../../state/preferences';
 import { Avatar } from '../../ui/Avatar';
 import { Badge } from '../../ui/Badge';
 import { Banner } from '../../ui/Banner';
@@ -82,11 +84,9 @@ function Price({ listing }: { listing: ListingDetail }) {
 /** «Velikost EU 43», «US 9,5 · UK 8,5» by the brand's chart; a system the chart does not reach is left out. */
 function Size({ listing }: { listing: ListingDetail }) {
   const { sizeEu, product } = listing;
+  const preferred = usePreferences((state) => state.sizeSystem);
   if (sizeEu === null) return null;
-  const others = (['US', 'UK'] as const).flatMap((system) => {
-    const size = fromEu(product.brand, system, sizeEu, product.gender);
-    return size === null ? [] : [{ system, size }];
-  });
+  const others = otherSizes(product, sizeEu, preferred);
   return (
     <View>
       <Text variant="bodyStrong" accessibilityLabel={`Velikost ${spokenSize('EU', sizeEu)}`}>

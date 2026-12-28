@@ -719,7 +719,7 @@
   проводки и сообщения сохраняются; WS закрываются.
 - *Тесты:* integration: все отказы и успешная анонимизация.
 
-**M7.4 · U1 Účet, U10 Nastavení и бейджи** (0,5 д)
+[x] **M7.4 · U1 Účet, U10 Nastavení и бейджи** (0,5 д)
 - *Зависит от:* M4.5, M5.7, M6.6
 - *Файлы:* `routes/me.ts` (`/me/badges`), `app/(tabs)/account.tsx`, `app/account/settings.tsx`.
 - *Критерии:* U1 — группы Nákupy / Prodej / Zprávy / Administrace / Účet с бейджами из `/me/badges`

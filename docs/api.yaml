@@ -2109,8 +2109,7 @@ paths:
               required: [status]
               properties:
                 status: { type: string, enum: [shipped, delivered] }
-                note:
-                  { type: string, maxLength: 300, description: Для других админов; хранится в `audit_log` }
+                note: { type: string, maxLength: 300, description: Для других админов; хранится в `audit_log` }
       responses:
         '200':
           description: OK
@@ -2269,12 +2268,7 @@ paths:
                     maxLength: 100,
                     description: Необязательный референс перевода для mark_paid,
                   }
-                reason:
-                  {
-                    type: string,
-                    maxLength: 300,
-                    description: 'Обязателен для reject, с другими действиями — 400',
-                  }
+                reason: { type: string, maxLength: 300, description: 'Обязателен для reject, с другими действиями — 400' }
       responses:
         '200':
           description: OK
@@ -2586,7 +2580,7 @@ components:
             deletedAt:
               type: [string, 'null']
               format: date-time
-              description: 'У удалённого аккаунта email вида `deleted+{id}@invalid`'
+              description: "У удалённого аккаунта email вида `deleted+{id}@invalid`"
             listingsCount: { type: integer, description: Только у одного пользователя }
             ordersCount: { type: integer, description: 'Оплаченные покупки, только у одного пользователя' }
 
@@ -3200,17 +3194,8 @@ components:
         shippedAt: { type: [string, 'null'], format: date-time }
         deliveredAt: { type: [string, 'null'], format: date-time }
         autoDeliveryAt:
-          {
-            type: [string, 'null'],
-            format: date-time,
-            description: 'shipped_at + AUTO_DELIVERY_DAYS, пока заказ в пути (`shipped`), иначе null',
-          }
-        fundsReleaseAt:
-          {
-            type: [string, 'null'],
-            format: date-time,
-            description: Только продавцу и только после `delivered`,
-          }
+          { type: [string, 'null'], format: date-time, description: 'shipped_at + AUTO_DELIVERY_DAYS, пока заказ в пути (`shipped`), иначе null' }
+        fundsReleaseAt: { type: [string, 'null'], format: date-time, description: Только продавцу и только после `delivered` }
         cancelledAt: { type: [string, 'null'], format: date-time }
         createdAt: { type: string, format: date-time }
 
@@ -3244,11 +3229,7 @@ components:
                 adjustment,
               ],
           }
-        title:
-          {
-            type: string,
-            description: '«Prodej · Nike Dunk Low», «Výplata na účet …1234», у `adjustment` — «Úprava zůstatku»',
-          }
+        title: { type: string, description: '«Prodej · Nike Dunk Low», «Výplata na účet …1234», у `adjustment` — «Úprava zůstatku»' }
         payoutStatus:
           oneOf:
             - $ref: '#/components/schemas/PayoutStatus'

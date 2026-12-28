@@ -21,6 +21,8 @@ const CHANNEL = 'default';
 /** What the server has to forget when this user signs out here. */
 const TOKEN_KEY = 'push-token';
 const ASKED_KEY = 'push-asked';
+/** Switched off in U10: the permission of the system stays, but this device registers no more. */
+const OFF_KEY = 'push-off';
 
 /** Set once the author has created the EAS project (plan.md M4.4 👤); without it there are no tokens. */
 const Extra = z.object({ eas: z.object({ projectId: z.string() }) });
@@ -35,8 +37,8 @@ export async function registerPush(sessionToken: string): Promise<void> {
   const project = projectId();
   if (!pushSupported() || project === null) return;
   try {
+    if (!(await isPushOn())) return;
     const notifications = await loadNotifications();
-    if (!(await notifications.getPermissionsAsync()).granted) return;
     await notifications.setNotificationChannelAsync(CHANNEL, {
       name: 'Zprávy a inzeráty',
       importance: notifications.AndroidImportance.HIGH,
@@ -95,8 +97,37 @@ export function rememberAsked(): Promise<void> {
   return AsyncStorage.setItem(ASKED_KEY, 'yes');
 }
 
-export function forgetPushPrompt(): Promise<void> {
-  return AsyncStorage.removeItem(ASKED_KEY);
+/** What this device was told about notifications; the permission itself is the system's. */
+export async function forgetPushChoices(): Promise<void> {
+  await Promise.all([ASKED_KEY, OFF_KEY].map((key) => AsyncStorage.removeItem(key)));
+}
+
+/** Allowed by the system and not switched off here. */
+export async function isPushOn(): Promise<boolean> {
+  if (!pushSupported()) return false;
+  try {
+    if ((await AsyncStorage.getItem(OFF_KEY)) !== null) return false;
+    return (await (await loadNotifications()).getPermissionsAsync()).granted;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The switch of U10. Off gives the token up, so nothing sent to it arrives and
+ * the server stops trying. False when the system does not allow notifications
+ * and does not ask any more: only its own settings can change that.
+ */
+export async function switchPush(isOn: boolean, sessionToken: string): Promise<boolean> {
+  if (!isOn) {
+    await AsyncStorage.setItem(OFF_KEY, 'yes');
+    await unregisterDevice();
+    return true;
+  }
+  if (!(await askForPush())) return false;
+  await AsyncStorage.removeItem(OFF_KEY);
+  await registerPush(sessionToken);
+  return true;
 }
 
 /** The question of the system; true if the answer is yes. */

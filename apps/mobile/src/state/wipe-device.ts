@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
-import { forgetPushPrompt, takePushToken, unregisterDevice } from '../push/notifications';
+import { forgetPushChoices, takePushToken, unregisterDevice } from '../push/notifications';
 import { forgetDevice } from '../realtime/device';
 import { useCart } from './cart';
 import { useCatalogStore } from './catalog';
@@ -26,7 +26,7 @@ export async function wipeDevice(client: QueryClient): Promise<void> {
     useSavedFilters.getState().clear(),
     takePushToken(),
     unregisterDevice(),
-    forgetPushPrompt(),
+    forgetPushChoices(),
     forgetDevice(),
     Image.clearMemoryCache(),
     Image.clearDiskCache(),

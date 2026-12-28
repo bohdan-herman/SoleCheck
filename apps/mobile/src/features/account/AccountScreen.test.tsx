@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { memory, resetMock } from '../../../__mocks__/expo-secure-store';
 import { installFetch, json, ME, type FetchMock } from '../../test/api';
+import { WALLET } from '../../test/wallet';
 import { renderWithProviders } from '../../test/render';
 import { createMockRouter, type MockRouter } from '../../test/router';
 import { GuestGate } from '../auth/GuestGate';
@@ -54,6 +55,38 @@ describe('U1 Účet', () => {
     await fireEvent.press(screen.getByTestId('account-listings'));
     expect(mockRouter.push).toHaveBeenLastCalledWith('/account/listings');
     expect(screen.queryByTestId('account-admin')).toBeNull();
+  });
+
+  it('counts what waits, as the tab badge does, and shows the balance', async () => {
+    memory.set('solecheck.session-token', 'stored.token');
+    const adminQueues = { aiReviews: 4, reports: 2, payouts: 1, products: 52, ledgerMismatches: 0 };
+    const badges = {
+      unreadConversations: 0,
+      pendingAiChecks: 0,
+      ordersInTransit: 1,
+      salesToShip: 2,
+      activeListings: 3,
+      adminQueues,
+    };
+    fetchMock.mockImplementation((input) => {
+      const path = input as string;
+      if (path.endsWith('/me/badges')) return Promise.resolve(json(200, badges));
+      if (path.endsWith('/wallet')) return Promise.resolve(json(200, WALLET));
+      return Promise.resolve(json(200, { ...ME, role: 'admin' }));
+    });
+    await renderWithProviders(<AccountScreen />);
+    await waitFor(() => {
+      expect(screen.getByTestId('account-orders')).toHaveTextContent(/1 na cestě/);
+      expect(screen.getByTestId('account-wallet')).toHaveTextContent(/12\s480\sKč/);
+    });
+    expect(screen.getByTestId('account-sales')).toHaveTextContent(/2 k odeslání/);
+    expect(screen.getByTestId('account-listings')).toHaveTextContent(/3$/);
+    // Models do not wait for anybody.
+    expect(screen.getByTestId('account-admin')).toHaveTextContent(/7$/);
+    await fireEvent.press(screen.getByTestId('account-conversations'));
+    expect(mockRouter.navigate).toHaveBeenCalledWith('/messages');
+    await fireEvent.press(screen.getByTestId('account-settings'));
+    expect(mockRouter.push).toHaveBeenLastCalledWith('/account/settings');
   });
 
   it('offers a retry when the profile could not be loaded', async () => {

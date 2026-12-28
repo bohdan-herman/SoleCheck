@@ -6,6 +6,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import * as Network from 'expo-network';
 import { Alert } from 'react-native';
 import { useCatalogStore } from '../../state/catalog';
+import { usePreferences } from '../../state/preferences';
 import { MAX_SAVED_FILTERS, useSavedFilters } from '../../state/saved-filters';
 import { apiError, installFetch, json, type FetchMock } from '../../test/api';
 import { listingPage } from '../../test/listings';
@@ -65,6 +66,7 @@ beforeEach(async () => {
   network.mockReturnValue({ isConnected: true, isInternetReachable: true });
   await AsyncStorage.clear();
   useSavedFilters.setState({ filters: null });
+  usePreferences.setState(usePreferences.getInitialState(), true);
   useCatalogStore.setState({ searchText: '', q: '', filter: EMPTY_FILTER, sort: 'newest' });
   total = 128;
   facets = () => json(200, FACETS);
@@ -95,6 +97,15 @@ const tap = (role: 'checkbox' | 'radio' | 'button', name: string) =>
   fireEvent.press(screen.getByRole(role, { name }));
 
 describe('C2 Filtr', () => {
+  it('offers sizes in the system of U10, but never changes the system of chosen ones', async () => {
+    usePreferences.setState({ sizeSystem: 'UK' });
+    await renderSheet();
+    expect(screen.getByRole('radio', { name: 'UK' })).toBeChecked();
+    await screen.unmount();
+    await renderSheet({ sizeSystem: 'US', sizes: [9.5] });
+    expect(screen.getByRole('radio', { name: 'US' })).toBeChecked();
+  });
+
   it('lists the ten sections in the order of the design, without a sale type', async () => {
     await renderSheet();
     expect(screen.getAllByRole('header').map((header) => header.children[0])).toEqual([

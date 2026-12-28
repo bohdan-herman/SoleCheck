@@ -1,4 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { themes } from '@solecheck/design/tokens';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
@@ -7,6 +9,7 @@ import { saveToken } from '../auth/token-store';
 import { redirectSystemPath } from '../../app/+native-intent';
 import { useCart } from '../state/cart';
 import { useCheckout } from '../state/checkout';
+import { usePreferences } from '../state/preferences';
 import { apiError, installFetch, json, ME, type FetchMock } from '../test/api';
 import { cartItem, quoteOf, resetCart } from '../test/cart';
 import { PUBLIC_CONFIG } from '../test/checkout';
@@ -29,6 +32,31 @@ beforeEach(() => {
 });
 afterEach(() => {
   fetchMock.mockReset();
+});
+
+describe('the start of the app', () => {
+  it('draws nothing until the chosen theme is known, then only in that theme', async () => {
+    usePreferences.setState(usePreferences.getInitialState(), true);
+    let answer: (stored: string) => void = () => undefined;
+    const getItem = jest.spyOn(AsyncStorage, 'getItem').mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    await renderRouter('./app', { initialUrl: '/' });
+    expect(screen.queryByTestId('tab-index')).toBeNull();
+    expect(getItem).toHaveBeenCalledWith('preferences.v1');
+    await act(() => {
+      answer(JSON.stringify({ theme: 'dark', sizeSystem: 'EU' }));
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('tab-index')).toBeOnTheScreen();
+    });
+    expect(screen.getByText('Katalog')).toHaveStyle({ color: themes.dark.text.primary });
+    await act(() => {
+      usePreferences.getState().change({ theme: 'system' });
+    });
+  });
 });
 
 describe('catalogue routes with the real layouts', () => {

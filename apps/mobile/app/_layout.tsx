@@ -11,6 +11,7 @@ import { StripeGate } from '../src/features/checkout/StripeGate';
 import { PushNotifications } from '../src/push/PushNotifications';
 import { RealtimeConnection } from '../src/realtime/RealtimeConnection';
 import { useCheckout } from '../src/state/checkout';
+import { usePreferencesLoaded } from '../src/state/preferences';
 import { FONT_ASSETS } from '../src/ui/fonts';
 import { UiThemeProvider, useUiTheme } from '../src/ui/theme';
 import { ToastProvider } from '../src/ui/Toast';
@@ -70,10 +71,12 @@ function Navigator() {
 /**
  * Root stack (design.md § 3.1): providers, theme, fonts, session and toasts.
  * Until Inter has loaded (or if it fails) the system font is used, so the
- * first frame never waits.
+ * first frame waits only for the chosen theme, which is on the device.
  */
 export default function RootLayout() {
   const [fontsLoaded] = useFonts(FONT_ASSETS);
+  const isThemeKnown = usePreferencesLoaded();
+  if (!isThemeKnown) return null;
   return (
     <GestureHandlerRootView>
       <SafeAreaProvider>

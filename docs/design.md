@@ -992,14 +992,19 @@ Peníze posíláme ručně, obvykle do několika pracovních dnů.» → `Button
 
 #### U10 Nastavení
 - **Vzhled:** «Podle systému» (по умолчанию) · «Světlý» · «Tmavý».
-- **Velikosti:** «EU» (по умолчанию) · «US» · «UK».
-- **Oznámení:** Android — «Push oznámení» (системное разрешение, `POST /me/push-tokens`); iOS (Expo Go) —
+- **Velikosti:** «EU» (по умолчанию) · «US» · «UK». Действует там, где пара известна вместе с маркой и полом, без них
+  пересчёт неверен: система по умолчанию в C2, первая из пересчитанных в C5 и в подсказке P2. Карточки, корзина, чат
+  и заказы показывают EU.
+- Тема и размеры хранятся на устройстве и действуют сразу. До чтения темы при старте приложение ничего не рисует
+  (остаётся заставка), чтобы не мелькнула другая.
+- **Oznámení:** Android — «Push oznámení» (системное разрешение, `POST /me/push-tokens`; выключение отзывает токен на
+  устройстве; если система больше не спрашивает, открываются её настройки); iOS (Expo Go) —
   `footnote` «Na iPhonu se novinky zobrazí, když máte aplikaci otevřenou.»
 - **Právní informace:** «Obchodní podmínky», «Zásady ochrany osobních údajů» (заглушки, D2). Экран `legal/[doc]`:
   «×», `title1` с названием, `body` secondary «Znění připravujeme. Zveřejníme ho před spuštěním služby.»;
   неизвестный `doc` → заголовок «Právní informace».
 - «Odhlásit se» → Alert «Odhlásit se?» / «Pro nákup, prodej a zprávy se budete muset znovu přihlásit.» /
-  «Odhlásit se» · «Zrušit» → `POST /auth/logout`. До появления U10 (M7) строка стоит в U1.
+  «Odhlásit se» · «Zrušit» → `POST /auth/logout`, затем U1 гостя.
 - «Smazat účet» (danger) → лист «Smazat účet»: «Smažeme vaše jméno, e-mail a telefon a odhlásíme vás.
   Inzeráty stáhneme z prodeje. Konverzace a objednávky zůstanou kvůli druhé straně a účetnictví, místo
   jména se zobrazí „Smazaný uživatel“. Tuto akci nelze vrátit.» Подтверждение: при `hasPassword` — поле

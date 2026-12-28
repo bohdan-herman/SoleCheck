@@ -9,6 +9,7 @@ import { errorNotice } from '../../api/error-notice';
 import { fetchFacets, fetchTotal } from '../../api/catalog';
 import { OFFLINE_HINT, useOnline } from '../../net/online';
 import { useCatalogStore } from '../../state/catalog';
+import { usePreferences } from '../../state/preferences';
 import { MAX_SAVED_FILTERS, useSavedFilters } from '../../state/saved-filters';
 import { BottomBar } from '../../ui/BottomBar';
 import { Button } from '../../ui/Button';
@@ -78,7 +79,11 @@ function FilterForm({ facets }: { facets: Facets }) {
   const setFilter = useCatalogStore((state) => state.setFilter);
   const save = useSavedFilters((state) => state.save);
   // Changes stay in the sheet: closing it any other way leaves C1 as it was.
-  const [draft, setDraft] = useState(() => useCatalogStore.getState().filter);
+  const [draft, setDraft] = useState(() => {
+    const { filter } = useCatalogStore.getState();
+    // With no size chosen yet, sizes are offered in the system of U10.
+    return filter.sizes.length > 0 ? filter : { ...filter, sizeSystem: usePreferences.getState().sizeSystem };
+  });
   const [picker, setPicker] = useState<PickerName | null>(null);
   const closePicker = useCallback(() => {
     setPicker(null);

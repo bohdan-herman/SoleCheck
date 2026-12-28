@@ -1,35 +1,25 @@
 import { spacing } from '@solecheck/design/tokens';
 import { formatCzk } from '@solecheck/domain';
 import { useRouter } from 'expo-router';
-import type { ReactNode } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { useSession } from '../../auth/session';
 import { Avatar } from '../../ui/Avatar';
 import type { BadgeTone } from '../../ui/Badge';
 import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
+import { Group } from '../../ui/Group';
 import { ListRow } from '../../ui/ListRow';
 import { Screen } from '../../ui/Screen';
 import { Text } from '../../ui/Text';
 import { useColors } from '../../ui/theme';
+import { badgeSources } from '../../navigation/tabs';
 import { SignInOptions } from '../auth/SignInOptions';
 import { useBadges } from '../chat/useChat';
 import { useWallet } from '../wallet/useWallet';
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <View style={{ gap: spacing[2] }}>
-      <Text variant="subhead" tone="secondary">
-        {title}
-      </Text>
-      {children}
-    </View>
-  );
-}
-
 /** «2 k odeslání»; nothing when nothing waits. */
-function waiting(count: number | undefined, what: string, tone: BadgeTone = 'neutral') {
-  return count ? { label: `${count} ${what}`, tone } : null;
+function waiting(count: number | undefined, what = '', tone: BadgeTone = 'neutral') {
+  return count ? { label: `${count} ${what}`.trim(), tone } : null;
 }
 
 /**
@@ -100,6 +90,7 @@ export function AccountScreen() {
           <Group title="Prodej">
             <ListRow
               label="Moje inzeráty"
+              {...(badges?.activeListings ? { value: String(badges.activeListings) } : {})}
               onPress={() => {
                 router.push('/account/listings');
               }}
@@ -122,14 +113,26 @@ export function AccountScreen() {
               testID="account-wallet"
             />
           </Group>
-          {user.role === 'admin' ? (
+          <Group title="Zprávy">
             <ListRow
-              label="Administrace"
+              label="Konverzace"
               onPress={() => {
-                router.push('/admin');
+                router.navigate('/messages');
               }}
-              testID="account-admin"
+              testID="account-conversations"
             />
+          </Group>
+          {user.role === 'admin' ? (
+            <Group title="Administrace">
+              <ListRow
+                label="Administrace"
+                badge={waiting(badgeSources(badges).adminQueueTotal)}
+                onPress={() => {
+                  router.push('/admin');
+                }}
+                testID="account-admin"
+              />
+            </Group>
           ) : null}
           <Group title="Účet">
             <ListRow

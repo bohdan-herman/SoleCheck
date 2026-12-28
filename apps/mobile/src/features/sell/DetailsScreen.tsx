@@ -1,12 +1,14 @@
-import type { ListingDetail } from '@solecheck/contracts';
+import type { ListingDetail, SizeSystem } from '@solecheck/contracts';
 import { radius, spacing } from '@solecheck/design/tokens';
-import { formatSize, fromEu, SIZE_EU_MAX, SIZE_EU_MIN } from '@solecheck/domain';
+import { formatSize, SIZE_EU_MAX, SIZE_EU_MIN } from '@solecheck/domain';
 import { useRouter } from 'expo-router';
 import { useRef, useState, type ReactNode } from 'react';
 import { View, type ScrollViewInstance } from 'react-native';
 import { errorNotice, type Notice } from '../../api/error-notice';
 import { CONDITION_LABELS } from '../../labels/catalog';
+import { otherSizes } from '../../labels/size';
 import { OFFLINE_HINT, useOnline } from '../../net/online';
+import { usePreferences } from '../../state/preferences';
 import { Banner } from '../../ui/Banner';
 import { BottomBar } from '../../ui/BottomBar';
 import { Button } from '../../ui/Button';
@@ -39,14 +41,10 @@ const CONDITIONS = [
   { value: 'used', label: CONDITION_LABELS.used },
 ] as const;
 
-function sizeHint(listing: ListingDetail, sizeEu: number | null): string | null {
+function sizeHint({ product }: ListingDetail, sizeEu: number | null, preferred: SizeSystem): string | null {
   if (sizeEu === null) return null;
-  const { brand, gender } = listing.product;
-  const others = (['US', 'UK'] as const).flatMap((system) => {
-    const size = fromEu(brand, system, sizeEu, gender);
-    return size === null ? [] : [formatSize(system, size)];
-  });
-  return others.length === 0 ? null : `${others.join(' · ')} pro ${brand}`;
+  const others = otherSizes(product, sizeEu, preferred).map(({ system, size }) => formatSize(system, size));
+  return others.length === 0 ? null : `${others.join(' · ')} pro ${product.brand}`;
 }
 
 function ModelCard({ product, onChange }: { product: ListingDetail['product']; onChange: () => void }) {
@@ -86,6 +84,7 @@ export function DetailsScreen({ listingId }: { listingId: string }) {
 function DetailsEditor({ listing }: { listing: ListingDetail }) {
   const router = useRouter();
   const online = useOnline();
+  const preferredSystem = usePreferences((state) => state.sizeSystem);
   const toast = useToast();
   const { update } = useSelling();
   const [form, setForm] = useState(() => formOf(listing));
@@ -142,7 +141,7 @@ function DetailsEditor({ listing }: { listing: ListingDetail }) {
       {content}
     </View>
   );
-  const hint = sizeHint(listing, sizeOf(form));
+  const hint = sizeHint(listing, sizeOf(form), preferredSystem);
   const sizeError = errorOf('size');
   const conditionError = errorOf('condition');
 

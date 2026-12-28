@@ -4,6 +4,7 @@ import { jest } from '@jest/globals';
 export function createMockRouter() {
   return {
     push: jest.fn(),
+    navigate: jest.fn(),
     replace: jest.fn(),
     back: jest.fn(),
     dismissAll: jest.fn(),

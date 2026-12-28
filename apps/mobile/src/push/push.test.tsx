@@ -2,11 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { isRunningInExpoGo } from 'expo';
-import { Platform, Pressable, Text } from 'react-native';
+import { Linking, Platform, Pressable, Text } from 'react-native';
 import { resetMock } from '../../__mocks__/expo-secure-store';
 import { useSession } from '../auth/session';
 import { saveToken } from '../auth/token-store';
 import { ChangePasswordScreen } from '../features/account/ChangePasswordScreen';
+import { SettingsScreen } from '../features/account/SettingsScreen';
 import { apiError, bodyOf, installFetch, json, ME, noContent, type FetchMock } from '../test/api';
 import { renderWithProviders } from '../test/render';
 import { createMockRouter } from '../test/router';
@@ -35,6 +36,7 @@ jest.mock('expo', () => ({
 type Response = { notification: { request: { content: { data?: unknown } } } };
 const mockPush = {
   permission: { granted: true, canAskAgain: true },
+  answer: true,
   last: null as Response | null,
   tap: null as ((response: Response) => void) | null,
   loaded: jest.fn(),
@@ -47,7 +49,7 @@ jest.mock('./module', () => ({
       AndroidImportance: { HIGH: 4 },
       getPermissionsAsync: () => Promise.resolve(mockPush.permission),
       requestPermissionsAsync: () => {
-        mockPush.permission = { granted: true, canAskAgain: false };
+        mockPush.permission = { granted: mockPush.answer, canAskAgain: false };
         return Promise.resolve(mockPush.permission);
       },
       setNotificationChannelAsync: () => Promise.resolve(null),
@@ -78,6 +80,7 @@ beforeEach(async () => {
   jest.replaceProperty(Platform, 'OS', 'android');
   mockConfig.extra = { eas: { projectId: 'project-1' } };
   mockPush.permission = { granted: true, canAskAgain: true };
+  mockPush.answer = true;
   mockPush.last = null;
   mockPush.tap = null;
   fetchMock = installFetch();
@@ -313,5 +316,56 @@ describe('the question about notifications', () => {
     expect(mockRouter.back).toHaveBeenCalled();
     expect(await shouldAskForPush()).toBe(false);
     expect(sentTo('/me/push-tokens')).toBe(-1);
+  });
+});
+
+describe('the switch in U10', () => {
+  const setting = () => screen.getByTestId('settings-push');
+
+  async function renderSettings() {
+    await saveToken('session-1');
+    await renderWithProviders(<SettingsScreen />);
+    await waitFor(() => {
+      expect(setting()).toBeOnTheScreen();
+    });
+  }
+
+  it('gives the token up, stays off after a restart, and registers again', async () => {
+    await renderSettings();
+    await waitFor(() => {
+      expect(setting().props.on).toBe(true);
+    });
+    await fireEvent(setting(), 'valueChange', false);
+    await waitFor(() => {
+      expect(setting().props.on).toBe(false);
+    });
+    expect(mockPush.unregister).toHaveBeenCalledTimes(1);
+    await registerPush('session-1');
+    expect(sentTo('/me/push-tokens')).toBe(-1);
+
+    await fireEvent(setting(), 'valueChange', true);
+    await waitFor(() => {
+      expect(setting().props.on).toBe(true);
+    });
+    expect(sentTo('/me/push-tokens')).toBeGreaterThan(0);
+  });
+
+  it('opens the settings of the system when only they can allow notifications', async () => {
+    mockPush.permission = { granted: false, canAskAgain: false };
+    mockPush.answer = false;
+    const openSettings = jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined);
+    await renderSettings();
+    await fireEvent(setting(), 'valueChange', true);
+    await waitFor(() => {
+      expect(openSettings).toHaveBeenCalledTimes(1);
+    });
+    expect(setting().props.on).toBe(false);
+  });
+
+  it('cannot be used in Expo Go', async () => {
+    jest.mocked(isRunningInExpoGo).mockReturnValue(true);
+    await renderSettings();
+    expect(setting()).toBeDisabled();
+    expect(mockPush.loaded).not.toHaveBeenCalled();
   });
 });
