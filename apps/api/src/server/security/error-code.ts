@@ -34,3 +34,8 @@ export function errorCodeOf(error: unknown): string | undefined {
   const chain = [...new Set(codes)].join('<');
   return chain === '' ? undefined : chain;
 }
+
+/** What a log line says about an error, whatever has been thrown. */
+export function errorFields(error: unknown): { errorName: string; errorCode: string | undefined } {
+  return { errorName: error instanceof Error ? error.name : 'unknown', errorCode: errorCodeOf(error) };
+}

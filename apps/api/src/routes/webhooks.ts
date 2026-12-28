@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../env.ts';
+import { errorFields } from '../server/security/error-code.ts';
 import { log } from '../server/security/log.ts';
 import { handleEvent } from '../server/stripe/handlers.ts';
 import { verifyEvent } from '../server/stripe/webhook.ts';
@@ -20,7 +21,7 @@ export const webhookRoutes = new Hono<AppEnv>().post('/stripe', async (c) => {
     log('error', {
       event: 'stripe_event_failed',
       eventType: event.type,
-      errorName: error instanceof Error ? error.name : 'unknown',
+      ...errorFields(error),
     });
     return c.body(null, 500);
   }

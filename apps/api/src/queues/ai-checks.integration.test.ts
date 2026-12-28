@@ -17,6 +17,7 @@ import { testPrisma } from '../test/db.ts';
 import { addAllPhotos, createDraft, createUser } from '../test/fixtures.ts';
 import { testJpeg } from '../test/jpeg.ts';
 import { signedIn, type Person } from '../test/sellers.ts';
+import { catchLogs } from '../test/wallet.ts';
 
 /** plan.md M3.5: from the queue message to the listing, and what the seller may learn on the way. */
 const prisma = testPrisma(4);
@@ -201,7 +202,12 @@ describe('queue ai-checks', () => {
       { id: '0', timestamp: new Date(), attempts: 1, body: message(check) },
     ]);
     const wrong = { ...env, AI_MODE: 'workers-ai', AI_MODEL_ID: '@cf/other/model' } as unknown as Env;
-    await expect(worker.queue(batch, wrong)).rejects.toThrow('AI_MODEL_ID');
+    const logs = catchLogs();
+    await worker.queue(batch, wrong);
+    expect(logs.join('\n')).toContain('"errorName":"ConfigError","errorCode":"AI_MODEL_ID"');
+    const { explicitAcks, retryBatch } = await getQueueResult(batch, createExecutionContext());
+    expect(explicitAcks).toEqual([]);
+    expect(retryBatch.retry).toBe(true);
     expect((await stateOf(check.listingId)).aiChecks).toMatchObject([{ status: 'queued', attempts: 0 }]);
   });
 });

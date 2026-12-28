@@ -3,6 +3,7 @@ import { cancelPayment } from '../checkout/cancel.ts';
 import { settleIntent, type PaymentDeps } from '../checkout/settle.ts';
 import type { AppPrismaClient } from '../db/client.ts';
 import { withSystemContext, type Tx } from '../db/request-context.ts';
+import { errorFields } from '../security/error-code.ts';
 import { log } from '../security/log.ts';
 import { PaymentProviderError } from '../stripe/client.ts';
 
@@ -64,7 +65,7 @@ export async function expireReservations(prisma: AppPrismaClient, deps: () => Pa
       log('error', {
         event: 'payment_expiry_failed',
         paymentId: payment.id,
-        errorName: error instanceof Error ? error.name : 'unknown',
+        ...errorFields(error),
       });
       // Stripe is down: the others would only wait for it one after another.
       if (error instanceof PaymentProviderError && error.isOutage) return;

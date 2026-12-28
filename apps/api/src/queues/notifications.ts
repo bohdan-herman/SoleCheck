@@ -12,6 +12,7 @@ import {
 import { NotificationJob } from '../server/notify/job.ts';
 import { disablePushTokens, pushTargets } from '../server/notify/push-tokens.ts';
 import { isGone, rememberTickets } from '../server/notify/receipts.ts';
+import { errorFields } from '../server/security/error-code.ts';
 import { log } from '../server/security/log.ts';
 import { RequestServices } from '../server/services.ts';
 
@@ -104,7 +105,7 @@ async function sendChunk(deps: Deps, bundles: readonly Bundle[]): Promise<void> 
   } catch (error) {
     log('error', {
       event: 'push_request_failed',
-      errorName: error instanceof Error ? error.name : 'unknown',
+      ...errorFields(error),
       count: pushes.length,
     });
     for (const { source } of bundles) source.retry({ delaySeconds: RETRY_SECONDS });

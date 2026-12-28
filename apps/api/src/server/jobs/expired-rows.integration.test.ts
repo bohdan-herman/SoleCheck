@@ -171,10 +171,12 @@ describe('Cron', () => {
     const logs = catchLogs();
     const done: string[] = [];
     await runJobs([
-      ['broken', () => Promise.reject(new Error('R2 is away'))],
+      ['broken', () => Promise.reject(Object.assign(new Error('R2 is away'), { code: 'P2028' }))],
       ['next', async () => void done.push('next')],
     ]);
     expect(done).toEqual(['next']);
-    expect(logs.join('\n')).toContain('"cron":"broken"');
+    expect(logs.map((line) => JSON.parse(line) as unknown)).toEqual([
+      { level: 'error', event: 'job_failed', cron: 'broken', errorName: 'Error', errorCode: 'P2028' },
+    ]);
   });
 });

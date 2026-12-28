@@ -2,6 +2,7 @@ import { giveUpCheck, runAiCheck } from '../server/ai/check.ts';
 import { readAiConfig } from '../server/ai/config.ts';
 import { createVisionModel } from '../server/ai/model-client.ts';
 import { AiCheckMessage } from '../server/ai/queue-message.ts';
+import { errorFields } from '../server/security/error-code.ts';
 import { log } from '../server/security/log.ts';
 import { RequestServices } from '../server/services.ts';
 
@@ -28,7 +29,7 @@ async function eachMessage(batch: MessageBatch, handle: Handler): Promise<void> 
         event: 'queue_message_failed',
         queue: batch.queue,
         aiCheckId: parsed.data.aiCheckId,
-        errorName: error instanceof Error ? error.name : 'unknown',
+        ...errorFields(error),
       });
       message.retry({ delaySeconds: CRASH_RETRY_SECONDS });
     }

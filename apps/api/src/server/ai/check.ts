@@ -12,6 +12,7 @@ import { withSystemContext, type Tx } from '../db/request-context.ts';
 import { announceCheck, announceListing } from '../listings/announce.ts';
 import { transitionListing } from '../listings/transition.ts';
 import type { Delivery } from '../notify/delivery.ts';
+import { errorFields } from '../security/error-code.ts';
 import { log } from '../security/log.ts';
 import type { AiConfig } from './config.ts';
 import type { VisionModel } from './model-client.ts';
@@ -254,7 +255,7 @@ export async function runAiCheck(deps: AiCheckDeps, message: AiCheckMessage): Pr
       ...about,
       count: calls,
       outcome: 'failed',
-      errorName: error instanceof Error ? error.name : 'unknown',
+      ...errorFields(error),
       durationMs: Date.now() - started,
     });
     return saveFailure(delivery, message, claimed.attempt);

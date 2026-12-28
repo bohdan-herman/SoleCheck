@@ -25,6 +25,8 @@ export type RuntimeConfig = z.infer<typeof RuntimeConfig>;
 
 export class ConfigError extends Error {
   override readonly name = 'ConfigError';
+  /** The last setting named in the message: our own words, so it may be logged, and without it nobody knows what to repair. */
+  readonly code = /\w+$/.exec(this.message)?.[0];
 }
 
 /** A Stripe key that moves real money. */

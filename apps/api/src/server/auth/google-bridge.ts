@@ -3,7 +3,7 @@ import { CODE_CHALLENGE_PATTERN, codeChallengeFromDigest } from '@solecheck/doma
 import { parse as parseCookies, serialize as serializeCookie } from 'hono/utils/cookie';
 import { z } from 'zod';
 import { withSystemContext } from '../db/request-context.ts';
-import { errorCodeOf } from '../security/error-code.ts';
+import { errorFields } from '../security/error-code.ts';
 import { ApiError } from '../security/errors.ts';
 import { log } from '../security/log.ts';
 import type { RequestServices } from '../services.ts';
@@ -215,8 +215,7 @@ export async function handleGoogleCallback(services: RequestServices, request: R
   } catch (error) {
     log('error', {
       event: 'google_callback_failed',
-      errorName: error instanceof Error ? error.name : 'unknown',
-      errorCode: errorCodeOf(error),
+      ...errorFields(error),
     });
   }
   const cookies = parseCookies(request.headers.get('cookie') ?? '', RETURN_COOKIE);

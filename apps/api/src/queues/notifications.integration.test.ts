@@ -2,6 +2,7 @@ import type { ServerEvent } from '@solecheck/contracts';
 import { createExecutionContext, createMessageBatch, getQueueResult } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import worker from '../index.ts';
 import { announceMessage } from '../server/chat/fanout.ts';
 import { withRequestContext, withSystemContext } from '../server/db/request-context.ts';
@@ -332,6 +333,39 @@ describe('queue notifications', () => {
     const expo = fakeExpo();
     await deliver(expo.sender, [{ kind: 'message', messageId, recipientId: chat.seller.id }]);
     expect(expo.requests).toEqual([]);
+  });
+
+  it('keeps every message while the database is away, and logs nothing of the error but its class', async () => {
+    const lines: string[] = [];
+    vi.spyOn(console, 'error').mockImplementation((line) => lines.push(String(line)));
+    const id = crypto.randomUUID();
+    const batch = createMessageBatch('notifications', [
+      {
+        id: '0',
+        timestamp: new Date(),
+        attempts: 1,
+        body: { kind: 'message', messageId: id, recipientId: id },
+      },
+    ]);
+    const away = { ...env, HYPERDRIVE: { connectionString: 'postgresql://nobody:x@127.0.0.1:1/none' } };
+    await worker.queue(batch, away as Env);
+    const { explicitAcks, retryBatch } = await getQueueResult(batch, createExecutionContext());
+    expect(explicitAcks).toEqual([]);
+    expect(retryBatch.retry).toBe(true);
+    expect(lines).toHaveLength(1);
+    const Line = z.strictObject({
+      level: z.literal('error'),
+      event: z.literal('queue_failed'),
+      queue: z.literal('notifications'),
+      count: z.literal(1),
+      errorName: z.string().regex(/^\w+$/),
+      // Prisma gives a refused connection a code only on some of the runtimes.
+      errorCode: z
+        .string()
+        .regex(/^[\w<]+$/)
+        .optional(),
+    });
+    expect(Line.safeParse(JSON.parse(lines[0] ?? '')).error).toBeUndefined();
   });
 
   it('sends nothing out of the machine in development', async () => {

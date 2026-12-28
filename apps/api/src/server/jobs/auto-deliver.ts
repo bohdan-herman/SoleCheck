@@ -3,6 +3,7 @@ import { deliverOrder, lockOrder, type OrderDeps } from '../checkout/fulfil.ts';
 import type { AppPrismaClient } from '../db/client.ts';
 import { withSystemContext, type Tx } from '../db/request-context.ts';
 import { ApiError } from '../security/errors.ts';
+import { errorFields } from '../security/error-code.ts';
 import { log } from '../security/log.ts';
 import { postRelease } from '../wallet/sales.ts';
 
@@ -24,7 +25,7 @@ async function forEachOrder(prisma: AppPrismaClient, { event, find, act }: Work)
     } catch (error) {
       // Its buyer or an admin was faster: that is how it should be.
       if (error instanceof ApiError) continue;
-      log('error', { event, orderId: id, errorName: error instanceof Error ? error.name : 'unknown' });
+      log('error', { event, orderId: id, ...errorFields(error) });
     }
   }
   return done;

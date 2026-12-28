@@ -1,6 +1,7 @@
 import type { AppPrismaClient } from '../db/client.ts';
 import { withSystemContext } from '../db/request-context.ts';
 import type { Hub } from '../realtime/hub.ts';
+import { errorFields } from '../security/error-code.ts';
 import { log } from '../security/log.ts';
 import { getBadges } from './badges.ts';
 import type { NotificationQueue } from './job.ts';
@@ -16,7 +17,7 @@ export async function quietly(event: string, work: () => Promise<void>): Promise
     log('error', {
       event: 'announce_failed',
       reason: event,
-      errorName: error instanceof Error ? error.name : 'unknown',
+      ...errorFields(error),
     });
   }
 }

@@ -1,5 +1,6 @@
 import type { ServerEvent } from '@solecheck/contracts';
 import type { UserHub } from '../../durable/user-hub.ts';
+import { errorFields } from '../security/error-code.ts';
 import { log } from '../security/log.ts';
 
 /**
@@ -19,7 +20,7 @@ const DISCONNECT_ATTEMPTS = 3;
 export function createHub(namespace: DurableObjectNamespace<UserHub>): Hub {
   const stub = (userId: string) => namespace.get(namespace.idFromName(userId));
   const failed = (event: string, userId: string, error: unknown) => {
-    log('error', { event, userId, errorName: error instanceof Error ? error.name : 'unknown' });
+    log('error', { event, userId, ...errorFields(error) });
   };
 
   async function disconnect(userId: string, call: (hub: DurableObjectStub<UserHub>) => Promise<void>) {

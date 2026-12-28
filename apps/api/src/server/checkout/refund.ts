@@ -7,6 +7,7 @@ import { withSystemContext, type Tx } from '../db/request-context.ts';
 import { transitionListing } from '../listings/transition.ts';
 import { ApiError } from '../security/errors.ts';
 import { idempotently } from '../security/idempotency.ts';
+import { errorFields } from '../security/error-code.ts';
 import { log } from '../security/log.ts';
 import { PaymentProviderError, type StripeGateway } from '../stripe/client.ts';
 import { postRefund } from '../wallet/sales.ts';
@@ -351,7 +352,7 @@ async function finish(deps: RefundDeps, prisma: AppPrismaClient): Promise<boolea
     log('error', {
       event: 'refund_unfinished',
       orderId,
-      errorName: error instanceof Error ? error.name : 'unknown',
+      ...errorFields(error),
     });
     // Stripe is down: the others would only wait for it one after another.
     if (error instanceof PaymentProviderError && error.isOutage) return false;

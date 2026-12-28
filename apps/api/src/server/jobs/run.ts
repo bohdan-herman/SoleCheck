@@ -1,3 +1,4 @@
+import { errorFields } from '../security/error-code.ts';
 import { log } from '../security/log.ts';
 
 export type Job = readonly [name: string, run: () => Promise<void>];
@@ -15,7 +16,7 @@ export async function runJobs(jobs: readonly Job[]): Promise<void> {
       log('error', {
         event: 'job_failed',
         cron: name,
-        errorName: error instanceof Error ? error.name : 'unknown',
+        ...errorFields(error),
       });
     }
   }
