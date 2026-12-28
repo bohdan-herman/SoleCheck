@@ -668,7 +668,7 @@
   available); `approve` необязателен; продавцу WS, push и письмо.
 - *Тесты:* integration: переходы, повторы, аудит.
 
-**M6.6 · Мобильное: U7 Peněženka, U8 Výplata, U8a Bankovní účet** (1 д)
+[x] **M6.6 · Мобильное: U7 Peněženka, U8 Výplata, U8a Bankovní účet** (1 д)
 - *Зависит от:* M6.3, M6.4
 - *Файлы:* `app/account/wallet/{index,payout,bank-account}.tsx`, `src/features/wallet/`.
 - *Критерии:* U7 — «K výplatě» (`availableCzk`), «Čeká na doručení» (`pendingCzk`) с пояснением,

@@ -1,4 +1,5 @@
 import { spacing } from '@solecheck/design/tokens';
+import { formatCzk } from '@solecheck/domain';
 import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Alert, View } from 'react-native';
@@ -13,6 +14,7 @@ import { Text } from '../../ui/Text';
 import { useColors } from '../../ui/theme';
 import { SignInOptions } from '../auth/SignInOptions';
 import { useBadges } from '../chat/useChat';
+import { useWallet } from '../wallet/useWallet';
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -32,9 +34,8 @@ function waiting(count: number | undefined, what: string, tone: BadgeTone = 'neu
 
 /**
  * U1 Účet (design.md § 6.6): guest sign-in, profile header, the
- * unverified-address banner, purchases and sales, «Osobní údaje» (U9) and
- * signing out (until U10 Nastavení takes it over in M7). The wallet arrives
- * with its block.
+ * unverified-address banner, purchases, sales and the wallet, «Osobní údaje» (U9) and
+ * signing out (until U10 Nastavení takes it over in M7).
  */
 export function AccountScreen() {
   const router = useRouter();
@@ -42,6 +43,7 @@ export function AccountScreen() {
   const colors = useColors();
   const { state, user } = session;
   const badges = useBadges();
+  const { data: wallet } = useWallet();
 
   function confirmSignOut() {
     Alert.alert('Odhlásit se?', 'Pro nákup, prodej a zprávy se budete muset znovu přihlásit.', [
@@ -117,6 +119,14 @@ export function AccountScreen() {
                 router.push('/account/sales');
               }}
               testID="account-sales"
+            />
+            <ListRow
+              label="Peněženka"
+              {...(wallet?.availableCzk ? { value: formatCzk(wallet.availableCzk) } : {})}
+              onPress={() => {
+                router.push('/account/wallet');
+              }}
+              testID="account-wallet"
             />
           </Group>
           {user.role === 'admin' ? (

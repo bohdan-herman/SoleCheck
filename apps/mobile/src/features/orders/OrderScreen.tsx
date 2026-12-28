@@ -89,20 +89,52 @@ function BuyerActions({ order }: { order: Order }) {
   );
 }
 
+const canBeShipped = ({ status, paymentStatus }: Order) => status === 'new' && paymentStatus === 'paid';
+
+function isInWallet({ status, fundsReleaseAt }: Order): boolean {
+  return status === 'delivered' && Boolean(fundsReleaseAt && Date.parse(fundsReleaseAt) <= Date.now());
+}
+
 /** What is with the money of the sale. */
-function moneyNote({ status, autoDeliveryAt, fundsReleaseAt }: Order): string | null {
+function moneyNote(order: Order): string | null {
+  const { status, autoDeliveryAt } = order;
   if (status === 'shipped' && autoDeliveryAt) {
     return `Peníze se uvolní po převzetí, nejpozději ${dayAtEnd(autoDeliveryAt)}`;
   }
-  const isReleased = fundsReleaseAt ? Date.parse(fundsReleaseAt) <= Date.now() : false;
-  return status === 'delivered' && isReleased ? 'Peníze jsou v peněžence.' : null;
+  return isInWallet(order) ? 'Peníze jsou v peněžence.' : null;
+}
+
+function SellerStep({ order }: { order: Order }) {
+  const router = useRouter();
+  const online = useOnline();
+  const { id } = order;
+  if (canBeShipped(order)) {
+    return (
+      <Button
+        testID="ship"
+        label="Označit jako odeslané"
+        disabled={!online}
+        onPress={() => {
+          router.push({ pathname: '/account/sales/[id]/ship', params: { id } });
+        }}
+      />
+    );
+  }
+  return (
+    <Button
+      testID="open-wallet"
+      label="Peněženka"
+      onPress={() => {
+        router.push('/account/wallet');
+      }}
+    />
+  );
 }
 
 function SellerActions({ order }: { order: Order }) {
-  const router = useRouter();
   const online = useOnline();
-  const { id, status, paymentStatus, items } = order;
-  const canShip = status === 'new' && paymentStatus === 'paid';
+  const { items } = order;
+  const canShip = canBeShipped(order);
   const hasChat = items.some(({ conversationId }) => conversationId !== null);
   const note = moneyNote(order);
   if (!canShip && !hasChat && note === null) return null;
@@ -110,18 +142,7 @@ function SellerActions({ order }: { order: Order }) {
     <BottomBar
       testID="seller-actions"
       secondary={hasChat ? <ChatButton order={order} /> : null}
-      primary={
-        canShip ? (
-          <Button
-            testID="ship"
-            label="Označit jako odeslané"
-            disabled={!online}
-            onPress={() => {
-              router.push({ pathname: '/account/sales/[id]/ship', params: { id } });
-            }}
-          />
-        ) : null
-      }
+      primary={canShip || isInWallet(order) ? <SellerStep order={order} /> : null}
     >
       {note === null ? null : <Note>{note}</Note>}
       {canShip && !online ? <Note>{OFFLINE_HINT}</Note> : null}

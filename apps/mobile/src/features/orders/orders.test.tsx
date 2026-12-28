@@ -357,6 +357,17 @@ describe('U6 Detail prodeje', () => {
     await press('order-chat');
     expect(app.getPathname()).toBe(`/chat/${conversationId}`);
   });
+
+  it('leads from a finished sale to its money', async () => {
+    const { app } = await openSale({ ...DELIVERED, fundsReleaseAt: daysAgo(1) });
+    await press('open-wallet');
+    expect(app.getPathname()).toBe('/account/wallet');
+  });
+
+  it('does not while the money is still held', async () => {
+    await openSale({ ...DELIVERED, fundsReleaseAt: daysAgo(-1) });
+    expect(screen.queryByTestId('open-wallet')).toBeNull();
+  });
 });
 
 it('U1 says what waits, and leads there', async () => {

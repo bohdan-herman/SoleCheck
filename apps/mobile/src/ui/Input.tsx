@@ -13,6 +13,7 @@ type Props = Pick<
   | 'autoComplete'
   | 'textContentType'
   | 'autoCapitalize'
+  | 'autoCorrect'
   | 'returnKeyType'
   | 'onSubmitEditing'
   | 'editable'

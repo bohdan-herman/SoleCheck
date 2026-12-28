@@ -15,7 +15,7 @@ import type { StepResult } from './useStep';
  * sense any more. What has not worked is said in the sheet itself, a toast
  * would stay hidden under it.
  */
-export function useSheetStep(send: () => Promise<StepResult | null>) {
+export function useSheetStep(send: () => Promise<StepResult | null>, doneText?: string) {
   const router = useRouter();
   const toast = useToast();
   const [error, setError] = useState<string | null>(null);
@@ -27,8 +27,12 @@ export function useSheetStep(send: () => Promise<StepResult | null>) {
       setError(result.text);
       return;
     }
-    if (result.outcome === 'changed') toast(result.text);
-    else void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    if (result.outcome === 'changed') {
+      toast(result.text);
+    } else {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      if (doneText !== undefined) toast(doneText);
+    }
     router.back();
   };
   return { error, submit };

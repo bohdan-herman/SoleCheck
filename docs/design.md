@@ -185,6 +185,7 @@ app/
     wallet/index.tsx               U7  Peněženka
     wallet/payout.tsx              U8  Výplata                         formSheet (large)
     wallet/bank-account.tsx        U8a Bankovní účet (IBAN)            formSheet (large)
+    wallet/pending.tsx             «Čeká na převzetí» из U7            formSheet
     profile.tsx                    U9  Osobní údaje
     password.tsx                   U9a Změna hesla
     settings.tsx                   U10 Nastavení
@@ -416,7 +417,7 @@ flowchart TD
   U4 -->|checking / rejected| P5[P5]
   U4 -->|draft| P2
   U1 --> U7[U7 Peněženka: GET /wallet, /wallet/transactions, /wallet/payouts]
-  U7 -->|нет IBAN| U8a[U8a PUT /wallet/payout-details]
+  U7 -->|Bankovní účet| U8a[U8a PUT /wallet/payout-details]
   U7 -->|Vybrat peníze| U8[U8 POST /wallet/payouts] --> U7
   U1 --> U9[U9 PATCH /me]
   U1 --> U10[U10 Nastavení] -->|Smazat účet: DELETE /me + heslo| DEL{Ответ}
@@ -922,7 +923,8 @@ nákupy» / «Žádné dokončené nákupy». Дата — по § 11.1 (год 
 - **Продавец:** блок «Kam poslat»: перевозчик, пункт, получатель (`recipient`: имя, телефон, e-mail) с
   копированием. При `new`/`paid` — `Button primary` «Označit jako odeslané» → лист «Číslo zásilky
   (nepovinné)» (буквы, цифры, пробел, дефис) → «Potvrdit odeslání» (`POST …/ship`). При `shipped` —
-  «Peníze se uvolní po převzetí, nejpozději {autoDeliveryAt}.» При `delivered` — «Peníze jsou v peněžence.»
+  «Peníze se uvolní po převzetí, nejpozději {autoDeliveryAt}.» При `delivered` — «Peníze jsou v peněžence.» и
+  кнопка «Peněženka» → U7.
   «Napsat kupujícímu» — открывает существующую конверсацию по этой паре; если покупатель ещё не писал,
   кнопки нет (конверсацию создаёт только покупатель). Отменить заказ продавец не может (D13):
   `footnote` «Nemůžete pár odeslat? Napište kupujícímu, objednávku může zrušit jen podpora SoleCheck.»
@@ -951,11 +953,12 @@ nákupy» / «Žádné dokončené nákupy». Дата — по § 11.1 (год 
   2 000 Kč» (`payoutReservedCzk`, если > 0).
 - «Bankovní účet»: `ListRow` «IBAN •••• 1234 · {accountHolder}» → U8a; нет реквизитов → «Přidat bankovní účet».
 - `Button accent` «Vybrat peníze» — состояния: `availableCzk < payoutMinCzk` → disabled + «Minimální výplata
-  je 200 Kč»; открытая заявка → disabled + «Výplata {částka} se zpracovává»; нет IBAN → сначала U8a.
+  je 200 Kč»; открытая заявка → disabled + «Výplata {částka} se zpracovává»; иначе → U8.
 - **Výplaty** (`GET /wallet/payouts`): «2 000 Kč · •••• 1234», статус (§ 11.3), `rejectReason` при отказе,
-  `bankReference` при выплате.
+  «Reference platby: {bankReference}» при выплате; дальше первой страницы — «Zobrazit více».
 - **Pohyby** (`GET /wallet/transactions`): иконка направления + знак суммы; текст — `title` («Prodej · Nike
-  Dunk Low»), под ним состояние по `kind` (§ 11.3) и дата. Строка с `orderId` ведёт в U3.
+  Dunk Low»), под ним состояние по `kind` (§ 11.3) и дата, у «Žádost o výplatu» ещё статус выплаты.
+  Строка с `orderId` ведёт в U6.
 - Пусто: `EmptyState` `wallet` «Zatím žádné pohyby» / «Peníze za prodané páry uvidíte tady.»
 
 #### U8 Výplata (лист, large)
@@ -966,12 +969,15 @@ Peníze posíláme ručně, obvykle do několika pracovních dnů.» → `Button
 200 Kč» · `insufficient_funds` «Částka je vyšší než zůstatek» · `payout_open` «Už máte jednu žádost v
 řízení» · `payout_details_missing` → U8a.
 
+Нет сохранённого счёта — вместо строки «Na účet …» поля U8a («Číslo účtu nebo IBAN», «Majitel účtu») и чекбокс
+«Zapamatovat účet» (`saveBankAccount`, по умолчанию выключен).
+
 #### U8a Bankovní účet (лист, large)
 «Číslo účtu nebo IBAN» — принимает `123456789/0800`, `19-123456789/0800` или IBAN (`CZ65 0800 0000 1920
 0014 5399`, автогруппировка по 4, `autoCapitalize="characters"`); чешский номер приложение переводит в IBAN
 и показывает под полем «IBAN: CZ65 0800 …», проверка mod-97 на клиенте. «Majitel účtu» (по умолчанию имя).
 `footnote` «Ukládáme ho šifrovaně, zobrazujeme jen poslední 4 číslice.» → «Uložit»
-(`PUT /wallet/payout-details`). `invalid_iban` → «Neplatné číslo účtu. Zkontrolujte ho.»
+(`PUT /wallet/payout-details`) → тост «Změny uloženy» → U7. `invalid_iban` → «Neplatné číslo účtu. Zkontrolujte ho.»
 
 #### U9 Osobní údaje / U9a Změna hesla
 - U9 (`PATCH /me`): «Jméno a příjmení», «Telefon» (E.164), «E-mail» (read-only, `footnote` «E-mail nelze
