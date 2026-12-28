@@ -1,5 +1,5 @@
 import type { CheckoutConflict, CheckoutInput } from '@solecheck/contracts';
-import { platformFeeCzk, type SellerGroup } from '@solecheck/domain';
+import { isPayable, platformFeeCzk, type SellerGroup } from '@solecheck/domain';
 import { z } from 'zod';
 import type { RuntimeConfig } from '../../config.ts';
 import { withSystemContext, type Tx } from '../db/request-context.ts';
@@ -109,6 +109,7 @@ async function createPayment(
   if (cart.unavailable.length > 0 || cart.totalCzk !== expectedTotalCzk) {
     throw await conflict(tx, cart, PUBLIC_API_URL);
   }
+  if (!isPayable(cart.totalCzk)) throw new ApiError(409, 'payment_too_large');
   const pairs = pairsOf(cart);
   const isOwnUnpaid = ({ ownPaymentStatus }: Pair) => ownPaymentStatus === 'requires_payment';
   const own = unique(pairs.filter(isOwnUnpaid).map(({ ownPaymentId }) => ownPaymentId));

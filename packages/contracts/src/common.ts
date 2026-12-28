@@ -110,6 +110,7 @@ export const ApiErrorCode = z.enum([
   'own_listing',
   'own_message',
   'listing_unavailable',
+  'payment_too_large',
   'payment_provider_error',
   'funds_released',
   'insufficient_funds',

@@ -162,6 +162,23 @@ describe('K1 Košík', () => {
 });
 
 describe('«Pokračovat k doručení»', () => {
+  it.each([
+    [499_899, true],
+    [499_900, false],
+  ])('with a second pair for %i Kč goes on: %s', async (priceCzk, isAllowed) => {
+    // 500 000 Kč and 100 Kč for shipping are there already.
+    const dear = cartItem(3, { priceCzk: 500_000 });
+    await openCart([dear, cartItem(4, { priceCzk })], { user: {} });
+    await settled();
+    const reason = screen.queryByText(
+      `Najednou lze zaplatit nejvýše 999${NBSP}999${NBSP}Kč. Rozdělte nákup.`,
+    );
+    if (isAllowed) expect(reason).toBeNull();
+    else expect(reason).toBeOnTheScreen();
+    await act(() => press('cart-proceed'));
+    expect(mockRouter.push).toHaveBeenCalledTimes(isAllowed ? 1 : 0);
+  });
+
   it('sends a guest through A0 and back to the cart', async () => {
     await openCart([first]);
     await settled();

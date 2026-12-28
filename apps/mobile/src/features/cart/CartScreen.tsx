@@ -1,5 +1,6 @@
-import type { CheckoutQuote } from '@solecheck/contracts';
+import { ERROR_MESSAGES_CS, type CheckoutQuote } from '@solecheck/contracts';
 import { layout, spacing } from '@solecheck/design/tokens';
+import { isPayable } from '@solecheck/domain';
 import { useRouter } from 'expo-router';
 import { useCallback, useState, type ReactNode } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
@@ -76,6 +77,7 @@ function Footer({
   const router = useRouter();
   const requireVerifiedUser = useAuthGate();
   const hasPairs = quote !== null && quote.groups.length > 0;
+  const isTooMuch = quote !== null && !isPayable(quote.totalCzk);
   const proceed = () => {
     if (!quote || !requireVerifiedUser('buy', CART_TAB)) return;
     useCart
@@ -93,12 +95,15 @@ function Footer({
           testID="cart-proceed"
           label="Pokračovat k doručení"
           loading={online && isLoading}
-          disabled={!online || !hasPairs || isFailed}
+          disabled={!online || !hasPairs || isTooMuch || isFailed}
           onPress={proceed}
         />
       }
     >
       {hasPairs ? <CartTotals quote={quote} /> : null}
+      {isTooMuch ? (
+        <Banner testID="cart-too-much" tone="warning" text={ERROR_MESSAGES_CS.payment_too_large} />
+      ) : null}
       {online ? null : (
         <Text variant="footnote" tone="secondary" align="center">
           {OFFLINE_HINT}

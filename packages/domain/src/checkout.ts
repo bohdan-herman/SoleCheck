@@ -16,6 +16,12 @@ export function pairTitle({
 /** Pairs in one cart, and in one checkout (api.yaml `CheckoutInput.listingIds`). */
 export const CART_MAX = 20;
 
+/** Stripe takes at most 999 999,99 Kč in one payment; our amounts are whole crowns. */
+export const PAYMENT_MAX_CZK = 999_999;
+
+/** Whether a purchase fits into one payment, shipping included. */
+export const isPayable = (totalCzk: number): boolean => totalCzk <= PAYMENT_MAX_CZK;
+
 export type Totals = { itemsCzk: number; shippingCzk: number; totalCzk: number };
 type Pair = { sellerId: string; priceCzk: number };
 export type SellerGroup<P extends Pair> = Totals & { sellerId: string; pairs: P[] };

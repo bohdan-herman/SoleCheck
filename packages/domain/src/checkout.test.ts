@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { groupBySeller, platformFeeCzk } from './checkout.ts';
+import { groupBySeller, isPayable, PAYMENT_MAX_CZK, platformFeeCzk } from './checkout.ts';
+import { czkToStripeAmount } from './money.ts';
 
 const pair = (sellerId: string, priceCzk: number) => ({ sellerId, priceCzk });
 
@@ -19,6 +20,15 @@ describe('groupBySeller', () => {
 
   it('is all zeros for nothing', () => {
     expect(groupBySeller([], 100)).toEqual({ groups: [], itemsCzk: 0, shippingCzk: 0, totalCzk: 0 });
+  });
+});
+
+describe('isPayable', () => {
+  it('is what Stripe takes in one payment: at most 999 999,99 Kč, so 999 999 whole crowns', () => {
+    expect(czkToStripeAmount(PAYMENT_MAX_CZK)).toBeLessThanOrEqual(99_999_999);
+    expect(czkToStripeAmount(PAYMENT_MAX_CZK + 1)).toBeGreaterThan(99_999_999);
+    expect(isPayable(PAYMENT_MAX_CZK)).toBe(true);
+    expect(isPayable(PAYMENT_MAX_CZK + 1)).toBe(false);
   });
 });
 

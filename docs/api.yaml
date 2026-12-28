@@ -1329,6 +1329,8 @@ paths:
             `details.quote` — актуальная котировка (`CheckoutQuote`). `details.paymentId` есть, если пары уже
             оплачены или оплачиваются прежним платежом этого же покупателя: приложение показывает его
             результат (K5). Неоплаченная прежняя попытка на те же пары отменяется сама и ответа 409 не даёт.
+            `payment_too_large` — сумма с доставкой больше 999 999 Kč (предел Stripe для CZK, 999 999,99): ничего
+            не зарезервировано, Stripe не вызван. Котировка при этом обычная, причину показывает корзина (K1).
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -2387,6 +2389,7 @@ components:
                 - own_listing
                 - own_message
                 - listing_unavailable
+                - payment_too_large
                 - payment_provider_error
                 - funds_released
                 - insufficient_funds

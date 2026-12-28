@@ -1,3 +1,4 @@
+import { formatCzk, PAYMENT_MAX_CZK } from '@solecheck/domain';
 import type { ApiErrorCode } from './common.ts';
 
 /**
@@ -33,6 +34,7 @@ export const ERROR_MESSAGES_CS: Readonly<Record<ApiErrorCode, string>> = {
   own_listing: 'Jde o váš vlastní inzerát.',
   own_message: 'Vlastní zprávu nelze nahlásit.',
   listing_unavailable: 'Jeden z párů už není k dispozici.',
+  payment_too_large: `Najednou lze zaplatit nejvýše ${formatCzk(PAYMENT_MAX_CZK)}. Rozdělte nákup.`,
   payment_provider_error: 'Platbu se nepodařilo zpracovat. Zkuste to znovu.',
   funds_released: 'Peníze už byly uvolněny prodejci.',
   insufficient_funds: 'Částka je vyšší než zůstatek',

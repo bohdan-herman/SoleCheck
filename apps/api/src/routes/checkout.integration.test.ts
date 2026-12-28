@@ -250,6 +250,24 @@ describe('who may buy what', () => {
     expect((await listing(id)).reservedPaymentId).toBeNull();
   });
 
+  it('takes exactly what Stripe can, and refuses a crown more before anything happens', async () => {
+    const dear = await pairOf(tom, 500_000);
+    // With 100 Kč for shipping: 999 999 Kč, and 1 000 000 Kč.
+    const [fits, exceeds] = [await pairOf(tom, 499_899), await pairOf(tom, 499_900)];
+    const earlier = await bought(buyer.token, [dear]);
+    const before = stripe.calls.length;
+    const res = await buy(buyer.token, [dear, exceeds]);
+    expect(await refusal(res)).toMatchObject({ status: 409, code: 'payment_too_large' });
+    expect(stripe.calls.length).toBe(before);
+    expect((await listing(exceeds)).reservedPaymentId).toBeNull();
+    // Not even the earlier attempt has made way.
+    expect((await paymentsOf(buyer.id)).map(({ id, status }) => [id, status])).toEqual([
+      [earlier.payment.id, 'requires_payment'],
+    ]);
+
+    expect((await bought(rival.token, [fits, await pairOf(tom, 500_000)])).payment.amountCzk).toBe(999_999);
+  });
+
   it('hides an unpaid order from its seller, also under RLS', async () => {
     const seller = await signedIn(prisma);
     const { payment } = await bought(buyer.token, [await pairOf(seller.id)]);

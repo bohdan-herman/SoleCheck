@@ -829,6 +829,8 @@ administrátor SoleCheck. Odesílatel se o nahlášení nedozví.»; `Button dan
 - **Недоступные** (`unavailable[]`): строка приглушена, вне итога, `Badge` по причине: `sold` «Prodáno» ·
   `reserved` «Rezervováno» (+ «Zkuste to za pár minut») · `not_active` / `not_found` «Už není v nabídce» ·
   `own_listing` «Váš inzerát». Кнопка активна, если осталось что купить.
+- **Больше 999 999 Kč** (`totalCzk`, предел Stripe): в липкой панели `Banner warning` «Najednou lze zaplatit
+  nejvýše 999 999 Kč. Rozdělte nákup.», кнопка disabled.
 - **Состояния:** пусто → `EmptyState` `shopping-bag` «Košík je prázdný» / «Procházet katalog»; ошибка
   quote → цены из локального кэша + `Banner warning` «Ceny se nepodařilo ověřit»; офлайн → кнопка disabled.
 
@@ -869,7 +871,7 @@ administrátor SoleCheck. Odesílatel se o nahlášení nedozví.»; `Button dan
 - **Ошибки `POST /checkout`:** `listing_unavailable` → Alert «Některé páry už nejsou k dispozici» → K1
   (недоступные помечены по `details.listingIds`; так же при расхождении `expectedTotalCzk` — «Cena se
   změnila»); `own_listing` → то же; `payment_provider_error` → `Banner danger` «Platební brána teď
-  neodpovídá. Nic jsme vám nestrhli, zkuste to za chvíli.»; `rate_limited` → «Zkuste to za chvíli»;
+  neodpovídá. Nic jsme vám nestrhli, zkuste to za chvíli.»; `payment_too_large` → `Banner danger` с текстом из K1; `rate_limited` → «Zkuste to za chvíli»;
   `email_not_verified` → A6. Отказ карты показывает сам PaymentSheet.
 - **Ошибка PaymentSheet** → `GET /payments/{id}?verify=true`: оплата уже прошла или идёт → K5; иначе `Banner
   danger` «Platbu se nepodařilo dokončit. Zkuste to znovu.», резерв остаётся.

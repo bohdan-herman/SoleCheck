@@ -410,6 +410,14 @@ describe('refusals of POST /checkout', () => {
     expect(mockRouter.replace).toHaveBeenCalledWith(RESULT);
   });
 
+  it('says why when the purchase is more than one payment can be', async () => {
+    onCheckout = () => apiError(409, 'payment_too_large');
+    await openPayment();
+    await pay();
+    expect(screen.getByTestId('payment-error')).toHaveTextContent(/Najednou lze zaplatit nejvýše/);
+    expect(screen.queryByTestId('reservation')).toBeNull();
+  });
+
   it('sends an unverified buyer to A6', async () => {
     onCheckout = () => apiError(403, 'email_not_verified');
     await openPayment();
