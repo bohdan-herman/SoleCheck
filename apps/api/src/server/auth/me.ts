@@ -1,12 +1,9 @@
-import { AuthProvider, type Me, type UpdateMeInput } from '@solecheck/contracts';
+import type { Me, UpdateMeInput } from '@solecheck/contracts';
 import type { Tx } from '../db/request-context.ts';
 import { ApiError } from '../security/errors.ts';
+import { getSignInMethods, type SignInMethods } from './sign-in-methods.ts';
 
-/**
- * The `Me` DTO (api.yaml): the user's own row plus which sign-in methods the
- * account has. The password hash is never selected: `hasPassword` is a
- * filtered count.
- */
+/** What the `Me` DTO (api.yaml) takes from the user's own row; the ways to sign in come on top. */
 export const ME_SELECT = {
   id: true,
   email: true,
@@ -15,28 +12,13 @@ export const ME_SELECT = {
   phone: true,
   role: true,
   createdAt: true,
-  accounts: { select: { providerId: true } },
-  _count: { select: { accounts: { where: { providerId: 'credential', password: { not: null } } } } },
 } as const;
 
-type MeRow = {
-  id: string;
-  email: string;
-  emailVerified: boolean;
-  name: string;
-  phone: string | null;
-  role: Me['role'];
-  createdAt: Date;
-  accounts: { providerId: string }[];
-  _count: { accounts: number };
-};
+type MeRow = Omit<Me, 'createdAt' | keyof SignInMethods> & { createdAt: Date };
 
-export function toMe(row: MeRow): Me {
-  const providers = new Set<AuthProvider>();
-  for (const { providerId } of row.accounts) {
-    const provider = AuthProvider.safeParse(providerId);
-    if (provider.success) providers.add(provider.data);
-  }
+export function toMe(row: MeRow, methods: ReadonlyMap<string, SignInMethods>): Me {
+  const own = methods.get(row.id);
+  if (!own) throw new Error('the ways to sign in are not for this reader');
   return {
     id: row.id,
     email: row.email,
@@ -44,8 +26,7 @@ export function toMe(row: MeRow): Me {
     name: row.name,
     phone: row.phone,
     role: row.role,
-    hasPassword: row._count.accounts > 0,
-    providers: AuthProvider.options.filter((p) => providers.has(p)),
+    ...own,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -54,7 +35,7 @@ export function toMe(row: MeRow): Me {
 export async function getMe(tx: Tx, userId: string): Promise<Me> {
   const row = await tx.user.findFirst({ where: { id: userId, deletedAt: null }, select: ME_SELECT });
   if (!row) throw new ApiError(401, 'unauthenticated');
-  return toMe(row);
+  return toMe(row, await getSignInMethods(tx, [userId]));
 }
 
 /**

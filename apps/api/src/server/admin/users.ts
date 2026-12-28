@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { Prisma } from '../../generated/prisma/client.ts';
 import { lockAdmins } from '../auth/admins.ts';
 import { ME_SELECT, toMe } from '../auth/me.ts';
+import { getSignInMethods, type SignInMethods } from '../auth/sign-in-methods.ts';
 import { pageOf, Position, timeKey } from '../catalog/keyset.ts';
 import { containing, whereAll } from '../catalog/sql.ts';
 import type { AppPrismaClient } from '../db/client.ts';
@@ -14,8 +15,8 @@ import { writeAudit } from './audit.ts';
 const USER_SELECT = { ...ME_SELECT, deletedAt: true } as const satisfies Prisma.UserSelect;
 type UserRow = Prisma.UserGetPayload<{ select: typeof USER_SELECT }>;
 
-const toAdminUser = (row: UserRow): AdminUser => ({
-  ...toMe(row),
+const toAdminUser = (row: UserRow, methods: ReadonlyMap<string, SignInMethods>): AdminUser => ({
+  ...toMe(row, methods),
   deletedAt: row.deletedAt?.toISOString() ?? null,
 });
 
@@ -48,7 +49,11 @@ export async function listUsers(tx: Tx, query: AdminUsersQuery): Promise<AdminUs
     select: USER_SELECT,
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   });
-  return { items: users.map(toAdminUser), nextCursor };
+  const methods = await getSignInMethods(
+    tx,
+    users.map(({ id }) => id),
+  );
+  return { items: users.map((user) => toAdminUser(user, methods)), nextCursor };
 }
 
 /**
@@ -59,7 +64,7 @@ export async function getUser(tx: Tx, userId: string): Promise<AdminUser> {
   const row = await tx.user.findUnique({ where: { id: userId }, select: USER_SELECT });
   if (!row) throw new ApiError(404, 'not_found');
   return {
-    ...toAdminUser(row),
+    ...toAdminUser(row, await getSignInMethods(tx, [userId])),
     listingsCount: await tx.listing.count({ where: { sellerId: userId } }),
     ordersCount: await tx.order.count({ where: { buyerId: userId, paymentStatus: { not: 'pending' } } }),
   };

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { testPrisma } from '../../test/db.ts';
-import { addAllPhotos, createMarketplace } from '../../test/fixtures.ts';
+import { addAllPhotos, createActiveListing, createInReview, createMarketplace } from '../../test/fixtures.ts';
 import { withSystemContext, type Tx } from './request-context.ts';
 
 /**
@@ -347,5 +347,237 @@ describe('a conversation', () => {
     await expect(change('seller', { buyerLastReadAt: at })).rejects.toThrow('for themselves');
     await change('buyer', { buyerLastReadAt: at });
     await change('seller', { sellerLastReadAt: at });
+  });
+});
+
+type Who = 'seller' | 'stranger' | 'admin';
+/** Does it for somebody, says what the database thought of it, and takes it back. */
+async function tryAs(who: Who, work: (tx: Tx) => Promise<unknown>): Promise<string> {
+  let outcome = 'accepted';
+  const attempt = async (tx: Tx) => {
+    await tx.$executeRaw`select set_config('app.user_id', ${m.users[who].id}, true),
+                                set_config('app.role', ${who === 'admin' ? 'admin' : 'customer'}, true)`;
+    await work(tx);
+    throw new Undo();
+  };
+  await prisma.$transaction(attempt).catch((error: unknown) => {
+    if (!(error instanceof Undo)) outcome = error instanceof Error ? error.message : 'unknown';
+  });
+  return outcome;
+}
+
+/**
+ * Migration 0022: a policy says whose row it is, this says which of its columns
+ * its owner, or an administrator, may write. The columns come from the
+ * catalogue, so a new one is the system's or fails here.
+ */
+describe('a column of the system', () => {
+  const REFUSED = /only the system|role changes need another admin|listings_reservation_ck/;
+  const Columns = z.array(z.object({ name: z.string(), type: z.string() }));
+  const SAMPLES: Record<string, string> = {
+    uuid: '00000000-0000-7000-8000-000000000001',
+    'character varying': 'abc',
+    text: 'abc',
+    'timestamp with time zone': '2001-01-01T00:00:00Z',
+    integer: '4321',
+    smallint: '5',
+    numeric: '42.5',
+    boolean: 'true',
+  };
+
+  async function writable(
+    who: Who,
+    { table, id, enums }: { table: string; id: string; enums: Record<string, string> },
+  ): Promise<string[]> {
+    const columns = Columns.parse(
+      await prisma.$queryRaw`
+        select column_name::text as name, data_type::text as type from information_schema.columns
+        where table_schema = 'public' and table_name = ${table} order by ordinal_position`,
+    );
+    const accepted: string[] = [];
+    for (const { name, type } of columns) {
+      const value = enums[name] ?? SAMPLES[type];
+      if (value === undefined) throw new Error(`no value to try for ${table}.${name}`);
+      const outcome = await tryAs(who, async (tx) => {
+        await tx.$executeRaw`
+          select set_config('test.table', ${table}, true), set_config('test.column', ${name}, true),
+                 set_config('test.id', ${id}, true), set_config('test.value', ${value}, true)`;
+        await tx.$executeRaw`
+          do $$
+          declare
+            n integer;
+          begin
+            execute format('update public.%I set %I = %L where id = %L', current_setting('test.table'),
+                           current_setting('test.column'), current_setting('test.value'), current_setting('test.id'));
+            get diagnostics n = row_count;
+            if n <> 1 then raise exception 'no row'; end if;
+          end $$`;
+      });
+      if (outcome === 'accepted') accepted.push(name);
+      // Half a reservation is none, for anybody.
+      else expect(outcome, `${table}.${name}`).toMatch(REFUSED);
+    }
+    return accepted.sort();
+  }
+
+  it('in users is everything but the name and the phone, and the role for another admin', async () => {
+    const own = { table: 'users', id: m.users.seller.id, enums: { role: 'admin' } };
+    expect(await writable('seller', own)).toEqual(['name', 'phone', 'updated_at']);
+    expect(await writable('admin', own)).toEqual(['name', 'phone', 'role', 'updated_at']);
+  });
+
+  it('in listings on sale is everything but the price and the description', async () => {
+    const onSale = {
+      table: 'listings',
+      id: m.listing.id,
+      enums: { condition: 'new', sale_type: 'auction', status: 'withdrawn', product_id: m.draft.productId },
+    };
+    const open = ['description', 'price_czk', 'status', 'updated_at', 'version'];
+    expect(await writable('seller', onSale)).toEqual(open);
+    expect(await writable('admin', onSale)).toEqual(open);
+  });
+
+  it('in a draft leaves its seller the pair as well, but no result of a check', async () => {
+    const draft = {
+      table: 'listings',
+      id: m.draft.id,
+      enums: {
+        condition: 'new',
+        sale_type: 'auction',
+        status: 'checking',
+        product_id: m.listing.productId,
+      },
+    };
+    expect(await writable('seller', draft)).toEqual([
+      'condition',
+      'description',
+      'price_czk',
+      'product_id',
+      'size_eu',
+      'status',
+      'updated_at',
+      'version',
+    ]);
+  });
+
+  it('is not filled in with a new listing either', async () => {
+    const insert = (data: { aiConditionScore?: number; publishedAt?: Date }) =>
+      tryAs('seller', (tx) =>
+        tx.listing.create({ data: { sellerId: m.users.seller.id, productId: m.listing.productId, ...data } }),
+      );
+    expect(await insert({})).toBe('accepted');
+    expect(await insert({ aiConditionScore: 10 })).toMatch('has not been checked');
+    expect(await insert({ publishedAt: new Date() })).toMatch('has not been checked');
+  });
+
+  it('is emptied when a listing is reopened, not before', async () => {
+    const nothing = {
+      publishedAt: null,
+      currentAiCheckId: null,
+      aiConditionScore: null,
+      aiAuthenticityPct: null,
+    };
+    const change = (data: object) =>
+      tryAs('seller', (tx) => tx.listing.update({ where: { id: m.listing.id }, data }));
+    expect(await change({ status: 'draft', ...nothing })).toBe('accepted');
+    expect(await change({ status: 'withdrawn', ...nothing })).toMatch('only the system');
+    expect(await change({ aiConditionScore: null, aiAuthenticityPct: null })).toMatch('only the system');
+  });
+
+  it('gets from an administrator only the numbers of the check they have decided', async () => {
+    const { listing, check } = await createInReview(prisma, m.users.seller.id);
+    const approve = (numbers: { aiConditionScore: number; aiAuthenticityPct: number }, reviewedBy: string) =>
+      tryAs('admin', async (tx) => {
+        await tx.aiCheck.update({
+          where: { id: check.id },
+          data: {
+            status: 'reviewed',
+            verdict: 'ok',
+            conditionScore: 8,
+            authenticityPct: 95.5,
+            reviewedBy,
+            reviewedAt: new Date(),
+          },
+        });
+        await tx.listing.update({
+          where: { id: listing.id },
+          data: { status: 'active', publishedAt: new Date(), currentAiCheckId: check.id, ...numbers },
+        });
+      });
+    const decided = { aiConditionScore: 8, aiAuthenticityPct: 95.5 };
+    expect(await approve(decided, m.users.admin.id)).toBe('accepted');
+    expect(await approve({ ...decided, aiConditionScore: 10 }, m.users.admin.id)).toMatch('only the system');
+    expect(await approve(decided, m.users.stranger.id)).toMatch('only the system');
+  });
+
+  it('is not a reservation that has run out: clearing it is a part of a new price', async () => {
+    const { listing } = await createActiveListing(prisma, m.users.seller.id);
+    await withSystemContext(prisma, (tx) =>
+      tx.listing.update({
+        where: { id: listing.id },
+        data: { reservedPaymentId: m.payment.id, reservedUntil: new Date(Date.now() - 1_000) },
+      }),
+    );
+    const change = (data: object) =>
+      tryAs('seller', (tx) => tx.listing.update({ where: { id: listing.id }, data }));
+    expect(await change({ priceCzk: 1_900, reservedPaymentId: null, reservedUntil: null })).toBe('accepted');
+    expect(await change({ reservedUntil: new Date(Date.now() + 60_000) })).toMatch('only the system');
+  });
+});
+
+describe('the hash of a password', () => {
+  it('is for the system; people learn which ways to sign in there are', async () => {
+    const { id } = m.users.seller;
+    const read = async (userId: string | null, role: 'customer' | 'admin') =>
+      prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`select set_config('app.user_id', ${userId ?? ''}, true),
+                                    set_config('app.role', ${role}, true)`;
+        const methods = await tx.$queryRaw<unknown[]>`
+          select providers, has_password as "hasPassword" from app.sign_in_methods(${id}::uuid)`;
+        return { hashes: await tx.authAccount.count({ where: { userId: id } }), methods };
+      });
+    // The account of this seller was made without a password.
+    const known = { hashes: 0, methods: [{ providers: ['credential'], hasPassword: false }] };
+    expect(await read(id, 'customer')).toEqual(known);
+    expect(await read(m.users.admin.id, 'admin')).toEqual(known);
+    const unknown = { hashes: 0, methods: [] };
+    expect(await read(m.users.stranger.id, 'customer')).toEqual(unknown);
+    expect(await read(null, 'admin')).toEqual(unknown);
+  });
+});
+
+describe('the audit log', () => {
+  const write = (who: Who, entry: { action: string; targetType: string; targetId: string; data?: object }) =>
+    tryAs(who, (tx) => tx.auditLog.createMany({ data: [{ actorId: m.users[who].id, ...entry }] }));
+  const submit = () => ({ action: 'ai_check.submit', targetType: 'listing', targetId: m.draft.id });
+
+  it('takes from a user only that they have asked for a check of their own pair', async () => {
+    expect(await write('seller', submit())).toBe('accepted');
+    for (const [who, entry] of [
+      ['stranger', submit()],
+      ['seller', { ...submit(), data: { decision: 'approve' } }],
+      ['seller', { ...submit(), targetType: 'user' }],
+      ['seller', { action: 'user.role_change', targetType: 'user', targetId: m.users.seller.id }],
+      ['seller', { action: 'product.update', targetType: 'product', targetId: m.listing.productId }],
+    ] as const) {
+      expect(await write(who, entry)).toMatch('row-level security');
+    }
+  });
+
+  it('takes from an administrator what the administration does in their name', async () => {
+    const targetId = m.listing.id;
+    for (const [action, targetType] of [
+      ['ai_check.review', 'ai_check'],
+      ['report.resolve', 'message_report'],
+      ['iban.decrypt', 'payout_request'],
+      ['product.create', 'product'],
+      ['product.update', 'product'],
+    ] as const) {
+      expect(await write('admin', { action, targetType, targetId })).toBe('accepted');
+      expect(await write('seller', { action, targetType, targetId })).toMatch('row-level security');
+    }
+    for (const action of ['user.role_change', 'user.delete', 'order.cancel', 'payout.mark_paid', 'made.up']) {
+      expect(await write('admin', { action, targetType: 'user', targetId })).toMatch('row-level security');
+    }
   });
 });
