@@ -19,10 +19,10 @@ import { Text } from '../../ui/Text';
 import { TextButton } from '../../ui/TextButton';
 import { useColors } from '../../ui/theme';
 import { TitledScreen } from '../../ui/TitledScreen';
-import { AngleChecks } from '../ai-check/AngleChecks';
 import { CardFrame, Defects, Tile } from '../listing-detail/AiCard';
 import { exactPercent, REASON_LABELS, VERDICT_LABELS, VERDICT_TONES } from './labels';
 import { approvalOf, correctionsOf, ReviewEdits } from './ReviewEdits';
+import { ReviewPhotos } from './ReviewPhotos';
 import { useDecision, useReview } from './useReviews';
 
 type AiCheck = AdminAiReviewItem['aiCheck'];
@@ -195,12 +195,7 @@ function Review({ review }: { review: AdminAiReviewItem }) {
         style={{ flex: 1 }}
         contentContainerStyle={{ padding: layout.gutter, gap: spacing[6] }}
       >
-        <AngleChecks
-          photos={listing.photos}
-          checks={aiCheck.angleChecks}
-          surface="screen"
-          onOpenAngle={openAngle}
-        />
+        <ReviewPhotos photos={listing.photos} checks={aiCheck.angleChecks} onOpenAngle={openAngle} />
         <AiAnswer check={aiCheck} sku={listing.product.sku} onOpenAngle={openAngle} />
         <ListingFacts review={review} />
         {waits ? (

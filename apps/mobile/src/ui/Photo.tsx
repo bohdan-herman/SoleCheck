@@ -12,6 +12,8 @@ type Props = {
   rounded?: keyof typeof radius;
   /** Not open to everyone (a draft, a chat): loaded with the session and never kept on disk. */
   isPrivate?: boolean;
+  /** `contain` shows all of it, with the neutral surface around; the default fills the frame. */
+  fit?: 'cover' | 'contain';
   testID?: string;
 };
 
@@ -20,7 +22,14 @@ type Props = {
  * leaves the neutral surface with `image-off` (design.md § 5): seed listings
  * have no photos in storage at all. Its meaning is spoken by the parent.
  */
-export function Photo({ uri, aspectRatio, rounded = 'none', isPrivate = false, testID }: Props) {
+export function Photo({
+  uri,
+  aspectRatio,
+  rounded = 'none',
+  isPrivate = false,
+  fit = 'cover',
+  testID,
+}: Props) {
   const colors = useColors();
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const source = useMediaSource(uri ?? '', isPrivate);
@@ -50,7 +59,7 @@ export function Photo({ uri, aspectRatio, rounded = 'none', isPrivate = false, t
           cachePolicy={isPrivate ? 'memory' : 'disk'}
           // Lists reuse cells: without the key the previous pair's photo would flash.
           recyclingKey={uri}
-          contentFit="cover"
+          contentFit={fit}
           onError={() => {
             setFailedUri(uri);
           }}

@@ -21,7 +21,10 @@ const MARKS: Readonly<Record<AngleCheck['status'], Mark>> = {
 };
 const MARK = 20;
 
-function MarkBadge({ icon: Icon, tone }: Mark) {
+export const markOf = ({ status }: AngleCheck): Mark => MARKS[status];
+
+/** In the corner of the photo it is about. */
+export function MarkBadge({ icon: Icon, tone }: Mark) {
   const colors = useColors();
   return (
     <View
@@ -46,23 +49,17 @@ type Props = {
   photos: readonly ListingPhoto[];
   /** Empty when the AI gave no answer: then only the photos are shown. */
   checks: readonly AngleCheck[];
-  /** On the AI card, dark in both themes, or on the screen itself. */
-  surface?: 'card' | 'screen';
   onOpenAngle: (angle: PhotoAngle) => void;
 };
 
-/** The six photos with what the check said about each, for the seller and for the review (design.md § 8.6). */
-export function AngleChecks({ photos, checks, surface = 'card', onOpenAngle }: Props) {
-  const colors = useColors();
-  const [text, note] =
-    surface === 'card'
-      ? [colors.ai.cardText, colors.ai.cardTextSecondary]
-      : [colors.text.primary, colors.text.secondary];
+/** The six photos with what the check said about each, for the seller (design.md § 8.6), on the dark AI card. */
+export function AngleChecks({ photos, checks, onOpenAngle }: Props) {
+  const { ai } = useColors();
   return (
     <View testID="angle-checks" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing[3] }}>
       {photos.map(({ id, angle, thumbUrl }) => {
         const check = checks.find((item) => item.angle === angle);
-        const mark = check && MARKS[check.status];
+        const mark = check && markOf(check);
         const noteCs = check?.noteCs;
         const name = ANGLE_LABELS[angle];
         return (
@@ -80,11 +77,11 @@ export function AngleChecks({ photos, checks, surface = 'card', onOpenAngle }: P
               <Photo uri={thumbUrl} aspectRatio={1} rounded="md" isPrivate />
               {mark ? <MarkBadge {...mark} /> : null}
             </View>
-            <Text variant="caption" color={text}>
+            <Text variant="caption" color={ai.cardText}>
               {name}
             </Text>
             {noteCs ? (
-              <Text variant="caption" color={note}>
+              <Text variant="caption" color={ai.cardTextSecondary}>
                 {noteCs}
               </Text>
             ) : null}

@@ -158,6 +158,23 @@ describe('AD2', () => {
     expect(screen.getByText(/tajne/)).toBeOnTheScreen();
   });
 
+  it('shows every preview next to its photo, both of them whole', async () => {
+    await openFirst();
+    const { photos } = FIRST.listing;
+    expect(photos).toHaveLength(6);
+    for (const { angle, url, thumbUrl } of photos) {
+      for (const [testID, uri] of [
+        [`photo-${angle}-image`, url],
+        [`preview-${angle}-image`, thumbUrl],
+      ] as const) {
+        const { props } = screen.getByTestId(testID);
+        expect(JSON.stringify(props)).toContain(uri);
+        expect(props.contentFit).toBe('contain');
+      }
+    }
+    expect(screen.getAllByText('Náhled')).toHaveLength(6);
+  });
+
   it('takes the same SKU written otherwise for the same', async () => {
     await openFirst();
     expect(screen.queryByText('SKU nesouhlasí')).toBeNull();
