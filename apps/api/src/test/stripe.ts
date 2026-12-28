@@ -20,9 +20,19 @@ export type FakeIntent = {
   metadata: Record<string, string>;
   livemode: boolean;
 };
+export type FakeRefund = {
+  id: string;
+  object: 'refund';
+  payment_intent: string;
+  amount: number;
+  status: string;
+  metadata: Record<string, string>;
+  failure_reason: string | null;
+};
 export type StripeCall = {
   method: string;
   path: string;
+  query: URLSearchParams;
   body: URLSearchParams;
   idempotencyKey: string | null;
 };
@@ -36,10 +46,13 @@ const errorResponse = (status: number, code: string) =>
 
 export class FakeStripe {
   readonly intents = new Map<string, FakeIntent>();
-  /** Intents whose money has gone back, once each. */
-  readonly refunded: string[] = [];
+  readonly refunds: FakeRefund[] = [];
+  /** How the bank takes the next refunds; `failed` is money that has not left. */
+  refundStatus = 'succeeded';
+  /** A code with which Stripe refuses the next refunds, and repeats it to the same key. */
+  refundRefusal: string | null = null;
   readonly calls: StripeCall[] = [];
-  readonly #answers = new Map<string, unknown>();
+  readonly #answers = new Map<string, { status: number; body: unknown }>();
   /** Returns a failure for the requests that should not work, before Stripe does anything about them. */
   failure: (call: StripeCall) => Failure | null = () => null;
   /** Runs after Stripe has done its work and before the Worker learns about it. */
@@ -50,6 +63,18 @@ export class FakeStripe {
     const intent = [...this.intents.values()].find(({ metadata }) => metadata.payment_id === paymentId);
     if (!intent) throw new Error('this payment has no intent');
     return intent;
+  }
+
+  /** The intents of the refunds, in the order in which they were made. */
+  get refunded(): string[] {
+    return this.refunds.map((refund) => refund.payment_intent);
+  }
+
+  /** What has gone back of a payment until now, in hellers. */
+  amountRefunded(intentId: string): number {
+    return this.refunds
+      .filter(({ payment_intent, status }) => payment_intent === intentId && status !== 'failed')
+      .reduce((sum, { amount }) => sum + amount, 0);
   }
 
   /** What the buyer does on their phone, or the bank after that. */
@@ -97,13 +122,37 @@ export class FakeStripe {
   #refund(call: StripeCall): Response {
     const intent = this.intents.get(call.body.get('payment_intent') ?? '');
     if (intent?.status !== 'succeeded') return errorResponse(400, 'charge_not_refundable');
-    if (this.refunded.includes(intent.id)) return errorResponse(400, 'charge_already_refunded');
-    this.refunded.push(intent.id);
-    return Response.json({ id: `re_${intent.id}`, object: 'refund', status: 'succeeded' });
+    if (this.refundRefusal !== null) return errorResponse(400, this.refundRefusal);
+    const left = intent.amount_received - this.amountRefunded(intent.id);
+    if (left === 0) return errorResponse(400, 'charge_already_refunded');
+    const amount = Number(call.body.get('amount') ?? left);
+    if (amount > left) return errorResponse(400, 'amount_too_large');
+    const metadata = ['order_id', 'attempt'].flatMap((name) => {
+      const value = call.body.get(`metadata[${name}]`);
+      return value === null ? [] : [[name, value] as const];
+    });
+    const refund: FakeRefund = {
+      id: `re_${crypto.randomUUID().replaceAll('-', '')}`,
+      object: 'refund',
+      payment_intent: intent.id,
+      amount,
+      status: this.refundStatus,
+      metadata: Object.fromEntries(metadata),
+      failure_reason: null,
+    };
+    this.refunds.push(refund);
+    return Response.json(refund);
+  }
+
+  #listRefunds({ query, path }: StripeCall): Response {
+    const data = this.refunds.filter((refund) => refund.payment_intent === query.get('payment_intent'));
+    return Response.json({ object: 'list', data: data.toReversed(), has_more: false, url: path });
   }
 
   #answer(call: StripeCall): Response {
-    if (call.path === '/v1/refunds') return this.#refund(call);
+    if (call.path === '/v1/refunds') {
+      return call.method === 'GET' ? this.#listRefunds(call) : this.#refund(call);
+    }
     const [, id = '', action] = /^\/v1\/payment_intents(?:\/([^/]+))?(?:\/([^/]+))?$/.exec(call.path) ?? [];
     if (call.method === 'POST' && id === '') return Response.json(this.#create(call));
     const intent = this.intents.get(id);
@@ -112,10 +161,11 @@ export class FakeStripe {
   }
 
   async handle(request: Request): Promise<Response> {
-    const { pathname } = new URL(request.url);
+    const { pathname, searchParams } = new URL(request.url);
     const call: StripeCall = {
       method: request.method,
       path: pathname,
+      query: searchParams,
       body: new URLSearchParams(await request.text()),
       idempotencyKey: request.headers.get('idempotency-key'),
     };
@@ -125,8 +175,11 @@ export class FakeStripe {
     if (failure) return errorResponse(failure.status, failure.code ?? 'api_error');
     const key = call.idempotencyKey === null ? null : `${call.path} ${call.idempotencyKey}`;
     const known = key === null ? undefined : this.#answers.get(key);
-    const response = known === undefined ? this.#answer(call) : Response.json(known);
-    if (key !== null && response.ok) this.#answers.set(key, await response.clone().json());
+    const response =
+      known === undefined ? this.#answer(call) : Response.json(known.body, { status: known.status });
+    if (key !== null) {
+      this.#answers.set(key, { status: response.status, body: await response.clone().json() });
+    }
     await this.afterwards(call);
     return response;
   }

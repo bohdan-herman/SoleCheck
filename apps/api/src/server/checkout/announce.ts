@@ -6,7 +6,7 @@ import { announceListing } from '../listings/announce.ts';
 import { modelsOf, WITH_MODELS } from '../notify/compose.ts';
 import { deliverBadges, quietly, type Delivery } from '../notify/delivery.ts';
 import { enqueueNotification } from '../notify/job.ts';
-import { soldMail } from '../notify/mail-templates.ts';
+import { cancelledMail, soldMail } from '../notify/mail-templates.ts';
 import type { Mailer } from '../notify/mailer.ts';
 import type { OrderChange } from './fulfil.ts';
 import type { PaymentChange } from './settle.ts';
@@ -19,6 +19,7 @@ export type AnnounceDeps = {
 
 const FOR_NEWS = {
   ...WITH_MODELS,
+  buyer: { select: { email: true } },
   seller: { select: { email: true } },
   soldListings: { select: { id: true } },
 } as const satisfies Prisma.OrderInclude;
@@ -70,11 +71,25 @@ async function updateApp(delivery: Delivery, userId: string, order: NewsOrder): 
   return reached > 0;
 }
 
+/** Money that comes back is said also by mail; the pairs may be on sale again. */
+async function tellRefund({ delivery, mailer }: AnnounceDeps, order: NewsOrder): Promise<void> {
+  const { items, buyer, number, totalCzk } = order;
+  await Promise.all(items.map(({ listingId }) => announceListing(delivery, listingId)));
+  await quietly('order_cancelled_mail', async () => {
+    const displayNumber = orderDisplayNumber(number);
+    await mailer().send({
+      ...cancelledMail({ models: modelsOf(items), displayNumber, totalCzk }),
+      to: buyer.email,
+    });
+  });
+}
+
 /**
  * Tells both sides what has happened to a paid order. On the open app always;
  * as a push only what design.md § 3.4 has words for.
  */
-export function announceOrder({ delivery }: AnnounceDeps, { orderId, outcome }: OrderChange): Promise<void> {
+export function announceOrder(deps: AnnounceDeps, { orderId, outcome }: OrderChange): Promise<void> {
+  const { delivery } = deps;
   return quietly('order.updated', async () => {
     const order = await withSystemContext(delivery.prisma, (tx) =>
       tx.order.findUniqueOrThrow({ where: { id: orderId }, include: FOR_NEWS }),
@@ -83,8 +98,9 @@ export function announceOrder({ delivery }: AnnounceDeps, { orderId, outcome }: 
       updateApp(delivery, order.buyerId, order),
       updateApp(delivery, order.sellerId, order),
     ]);
-    if (!hasReachedBuyer && outcome === 'shipped') {
-      await enqueueNotification(delivery.queue, { kind: 'order', orderId, event: 'shipped' });
+    if (!hasReachedBuyer && outcome !== 'delivered') {
+      await enqueueNotification(delivery.queue, { kind: 'order', orderId, event: outcome });
     }
+    if (outcome === 'refunded') await tellRefund(deps, order);
   });
 }

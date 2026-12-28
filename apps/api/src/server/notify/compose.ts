@@ -80,7 +80,7 @@ export function modelsOf(
 export const WITH_MODELS = {
   items: {
     orderBy: { id: 'asc' },
-    select: { listing: { select: { product: { select: { brand: true, model: true } } } } },
+    select: { listingId: true, listing: { select: { product: { select: { brand: true, model: true } } } } },
   },
 } as const satisfies Prisma.OrderInclude;
 

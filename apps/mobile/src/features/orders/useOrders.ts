@@ -39,6 +39,8 @@ export function useOrder(id: string) {
 }
 
 type Texts = Partial<Record<ApiError['code'], string>>;
+/** Words of a screen for refusals: after `changed` ones the order on it is not the real one any more. */
+type StepTexts = { changed?: Texts; failed?: Texts };
 type Step = { request: unknown; send: (token: string, key: string) => Promise<Order> };
 /** `changed`: somebody else has moved the order meanwhile, this step makes no sense any more. */
 export type StepResult = { outcome: 'done' } | { outcome: 'changed' | 'failed'; text: string };
@@ -52,7 +54,7 @@ const CHANGED: Texts = { invalid_state: ORDER_CHANGED, not_found: ORDER_CHANGED 
  * sent again after a lost answer keeps its key, so the server answers it
  * without doing it twice.
  */
-export function useOrderStep(id: string, scope: OrderScope, changedTexts: Texts = {}) {
+export function useOrderStep(id: string, scope: OrderScope, texts: StepTexts = {}) {
   const { state, withToken } = useSession();
   const client = useQueryClient();
   const [busy, setBusy] = useState(false);
@@ -72,10 +74,14 @@ export function useOrderStep(id: string, scope: OrderScope, changedTexts: Texts 
       ordersChanged(client);
       return { outcome: 'done' };
     } catch (error) {
-      const text = error instanceof ApiError ? { ...CHANGED, ...changedTexts }[error.code] : undefined;
-      if (text === undefined) return { outcome: 'failed', text: errorNotice(error).text };
-      ordersChanged(client);
-      return { outcome: 'changed', text };
+      const code = error instanceof ApiError ? error.code : null;
+      const changed = code === null ? undefined : { ...CHANGED, ...texts.changed }[code];
+      if (changed !== undefined) {
+        ordersChanged(client);
+        return { outcome: 'changed', text: changed };
+      }
+      const failed = code === null ? undefined : texts.failed?.[code];
+      return { outcome: 'failed', text: failed ?? errorNotice(error).text };
     } finally {
       isRunning.current = false;
       setBusy(false);

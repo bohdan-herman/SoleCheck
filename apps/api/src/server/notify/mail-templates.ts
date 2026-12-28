@@ -1,9 +1,11 @@
+import { formatCzk } from '@solecheck/domain';
+
 /**
  * Czech e-mails: one-time codes (architecture.md § 10.2, design.md § 6.1
- * A3–A5) and sales. Plain text only: no links, nothing a mail client could
+ * A3–A5), sales and cancelled orders. Plain text only: no links, nothing a mail client could
  * rewrite.
  */
-export type MailTemplate = 'email_verification' | 'password_reset' | 'order_sold';
+export type MailTemplate = 'email_verification' | 'password_reset' | 'order_sold' | 'order_cancelled';
 
 export type RenderedMail = { template: MailTemplate; subject: string; text: string };
 
@@ -41,5 +43,25 @@ export function soldMail({ models, displayNumber }: { models: string; displayNum
     text:
       `Dobrý den,\n\nprodali jste ${models}. Objednávka ${displayNumber} je zaplacená.\n\n` +
       `Údaje pro odeslání najdete v aplikaci SoleCheck.${FOOTER}`,
+  };
+}
+
+/** To the buyer. The reason is in the app: it is a text somebody has written, perhaps about a person. */
+export function cancelledMail({
+  models,
+  displayNumber,
+  totalCzk,
+}: {
+  models: string;
+  displayNumber: string;
+  totalCzk: number;
+}): RenderedMail {
+  return {
+    template: 'order_cancelled',
+    subject: `Objednávka ${displayNumber} byla zrušena`,
+    text:
+      `Dobrý den,\n\nobjednávka ${displayNumber} (${models}) byla zrušena. ` +
+      `Peníze (${formatCzk(totalCzk)}) vrátíme na kartu.\n\n` +
+      `Podrobnosti najdete v aplikaci SoleCheck.${FOOTER}`,
   };
 }

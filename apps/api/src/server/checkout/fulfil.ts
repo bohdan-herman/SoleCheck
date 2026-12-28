@@ -12,7 +12,7 @@ import type { OrderViewer } from './dto.ts';
 import { readOrder, SOLD } from './orders.ts';
 
 /** What has happened to an order, for the people it concerns. */
-export type OrderChange = { orderId: string; outcome: 'shipped' | 'delivered' };
+export type OrderChange = { orderId: string; outcome: 'shipped' | 'delivered' | 'refunded' };
 
 export type OrderDeps = {
   prisma: AppPrismaClient;

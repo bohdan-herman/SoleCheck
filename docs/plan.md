@@ -601,9 +601,9 @@
   кнопок отмены у продавца и покупателя нет (D2-8, design N5); срока отправки нет.
 - *Тесты:* jest-expo.
 
-**M5.8 · Админ: AD10 Objednávky и AD11 Detail objednávky** (1 д)
+[x] **M5.8 · Админ: AD10 Objednávky и AD11 Detail objednávky** (1 д)
 - *Зависит от:* M5.6, M6.1
-- *Файлы:* `server/admin/orders.ts`, `server/checkout/cancel.ts`, `app/admin/orders/{index,[orderId]}.tsx`.
+- *Файлы:* `server/admin/orders.ts`, `server/checkout/refund.ts`, `app/admin/orders/{index,[orderId]}.tsx`.
 - *Критерии:* AD10 — `adminListOrders` с фильтрами статуса и оплаты; AD11 — `adminGetOrder` (обе
   стороны, `myRole = admin`); «Označit jako odeslané» / «Označit jako doručené» (`adminSetOrderStatus`);
   «Zrušit a vrátit peníze» (`adminCancelOrder`) — единственный способ отмены оплаченного заказа (D2-8);
@@ -611,7 +611,7 @@
   продавцу, т. е. до `delivered` (иначе 409 `funds_released`, D2-8); частичный refund, если в платеже
   несколько заказов; `relistListing` возвращает пару в `active`; принудительные `shipped`/`delivered`;
   push и письмо покупателю; `audit_log`.
-- *Тесты:* integration + мок Stripe (refund ок / ошибка → 502 и откат), отказ после `delivered`.
+- *Тесты:* integration + мок Stripe (refund ок / отказ → 502 и отметка снята / неизвестный исход → 502 и завершение повтором или Cron), отказ после `delivered`.
 
 ---
 
@@ -627,7 +627,7 @@
   инвариант «сумма всех счетов = 0» и неотрицательность счетов продавцов; integration: параллельные
   проводки на один счёт.
 
-**M6.2 · Проводки по заказам** (0,5 д)
+[x] **M6.2 · Проводки по заказам** (0,5 д)
 - *Зависит от:* M6.1, M5.3, M5.6
 - *Файлы:* `server/wallet/sales.ts`.
 - *Критерии:* `sale_paid` при оплате; `sale_released` в той же транзакции, что и переход в

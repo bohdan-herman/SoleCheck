@@ -1,4 +1,6 @@
+import { czkToStripeAmount } from '@solecheck/domain';
 import { z } from 'zod';
+import type { PaymentIntentStatus as PaymentStatus } from '../../generated/prisma/client.ts';
 import { settleIntent, type Outcome, type PaymentDeps } from '../checkout/settle.ts';
 import { withSystemContext, type Tx } from '../db/request-context.ts';
 import { quietly } from '../notify/delivery.ts';
@@ -7,7 +9,13 @@ import { PaymentProviderError, toIntent } from './client.ts';
 import type { StripeEvent } from './webhook.ts';
 
 const IntentObject = z.object({ id: z.string() });
-const Charge = z.object({ payment_intent: z.string().nullable() });
+/** `amount_refunded`: everything that has gone back until now, in hellers. */
+const Charge = z.object({ payment_intent: z.string().nullable(), amount_refunded: z.number().int() });
+const FailedRefund = z.object({
+  payment_intent: z.string().nullable(),
+  metadata: z.object({ order_id: z.uuid().optional().catch(undefined) }).nullish(),
+  failure_reason: z.string().nullish(),
+});
 
 type Handler = {
   intentIdOf: (object: unknown) => string | null;
@@ -34,25 +42,55 @@ const onlyLog: Handler = {
   handle: ({ prisma }, { id }) => withSystemContext(prisma, (tx) => markProcessed(tx, id)),
 };
 
+/** What we have given back of a payment, or are just giving back, in hellers. */
+async function refundedHere(tx: Tx, paymentId: string): Promise<number> {
+  const { _sum } = await tx.order.aggregate({
+    where: { paymentId, OR: [{ paymentStatus: 'refunded' }, { refundStartedAt: { not: null } }] },
+    _sum: { totalCzk: true },
+  });
+  return czkToStripeAmount(_sum.totalCzk ?? 0);
+}
+
+const WAS_PAID: readonly PaymentStatus[] = ['succeeded', 'partially_refunded', 'refunded'];
+
 /**
- * Refunds are ours: written before or right after we ask for them. One made
- * in the Dashboard of Stripe has not touched the orders and the wallet of the
- * seller, and a person has to know.
+ * Refunds are ours: an order is marked before we ask for one, so all that has
+ * gone back is on our orders. More than that was given back in the Dashboard
+ * of Stripe; it has not touched the orders and the wallet of the seller, and a
+ * person has to know.
  */
 const checkRefund: Handler = {
   intentIdOf: (object) => Charge.parse(object).payment_intent,
   handle: ({ prisma }, { id, data }) =>
     withSystemContext(prisma, async (tx) => {
-      const paymentIntentId = Charge.parse(data.object).payment_intent;
+      const { payment_intent: paymentIntentId, amount_refunded: amount } = Charge.parse(data.object);
       const payment =
         paymentIntentId === null
           ? null
           : await tx.payment.findUnique({ where: { stripePaymentIntentId: paymentIntentId } });
-      if (payment?.status === 'succeeded') {
+      if (payment && WAS_PAID.includes(payment.status) && amount > (await refundedHere(tx, payment.id))) {
         log('warn', { event: 'refund_outside_app', paymentId: payment.id, paymentIntentId });
       }
       await markProcessed(tx, id);
     }),
+};
+
+/**
+ * A refund Stripe has accepted and the bank has not: the money is with us
+ * again, while the order says it was given back. Rare, and up to a person.
+ */
+const reportFailedRefund: Handler = {
+  intentIdOf: (object) => FailedRefund.parse(object).payment_intent,
+  handle: async ({ prisma }, { id, data }) => {
+    const refund = FailedRefund.parse(data.object);
+    log('error', {
+      event: 'refund_failed',
+      paymentIntentId: refund.payment_intent ?? undefined,
+      orderId: refund.metadata?.order_id,
+      errorCode: refund.failure_reason ?? undefined,
+    });
+    await withSystemContext(prisma, (tx) => markProcessed(tx, id, 'refund_failed'));
+  },
 };
 
 const HANDLERS: Partial<Record<string, Handler>> = {
@@ -61,6 +99,7 @@ const HANDLERS: Partial<Record<string, Handler>> = {
   'payment_intent.canceled': settle,
   'payment_intent.payment_failed': onlyLog,
   'charge.refunded': checkRefund,
+  'refund.failed': reportFailedRefund,
 };
 
 /** The class and the code of a failure; a message could quote a person's data. */

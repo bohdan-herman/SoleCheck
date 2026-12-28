@@ -1,6 +1,7 @@
 import { app } from './app.ts';
 import { readConfig } from './config.ts';
 import { handleQueue } from './queues/index.ts';
+import { finishRefunds } from './server/checkout/refund.ts';
 import { giveUpStuckChecks, resendLostChecks } from './server/jobs/ai-checks.ts';
 import { autoDeliver, releaseHeldFunds } from './server/jobs/auto-deliver.ts';
 import { removeUnsentImages } from './server/jobs/chat-images.ts';
@@ -25,6 +26,7 @@ export default {
     try {
       await runJobs([
         ['expire_reservations', () => expireReservations(prisma, () => services.payments)],
+        ['finish_refunds', () => finishRefunds(orders)],
         ['auto_deliver', () => autoDeliver(orders)],
         ['release_held_funds', () => releaseHeldFunds(orders)],
         ['give_up_stuck_checks', () => giveUpStuckChecks(delivery)],

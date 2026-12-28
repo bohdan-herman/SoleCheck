@@ -48,6 +48,22 @@ export type StripeGateway = {
   cancelIntent(id: string, reason: CancelReason): Promise<Intent>;
   /** Gives back all of it, once: also when asked again, or when it has been given back before. */
   refundIntent(id: string, paymentId: string): Promise<void>;
+  /**
+   * Gives back the part of a payment that belongs to one order, once. The code
+   * of a refusal when Stripe has clearly not done it, null when it has. Throws
+   * when that is not known: the refund may have been made.
+   */
+  refundOrder(refund: OrderRefund): Promise<string | null>;
+};
+
+export type OrderRefund = {
+  intentId: string;
+  orderId: string;
+  amountCzk: number;
+  /** After a refusal the next attempt needs a new number: the same key would only repeat the refusal. */
+  attempt: number;
+  /** Look first whether an earlier request has not succeeded after all. */
+  isRepeated: boolean;
 };
 
 /**
@@ -78,6 +94,21 @@ function toProviderError(error: unknown): PaymentProviderError {
     error instanceof StripeRateLimitError;
   return new PaymentProviderError(error.code ?? error.type, isOutage);
 }
+
+/** What Stripe says no to; with anything else it is not certain that nothing has happened. */
+function isRefusal(error: unknown): boolean {
+  const { StripeInvalidRequestError, StripeCardError, StripePermissionError, StripeAuthenticationError } =
+    Stripe.errors;
+  return (
+    error instanceof StripeInvalidRequestError ||
+    error instanceof StripeCardError ||
+    error instanceof StripePermissionError ||
+    error instanceof StripeAuthenticationError
+  );
+}
+
+/** Money that has not left, or has come back to us. */
+const hasFailed = ({ status }: Stripe.Refund) => status === 'failed' || status === 'canceled';
 
 const REASON_FOR_STRIPE: Partial<Record<CancelReason, Stripe.PaymentIntentCancelParams.CancellationReason>> =
   {
@@ -134,6 +165,34 @@ export function createStripeGateway(env: object): StripeGateway {
     }
   }
 
+  /** The refund this order has already had; one that failed counts only for the attempt that has made it. */
+  async function findRefund({ intentId, orderId, attempt }: OrderRefund): Promise<Stripe.Refund | null> {
+    let failed: Stripe.Refund | null = null;
+    for await (const refund of stripe.refunds.list({ payment_intent: intentId, limit: 100 })) {
+      if (refund.metadata?.order_id !== orderId) continue;
+      if (!hasFailed(refund)) return refund;
+      if (refund.metadata.attempt === String(attempt)) failed = refund;
+    }
+    return failed;
+  }
+
+  async function createRefund(request: OrderRefund): Promise<Stripe.Refund | string> {
+    const { intentId, orderId, amountCzk, attempt } = request;
+    try {
+      return await stripe.refunds.create(
+        {
+          payment_intent: intentId,
+          amount: czkToStripeAmount(amountCzk),
+          metadata: { order_id: orderId, attempt: String(attempt) },
+        },
+        { idempotencyKey: attempt === 1 ? `refund:${orderId}` : `refund:${orderId}:${attempt}` },
+      );
+    } catch (error) {
+      if (!isRefusal(error)) throw error;
+      return toProviderError(error).providerCode;
+    }
+  }
+
   return {
     createIntent: ({ id, amountCzk }) =>
       ask('create', async () =>
@@ -170,16 +229,21 @@ export function createStripeGateway(env: object): StripeGateway {
     refundIntent: (id, paymentId) =>
       ask('refund', async () => {
         try {
-          const { status } = await stripe.refunds.create(
+          const refund = await stripe.refunds.create(
             { payment_intent: id },
             { idempotencyKey: `refund:${paymentId}` },
           );
-          if (status === 'failed' || status === 'canceled') {
-            throw new PaymentProviderError(`refund_${status}`, false);
-          }
+          if (hasFailed(refund)) throw new PaymentProviderError(`refund_${refund.status}`, false);
         } catch (error) {
           if (!isErrorCode(error, 'charge_already_refunded')) throw error;
         }
+      }),
+    refundOrder: (request) =>
+      ask('refund_order', async () => {
+        const known = request.isRepeated ? await findRefund(request) : null;
+        const refund = known ?? (await createRefund(request));
+        if (typeof refund === 'string') return refund;
+        return hasFailed(refund) ? `refund_${refund.status}` : null;
       }),
   };
 }

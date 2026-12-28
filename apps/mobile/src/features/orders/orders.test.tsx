@@ -302,9 +302,9 @@ describe('U6 Detail prodeje', () => {
     expect(app.getPathname()).toBe(`/account/sales/${orderId(1)}/ship`);
     await fireEvent.changeText(screen.getByTestId('tracking-number'), 'Ž 1');
     says('Písmena bez diakritiky, číslice, mezery a pomlčky.');
-    expect(screen.getByTestId('ship-confirm')).toBeDisabled();
+    expect(screen.getByTestId('ship-sheet-confirm')).toBeDisabled();
     await fireEvent.changeText(screen.getByTestId('tracking-number'), ' Z 123-4 ');
-    await press('ship-confirm');
+    await press('ship-sheet-confirm');
     await waitFor(() => {
       expect(app.getPathname()).toBe(`/account/sales/${orderId(1)}`);
     });
@@ -326,9 +326,9 @@ describe('U6 Detail prodeje', () => {
     await press('ship');
     await shows('ship-sheet');
     server.answer = () => Promise.reject(new TypeError('offline'));
-    await press('ship-confirm');
-    await shows('ship-error');
-    await press('ship-confirm');
+    await press('ship-sheet-confirm');
+    await shows('ship-sheet-error');
+    await press('ship-sheet-confirm');
     await waitFor(() => {
       expect(steps).toHaveLength(2);
     });
@@ -341,7 +341,7 @@ describe('U6 Detail prodeje', () => {
     await press('ship');
     await shows('ship-sheet');
     server.answer = () => apiError(409, 'invalid_state');
-    await press('ship-confirm');
+    await press('ship-sheet-confirm');
     await waitFor(() => {
       expect(app.getPathname()).toBe(`/account/sales/${orderId(1)}`);
     });

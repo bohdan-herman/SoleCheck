@@ -1,18 +1,24 @@
 import {
   AdminAiReviewsQuery,
+  AdminOrdersQuery,
   AdminReportsQuery,
   AiCheck,
   AiReviewDecision,
+  CancelOrderInput,
   ResolveReportInput,
+  SetOrderStatusInput,
 } from '@solecheck/contracts';
 import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../env.ts';
 import { decideAiReview, getAiReview, listAiReviews } from '../server/admin/ai-reviews.ts';
+import { getAnyOrder, listAllOrders, setOrderStatus } from '../server/admin/orders.ts';
 import { getReport, listReports, resolveReport } from '../server/admin/reports.ts';
 import { actorOf, authOf, requireAuth } from '../server/auth/context.ts';
 import { requirePolicy } from '../server/auth/policies.ts';
 import type { DetailContext } from '../server/catalog/listing-detail.ts';
 import { announceHidden } from '../server/chat/fanout.ts';
+import type { OrderReader } from '../server/checkout/orders.ts';
+import { cancelOrder } from '../server/checkout/refund.ts';
 import { withRequestContext, type Tx } from '../server/db/request-context.ts';
 import { announceCheck, announceListing } from '../server/listings/announce.ts';
 import { deliverBadges, quietly } from '../server/notify/delivery.ts';
@@ -28,6 +34,15 @@ function asAdmin<T>(
   const auth = authOf(c);
   const ctx = { actor: actorOf(auth), publicApiUrl: c.get('config').PUBLIC_API_URL };
   return withRequestContext(c.get('services').prisma, ctx.actor, (tx) => fn(tx, ctx, auth.userId));
+}
+
+function readerOf(c: Context<AppEnv>): OrderReader {
+  return { prisma: c.get('services').prisma, config: c.get('config'), actor: actorOf(authOf(c)) };
+}
+
+/** What an admin wants to do with an order. */
+function orderRequestOf(c: Context<AppEnv>, orderId: string) {
+  return { adminId: authOf(c).userId, key: idempotencyKey(c), orderId: resourceId(orderId) };
 }
 
 /** Everything under `/admin` (api.yaml tag `admin`): the role is read from the database with each request. */
@@ -89,4 +104,20 @@ export const adminRoutes = new Hono<AppEnv>()
     if (hidden) services.defer(announceHidden(services.delivery, hidden));
     services.defer(quietly('badges', () => deliverBadges(services.delivery, userId)));
     return c.json(report);
+  })
+  .get('/orders', async (c) =>
+    c.json(await listAllOrders(readerOf(c), parseQuery(c, AdminOrdersQuery, ['status']))),
+  )
+  .get('/orders/:orderId', async (c) =>
+    c.json(await getAnyOrder(readerOf(c), resourceId(c.req.param('orderId')))),
+  )
+  .post('/orders/:orderId/status', async (c) => {
+    const request = orderRequestOf(c, c.req.param('orderId'));
+    const input = await parseJsonBody(c, SetOrderStatusInput);
+    return c.json(await setOrderStatus(c.get('services').orders(c.get('config')), request, input));
+  })
+  .post('/orders/:orderId/cancel', async (c) => {
+    const request = orderRequestOf(c, c.req.param('orderId'));
+    const input = await parseJsonBody(c, CancelOrderInput);
+    return c.json(await cancelOrder(c.get('services').orders(c.get('config')), request, input));
   });

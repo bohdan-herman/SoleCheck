@@ -736,10 +736,10 @@ DELETE в `ledger_entries` и `ledger_transactions` (журнал только �
 |---|---|---|
 | id | uuid | PK |
 | actor_id | uuid | FK → users, NULL для системы |
-| action | varchar(60) | NOT NULL, напр. `ai_check.review`, `user.role_change`, `payout.mark_paid`, `iban.decrypt`, `order.cancel` |
+| action | varchar(60) | NOT NULL, напр. `ai_check.review`, `user.role_change`, `payout.mark_paid`, `iban.decrypt`, `order.cancel`, `order.status` |
 | target_type | varchar(30) | NOT NULL |
 | target_id | uuid | NOT NULL |
-| data | jsonb | NULL, без PII |
+| data | jsonb | NULL, без PII. Исключение: `order.status` хранит `note` админа — другого места у заметки нет |
 | created_at | timestamptz | NOT NULL |
 
 Ч: админ. З: система (append-only, триггер запрещает UPDATE/DELETE).
@@ -853,7 +853,7 @@ stateDiagram-v2
 | pending → paid | вебхук `payment_intent.succeeded` | `sale_paid` на каждый заказ |
 | new → shipped | продавец заказа / админ | — |
 | shipped → delivered | покупатель / Cron (`AUTO_DELIVERY_DAYS` = 14) / админ; `delivered_by` | `sale_released` в той же транзакции |
-| new/shipped + paid → cancelled + refunded | админ (`cancel_reason = admin`) / система (`listing_unavailable`) | `sale_refunded` + Stripe Refund (`refund:{order_id}`) |
+| new/shipped + paid → cancelled + refunded | админ (`cancel_reason = admin`) / система (`listing_unavailable`) | `sale_refunded` + Stripe Refund (§ 7.2; у `listing_unavailable` проводок нет) |
 | new/pending → cancelled | система / покупатель (отмена оплаты) | ничего (денег не было) |
 
 ### 6.3 `payout_requests.status`
@@ -954,7 +954,7 @@ sequenceDiagram
   `stripe.webhooks.constructEventAsync(raw, sig, STRIPE_WEBHOOK_SECRET, undefined, SubtleCryptoProvider)`.
   Обрабатываемые события: `payment_intent.succeeded`, `payment_intent.processing`,
   `payment_intent.payment_failed` (только лог, пользователь может повторить в PaymentSheet),
-  `payment_intent.canceled`, `charge.refunded`. Идемпотентность: `INSERT INTO stripe_events … ON
+  `payment_intent.canceled`, `charge.refunded`, `refund.failed`. Идемпотентность: `INSERT INTO stripe_events … ON
   CONFLICT DO NOTHING`; если строка уже `processed_at IS NOT NULL` → 200. Обработка в одной
   транзакции с отметкой `processed_at`. Ошибка → 500, Stripe повторит. Тело — до 256 КБ (общий лимит
   JSON 64 КБ не действует). Сумма, валюта, id PI и `metadata.payment_id` должны совпадать с `payments`,
@@ -971,10 +971,28 @@ sequenceDiagram
   предел (`PAYMENT_MAX_CZK` = 999 999 Kč с доставкой, `packages/domain`) могут превысить уже две пары. `POST
   /checkout` отвечает `409 payment_too_large` до резерва, до отмены прежней попытки и до Stripe; K1
   показывает причину по сумме котировки и не пускает дальше.
-- **Отмена оплаченного заказа** — только админ (AD11), до разблокировки денег: одна
-  транзакция БД — заказ `cancelled/refunded`, проводка `sale_refunded`, листинг обратно в `active`
-  (если `relistListing`); затем Stripe Refund на сумму заказа с ключом `refund:{order_id}`. Ошибка
-  Stripe → откат и `502 payment_provider_error`. Покупатель получает push и письмо.
+- **Отмена оплаченного заказа** — только админ (AD11), до `delivered` (`server/checkout/refund.ts`). Stripe не может
+  быть частью нашей транзакции, поэтому их две, а между ними на заказе стоит отметка:
+  1. Транзакция 1 блокирует заказ и ставит `refund_started_at`, номер попытки, причину, админа и `refund_relist`. С
+     этого момента ship, подтверждение, авто-доставка, принудительный статус и `sale_released` невозможны (`409
+     invalid_state`): это проверяют и сервис, и триггер БД.
+  2. Stripe Refund на сумму этого заказа (частичный, если в платеже несколько заказов), `metadata.order_id` и
+     `attempt`, ключ `refund:{order_id}`, со второй попытки — `refund:{order_id}:{n}`.
+  3. Транзакция 2 (платёж → листинги по `id` → заказ → счета): `cancelled/refunded`, `sale_refunded`, платёж
+     `partially_refunded`/`refunded`, пара `sold → active` без следа заказа (если `relistListing`), `audit_log`. После
+     COMMIT — WS обеим сторонам, push и письмо покупателю.
+- **Сбой при отмене:**
+
+  | Что случилось | Итог |
+  |---|---|
+  | Определённый отказ Stripe (4xx, кроме 409 и 429; refund `failed`/`canceled`) | отметка и причина снимаются, 502, заказ живёт дальше. Следующая попытка получает новый номер, иначе Stripe повторил бы сохранённый отказ |
+  | Неизвестный исход: таймаут, обрыв, 409, 429, 5xx, смерть Worker, сбой транзакции 2 | отметка остаётся, 502. Продолжает повторный запрос админа (присоединяется к той же попытке) или Cron `*/5` через 2 минуты |
+  | Повтор, когда Stripe уже мог забыть ключ | сначала список возвратов PI: возврат с `metadata.order_id` этого заказа считается сделанным, второй не создаётся |
+  | `charge_already_refunded` | отказ, а не успех: деньги мог вернуть кто-то в Dashboard, и это не говорит о данном заказе |
+- **Возвраты из Dashboard и неудавшиеся:** `charge.refunded` сверяет `amount_refunded` с суммой заказов, которые
+  возвращены или возвращаются; больше — `warn` `refund_outside_app`, заказы и кошелёк не меняются. `refund.failed`
+  (банк не принял возврат, который Stripe уже подтвердил) — `error` `refund_failed` в логе и в `stripe_events.error`,
+  дальше решает человек.
 
 ---
 

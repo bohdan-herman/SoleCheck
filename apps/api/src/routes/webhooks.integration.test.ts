@@ -498,7 +498,11 @@ describe('a payment that comes after its reservation was lost', () => {
 
 describe('charge.refunded', () => {
   const charge = (paymentId: string) =>
-    stripeEvent('charge.refunded', { id: 'ch_1', payment_intent: stripe.of(paymentId).id });
+    stripeEvent('charge.refunded', {
+      id: 'ch_1',
+      payment_intent: stripe.of(paymentId).id,
+      amount_refunded: 10_000,
+    });
 
   it('is a warning about a refund nobody made here, and changes nothing by itself', async () => {
     const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);

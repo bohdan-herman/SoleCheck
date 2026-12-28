@@ -138,9 +138,11 @@ export function ResultScreen({ paymentId }: { paymentId: string }) {
   const { toCatalogue } = useLeave();
   // There is nothing to go back to: the payment is behind.
   useHardwareBack(toCatalogue);
+  // An order of several may have been cancelled since: the others are still bought.
+  const isPaid = status === 'succeeded' || status === 'partially_refunded';
   return (
     <FormScreen testID="payment-result">
-      {status === 'succeeded' ? (
+      {isPaid ? (
         <Paid />
       ) : status === 'refunded' || status === 'canceled' ? (
         <Ended isRefunded={status === 'refunded'} />

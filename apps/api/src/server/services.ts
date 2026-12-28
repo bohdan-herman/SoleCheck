@@ -2,7 +2,7 @@ import { readAuthConfig, type AuthConfig } from './auth/config.ts';
 import { createAuth, type Auth, type GoogleIdentity } from './auth/better-auth.ts';
 import type { RuntimeConfig } from '../config.ts';
 import { announceOrder, announcePayment } from './checkout/announce.ts';
-import type { OrderDeps } from './checkout/fulfil.ts';
+import type { RefundDeps } from './checkout/refund.ts';
 import type { PaymentDeps } from './checkout/settle.ts';
 import { createPrismaClient, type AppPrismaClient } from './db/client.ts';
 import type { Delivery } from './notify/delivery.ts';
@@ -69,11 +69,13 @@ export class RequestServices {
   }
 
   /** Everything a paid order can go through; people hear about it after the response. */
-  orders(config: RuntimeConfig): OrderDeps {
+  orders(config: RuntimeConfig): RefundDeps {
     const { prisma, delivery } = this;
     return {
       prisma,
       config,
+      // Only a refund needs it: orders are shipped and delivered also without a key of Stripe.
+      stripe: () => this.stripe,
       onChange: (change) => {
         this.defer(announceOrder({ delivery, mailer: () => this.mailer }, change));
       },

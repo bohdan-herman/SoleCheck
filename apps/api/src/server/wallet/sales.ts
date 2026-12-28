@@ -1,4 +1,4 @@
-import { salePaidLines, saleReleasedLines } from '@solecheck/domain';
+import { salePaidLines, saleRefundedLines, saleReleasedLines } from '@solecheck/domain';
 import type { Tx } from '../db/request-context.ts';
 import { post, postAll } from './post.ts';
 
@@ -22,6 +22,8 @@ export async function postSales(tx: Tx, orders: readonly SoldOrder[]): Promise<v
   if (written.length !== orders.length) throw new Error('a sale is in the ledger before its order was paid');
 }
 
+const GONE = 'the money of an order has gone somewhere already';
+
 /**
  * A delivered order: its money is the seller's to use. In the transaction of
  * the delivery, or later when `WALLET_HOLD_DAYS` holds it. That an order is
@@ -34,5 +36,17 @@ export async function postRelease(tx: Tx, order: SoldOrder): Promise<void> {
     orderId: order.id,
     lines: saleReleasedLines(order),
   });
-  if (!isWritten) throw new Error('the money of an order has gone somewhere already');
+  if (!isWritten) throw new Error(GONE);
+}
+
+/** A cancelled order: `sale_paid` the other way round, in the transaction that cancels it. */
+export async function postRefund(tx: Tx, order: SoldOrder, adminId: string): Promise<void> {
+  const isWritten = await post(tx, {
+    kind: 'sale_refunded',
+    idempotencyKey: `sale_refunded:${order.id}`,
+    orderId: order.id,
+    createdBy: adminId,
+    lines: saleRefundedLines(order),
+  });
+  if (!isWritten) throw new Error(GONE);
 }

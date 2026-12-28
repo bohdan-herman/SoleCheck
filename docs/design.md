@@ -1068,10 +1068,11 @@ Peníze posíláme ručně, obvykle do několika pracovních dnů.» → `Button
 
 #### AD10 Objednávky / AD11 Detail objednávky
 - AD10: `GET /admin/orders` с фильтрами статуса и оплаты; строка: №, покупатель → продавец, сумма, статус.
+  Оплата — «Zaplacené · Vrácené», у оплаченных чипы «Vše · K odeslání · Odesláno · Doručeno». Пусто: «Žádné objednávky».
 - AD11: как U3 (все блоки, обе стороны). Действия: «Označit jako odeslané» / «Označit jako doručené» (лист с
   заметкой, `POST …/status`); `Button danger` «Zrušit a vrátit peníze» (виден до
   `delivered`) → лист «Důvod zrušení» (3–300,
-  обязательно) + чекбокс «Vrátit pár do prodeje» (по умолчанию вкл., `relistListing`) → Alert «Kupujícímu
+  обязательно, «Uvidí ho kupující i prodejce.») + чекбокс «Vrátit pár do prodeje» (по умолчанию вкл., `relistListing`) → Alert «Zrušit a vrátit peníze?» / «Kupujícímu
   vrátíme {totalCzk}.» → `POST …/cancel`. Ошибки: `funds_released` «Peníze už byly uvolněny prodejci,
   objednávku nelze zrušit v aplikaci.» · `payment_provider_error` «Stripe teď neodpovídá, zkuste to znovu.»
 

@@ -5,9 +5,15 @@ import {
   AdminReportsPage,
   AiCheck,
   MessageReport,
+  Order,
+  OrdersPage,
   type AiReviewDecision,
+  type CancelOrderInput,
+  type OrderStatus,
+  type PaymentStatus,
   type ReportStatus,
   type ResolveReportInput,
+  type SetOrderStatusInput,
 } from '@solecheck/contracts';
 import { requestJson } from './client';
 
@@ -62,5 +68,52 @@ export function resolveReport(
     method: 'POST',
     token,
     body,
+  });
+}
+
+export type OrdersFilter = { paymentStatus: PaymentStatus; statuses: readonly OrderStatus[] };
+
+export function fetchAllOrders(
+  token: string,
+  { paymentStatus, statuses }: OrdersFilter,
+  cursor: string | null,
+): Promise<OrdersPage> {
+  const params = new URLSearchParams({ paymentStatus });
+  for (const status of statuses) params.append('status', status);
+  if (cursor !== null) params.append('cursor', cursor);
+  return requestJson(`/admin/orders?${params.toString()}`, OrdersPage, { token });
+}
+
+const orderPath = (id: string) => `/admin/orders/${encodeURIComponent(id)}`;
+
+export function fetchAnyOrder(token: string, id: string): Promise<Order> {
+  return requestJson(orderPath(id), Order, { token });
+}
+
+/** `key` stays the same when the same decision is sent again. */
+export function setOrderStatus(
+  token: string,
+  id: string,
+  key: string,
+  body: SetOrderStatusInput,
+): Promise<Order> {
+  return requestJson(`${orderPath(id)}/status`, Order, {
+    method: 'POST',
+    token,
+    body,
+    headers: { 'idempotency-key': key },
+  });
+}
+
+/** The server waits for Stripe, up to twice; giving up sooner would leave its answer unheard. */
+const REFUND_TIMEOUT_MS = 40_000;
+
+export function cancelOrder(token: string, id: string, key: string, body: CancelOrderInput): Promise<Order> {
+  return requestJson(`${orderPath(id)}/cancel`, Order, {
+    method: 'POST',
+    token,
+    body,
+    headers: { 'idempotency-key': key },
+    timeoutMs: REFUND_TIMEOUT_MS,
   });
 }
