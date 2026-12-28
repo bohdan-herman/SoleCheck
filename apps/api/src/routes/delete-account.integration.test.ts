@@ -596,6 +596,7 @@ describe('administrators', () => {
         email: '',
         emailVerified: true,
         sessionId: session.id,
+        sessionExpiresAt: session.expiresAt,
         sessionToken: session.token,
       });
     });

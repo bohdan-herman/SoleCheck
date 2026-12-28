@@ -2,8 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { issueTicket, readTicket, readTicketSecret, TICKET_TTL_MS } from './ticket.ts';
 
 const SECRET = 'unit-test-secret-of-at-least-32-characters';
-const WHO = { userId: crypto.randomUUID(), deviceId: crypto.randomUUID(), sessionId: crypto.randomUUID() };
 const NOW = 1_800_000_000_000;
+const WHO = {
+  userId: crypto.randomUUID(),
+  deviceId: crypto.randomUUID(),
+  sessionId: crypto.randomUUID(),
+  sessionExpiresAt: NOW + 30 * 24 * 60 * 60_000,
+};
 
 describe('WebSocket tickets', () => {
   it('say who, on which device and in which session, for a minute', async () => {

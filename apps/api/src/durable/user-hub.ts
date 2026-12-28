@@ -19,6 +19,8 @@ const SILENT_AFTER_MS = 3 * HEARTBEAT_SEC * 1000;
 /** More devices than anybody has; the oldest sockets give way. */
 const MAX_SOCKETS = 20;
 const MAX_FRAME_CHARS = 1024;
+/** However long the session lasts: then the app has to prove with a new ticket that it still has one. */
+export const MAX_SOCKET_AGE_MS = 24 * 60 * 60_000;
 
 /** Longer than any ticket lives, with a margin for clocks that differ. */
 const REMEMBER_MS = 2 * TICKET_TTL_MS;
@@ -27,7 +29,12 @@ const REVOKED = 'revoked:';
 /** The moment of the last «sign out everywhere»: tickets from before it are worthless. */
 const REVOKED_ALL = 'revoked-all';
 
-const Attachment = z.object({ connectedAt: z.number() });
+const Attachment = z.object({
+  connectedAt: z.number(),
+  /** Nothing is sent from then on. */
+  endsAt: z.number(),
+});
+type Attachment = z.infer<typeof Attachment>;
 
 const sessionTag = (sessionId: string) => `session:${sessionId}`;
 const send = (socket: WebSocket, event: ServerEvent) => {
@@ -55,7 +62,9 @@ export class UserHub extends DurableObject<Env> {
     const { 0: client, 1: server } = new WebSocketPair();
     this.#makeRoomFor(claims.deviceId);
     this.ctx.acceptWebSocket(server, [claims.deviceId, sessionTag(claims.sessionId)]);
-    server.serializeAttachment({ connectedAt: Date.now() });
+    const connectedAt = Date.now();
+    const endsAt = Math.min(claims.sessionExpiresAt, connectedAt + MAX_SOCKET_AGE_MS);
+    server.serializeAttachment({ connectedAt, endsAt } satisfies Attachment);
     send(server, {
       type: 'hello',
       data: { serverTime: new Date().toISOString(), heartbeatSec: HEARTBEAT_SEC },
@@ -121,10 +130,11 @@ export class UserHub extends DurableObject<Env> {
   }
 
   /** True once per ticket. No `await` in here: that is what makes it atomic. */
-  #redeem({ nonce, sessionId, issuedAt, expiresAt }: TicketClaims): boolean {
+  #redeem({ nonce, sessionId, sessionExpiresAt, issuedAt, expiresAt }: TicketClaims): boolean {
     const { kv } = this.ctx.storage;
     const now = Date.now();
-    if (expiresAt <= now || kv.get(`${NONCE}${nonce}`) !== undefined) return false;
+    if (Math.min(expiresAt, sessionExpiresAt) <= now || kv.get(`${NONCE}${nonce}`) !== undefined)
+      return false;
     if (kv.get(`${REVOKED}${sessionId}`) !== undefined) return false;
     if (issuedAt <= (kv.get<number>(REVOKED_ALL) ?? 0)) return false;
     kv.put(`${NONCE}${nonce}`, now);
@@ -134,17 +144,30 @@ export class UserHub extends DurableObject<Env> {
   /** One socket per device: a reconnecting phone replaces the one it has lost. */
   #makeRoomFor(deviceId: string): void {
     for (const socket of this.ctx.getWebSockets(deviceId)) socket.close(1000, 'replaced');
-    const others = this.#liveSockets().sort((a, b) => connectedAt(a) - connectedAt(b));
+    const others = this.#liveSockets().sort(
+      (a, b) => attachmentOf(a).connectedAt - attachmentOf(b).connectedAt,
+    );
     for (const socket of others.slice(0, Math.max(0, others.length - MAX_SOCKETS + 1))) {
       socket.close(1000, 'replaced');
     }
   }
 
+  /**
+   * Whom an event may go to. The rest closes here, before anything is sent and
+   * without waking up for it earlier: the app comes back with a new ticket and
+   * loads what it has missed (§ 11.2), unless its session is really over.
+   */
   #liveSockets(): WebSocket[] {
+    const now = Date.now();
     const open = this.ctx.getWebSockets().filter(({ readyState }) => readyState === WebSocket.OPEN);
     return open.filter((socket) => {
-      const heard = this.ctx.getWebSocketAutoResponseTimestamp(socket)?.getTime() ?? connectedAt(socket);
-      if (Date.now() - heard < SILENT_AFTER_MS) return true;
+      const { connectedAt, endsAt } = attachmentOf(socket);
+      if (endsAt <= now) {
+        socket.close(WS_CLOSE_UNAUTHORIZED, 'ticket_needed');
+        return false;
+      }
+      const heard = this.ctx.getWebSocketAutoResponseTimestamp(socket)?.getTime() ?? connectedAt;
+      if (now - heard < SILENT_AFTER_MS) return true;
       socket.close(1001, 'silent');
       return false;
     });
@@ -155,8 +178,8 @@ export class UserHub extends DurableObject<Env> {
   }
 }
 
-function connectedAt(socket: WebSocket): number {
-  return Attachment.parse(socket.deserializeAttachment()).connectedAt;
+function attachmentOf(socket: WebSocket): Attachment {
+  return Attachment.parse(socket.deserializeAttachment());
 }
 
 function isPing(frame: string): boolean {

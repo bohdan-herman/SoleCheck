@@ -1,9 +1,10 @@
 import { UserRole } from '@solecheck/contracts';
+import type { Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import { z } from 'zod';
 import type { AppEnv } from '../../env.ts';
 import type { RequestActor, UserActor } from '../db/request-context.ts';
-import { errorResponse } from '../security/errors.ts';
+import { ApiError, errorResponse } from '../security/errors.ts';
 import type { Auth } from './better-auth.ts';
 
 /** Who is calling, after the session was verified on the server (architecture.md § 10.1). */
@@ -13,6 +14,7 @@ export type AuthContext = {
   email: string;
   emailVerified: boolean;
   sessionId: string;
+  sessionExpiresAt: Date;
   /** Raw session token (never logged); identifies the current session, e.g. to keep it on a password change. */
   sessionToken: string;
 };
@@ -23,7 +25,7 @@ const SessionUser = z.object({
   emailVerified: z.boolean(),
   role: UserRole,
 });
-const SessionRow = z.object({ id: z.uuid(), token: z.string() });
+const SessionRow = z.object({ id: z.uuid(), token: z.string(), expiresAt: z.date() });
 
 /**
  * Resolves `Authorization: Bearer <signed token>` through Better Auth: the
@@ -48,8 +50,20 @@ export async function resolveAuthContext(
     email: user.data.email,
     emailVerified: user.data.emailVerified,
     sessionId: session.data.id,
+    sessionExpiresAt: session.data.expiresAt,
     sessionToken: session.data.token,
   };
+}
+
+/**
+ * The caller once more, straight from the database: for what outlives the
+ * request, when much may have happened since `requireAuth`, for instance while
+ * a slow body was being read. 401 when the session has ended in the meantime.
+ */
+export async function authAgain(c: Context<AppEnv>): Promise<AuthContext> {
+  const ctx = await resolveAuthContext(c.get('services').auth, c.req.header('authorization'));
+  if (!ctx) throw new ApiError(401, 'unauthenticated');
+  return ctx;
 }
 
 /** 401 `unauthenticated` without a valid session; sets `c.var.auth` otherwise. */

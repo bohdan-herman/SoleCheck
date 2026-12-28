@@ -1231,6 +1231,9 @@ paths:
       tags: [realtime]
       operationId: createRealtimeTicket
       summary: Одноразовый тикет (60 с) для подключения к WebSocket
+      description: |
+        Сокет, открытый по тикету, живёт до конца сессии, но не дольше 24 часов; потом сервер закрывает его с кодом
+        4401, и приложение берёт новый тикет.
       requestBody:
         required: true
         content:

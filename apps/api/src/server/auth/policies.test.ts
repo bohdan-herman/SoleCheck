@@ -10,6 +10,7 @@ function caller(overrides: Partial<AuthContext> = {}): AuthContext {
     email: 'jana@example.test',
     emailVerified: true,
     sessionId: '0193f0a0-0000-7000-8000-0000000000aa',
+    sessionExpiresAt: new Date(),
     sessionToken: 'token',
     ...overrides,
   };

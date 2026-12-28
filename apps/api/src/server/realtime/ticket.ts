@@ -14,6 +14,8 @@ export const TicketClaims = z.strictObject({
   deviceId: z.uuid(),
   /** What a sign-out closes: the API knows the session there, not the device. */
   sessionId: z.uuid(),
+  /** When the session ends unless it is used again: the socket goes with it. */
+  sessionExpiresAt: z.number().int(),
   nonce: z.uuid(),
   issuedAt: z.number().int(),
   expiresAt: z.number().int(),
@@ -39,13 +41,19 @@ function hmacKey(secret: string, usage: 'sign' | 'verify'): Promise<CryptoKey> {
 
 export async function issueTicket(
   secret: string,
-  { userId, deviceId, sessionId }: Pick<TicketClaims, 'userId' | 'deviceId' | 'sessionId'>,
+  {
+    userId,
+    deviceId,
+    sessionId,
+    sessionExpiresAt,
+  }: Pick<TicketClaims, 'userId' | 'deviceId' | 'sessionId' | 'sessionExpiresAt'>,
   now = Date.now(),
 ): Promise<{ ticket: string; expiresAt: Date }> {
   const claims: TicketClaims = {
     userId,
     deviceId,
     sessionId,
+    sessionExpiresAt,
     nonce: crypto.randomUUID(),
     issuedAt: now,
     expiresAt: now + TICKET_TTL_MS,

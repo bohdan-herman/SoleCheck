@@ -1,13 +1,19 @@
-import { ApiErrorBody, Badges, PING_FRAME, type ServerEvent } from '@solecheck/contracts';
-import { createMessageBatch, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
+import { ApiErrorBody, Badges, PING_FRAME, ServerEvent } from '@solecheck/contracts';
+import {
+  createExecutionContext,
+  createMessageBatch,
+  runDurableObjectAlarm,
+  runInDurableObject,
+} from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import worker from '../index.ts';
-import type { UserHub } from '../durable/user-hub.ts';
+import { MAX_SOCKET_AGE_MS, type UserHub } from '../durable/user-hub.ts';
 import { withSystemContext } from '../server/db/request-context.ts';
 import { createHub } from '../server/realtime/hub.ts';
+import { issueTicket, readTicketSecret } from '../server/realtime/ticket.ts';
 import { announceMessage } from '../server/chat/fanout.ts';
-import { callApi } from '../test/api.ts';
+import { BASE_URL, callApi } from '../test/api.ts';
 import { apiJson, registerUser, STRONG_PASSWORD } from '../test/auth.ts';
 import { bodyOf, get, send, startChat } from '../test/chat.ts';
 import { testPrisma } from '../test/db.ts';
@@ -378,6 +384,118 @@ describe('a session that ends', () => {
       { token: otherToken },
     );
     expect(refused.status).toBe(401);
+  });
+});
+
+describe('a ticket asked for while the session ends (review-m8.md SEC-002)', () => {
+  /** Its headers are here and the session is good; the body comes only after `meanwhile`. */
+  async function slowTicket(token: string, meanwhile: () => Promise<void>): Promise<Response> {
+    const body = JSON.stringify({ deviceId: crypto.randomUUID() });
+    let isAsked = false;
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        async pull(controller) {
+          if (isAsked) return;
+          isAsked = true;
+          await meanwhile();
+          controller.enqueue(new TextEncoder().encode(body));
+          controller.close();
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    return worker.fetch(
+      new Request(`${BASE_URL}/api/v1/realtime/ticket`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${token}`,
+          'content-type': 'application/json',
+          'content-length': String(body.length),
+        },
+        body: stream,
+      }),
+      env,
+      createExecutionContext(),
+    );
+  }
+
+  it('is not issued any more', async () => {
+    const { token, email } = await registerUser();
+    const thief = await apiJson('/auth/login', { email, password: STRONG_PASSWORD });
+    const { token: stolen } = await thief.json<{ token: string }>();
+    const res = await slowTicket(stolen, async () => {
+      const changed = await apiJson(
+        '/auth/password/change',
+        { currentPassword: STRONG_PASSWORD, newPassword: 'Zelene-Tkanicky-V-Metru-9' },
+        { token },
+      );
+      expect(changed.status).toBe(204);
+    });
+    expect(await errorOf(res)).toBe('401 unauthenticated');
+  });
+
+  it('is issued to a session that goes on, however slow the body', async () => {
+    const { token } = await registerUser();
+    const res = await slowTicket(token, () => scheduler.wait(20));
+    const { ticket } = await res.json<{ ticket: string }>();
+    expect((await upgrade(ticket)).status).toBe(101);
+  });
+});
+
+describe('the end of a socket (review-m8.md SEC-010)', () => {
+  const EVENT: ServerEvent = { type: 'pong', data: {} };
+  const WANTS_TICKET = { code: 4401, reason: 'ticket_needed' };
+
+  /** What the hub does at another time, with a phone that has just pinged. */
+  function deliverAt(userId: string, at: number): Promise<number> {
+    return inHub(userId, (hub, ctx) => {
+      const now = vi.spyOn(Date, 'now').mockReturnValue(at);
+      vi.spyOn(ctx, 'getWebSocketAutoResponseTimestamp').mockReturnValue(new Date(at));
+      const reached = hub.deliver([EVENT]);
+      now.mockRestore();
+      return reached;
+    });
+  }
+
+  it('comes with the end of the session, before anything more is sent', async () => {
+    const { token, session } = await registerUser();
+    const { id: userId } = session.user;
+    const claims = { userId, sessionId: crypto.randomUUID(), deviceId: crypto.randomUUID() };
+    const endingAt = async (sessionExpiresAt: number) =>
+      (await issueTicket(readTicketSecret(env), { ...claims, sessionExpiresAt })).ticket;
+    expect(await errorOf(await upgrade(await endingAt(Date.now())))).toBe('401 invalid_ticket');
+
+    const sessionExpiresAt = Date.now() + 60 * 60_000;
+    const { webSocket } = await upgrade(await endingAt(sessionExpiresAt));
+    const closed = new Promise((resolve) => {
+      webSocket?.addEventListener('close', ({ code, reason }) => {
+        resolve({ code, reason });
+      });
+    });
+    const frames: unknown[] = [];
+    webSocket?.addEventListener('message', ({ data }) => frames.push(JSON.parse(String(data))));
+    webSocket?.accept();
+    expect(await deliverAt(userId, sessionExpiresAt - 1)).toBe(1);
+    expect(await deliverAt(userId, sessionExpiresAt)).toBe(0);
+    expect(await closed).toEqual(WANTS_TICKET);
+    expect(frames.map((frame) => ServerEvent.parse(frame).type)).toEqual(['hello', 'pong']);
+    // Its session has not ended for the API, so the app is back at once.
+    await connect(token);
+  });
+
+  it('comes after a day at the latest', async () => {
+    const { token, session } = await registerUser();
+    const { id: userId } = session.user;
+    const opened = Date.now();
+    const device = await connect(token);
+    expect(await deliverAt(userId, opened + MAX_SOCKET_AGE_MS - 1)).toBe(1);
+    expect(await deliverAt(userId, Date.now() + MAX_SOCKET_AGE_MS)).toBe(0);
+    await eventually(() => {
+      expect(device.close).toEqual(WANTS_TICKET);
+    });
+    expect(device.got('pong')).toHaveLength(1);
+    await connect(token);
+    expect(await hubOf(userId).deliver([EVENT])).toBe(1);
   });
 });
 

@@ -230,14 +230,15 @@ describe('M2 Chat', () => {
     expect(screen.queryByTestId('chat-buy')).toBeNull();
   });
 
-  it('catches up after a lost connection with everything newer than the last message', async () => {
+  // 4401: the server wants a new ticket, also from a session that goes on (SEC-010 in review-m8.md).
+  it.each([1006, 4401])('catches up after a lost connection (%d), and stays signed in', async (code) => {
     const api = await openChat({ messages: [mine(1), message(2)], pageSize: 2 });
     await connected();
     await waitFor(() => {
       expect(screen.getByText('zpráva 2')).toBeOnTheScreen();
     });
     await act(async () => {
-      FakeSocket.last().drop();
+      FakeSocket.last().drop(code);
       await nextTask();
     });
     // Meanwhile three messages, more than a page, and a tick.
@@ -263,6 +264,7 @@ describe('M2 Chat', () => {
     expect(catching.slice(0, 2)).toEqual([`after=${message(2).id}`, `after=${message(4).id}`]);
     expect(api.sent('GET /conversations?')).toEqual([]);
     expect(api.sent('GET /me/badges').length).toBeLessThanOrEqual(1);
+    expect(memory.size).toBe(1);
   });
 
   it('says «Připojování…» only after 3 s without a connection, and sends even so', async () => {

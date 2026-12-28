@@ -2,7 +2,7 @@ import { RealtimeTicketInput, type RealtimeTicket } from '@solecheck/contracts';
 import { Hono } from 'hono';
 import { CLAIMS_HEADER } from '../durable/user-hub.ts';
 import type { AppEnv } from '../env.ts';
-import { authOf, requireAuth } from '../server/auth/context.ts';
+import { authAgain, requireAuth } from '../server/auth/context.ts';
 import { requirePolicy } from '../server/auth/policies.ts';
 import { API_BASE_PATH } from '../server/http/paths.ts';
 import { parseJsonBody } from '../server/http/validate.ts';
@@ -13,8 +13,14 @@ import { apiRateLimit } from '../server/security/rate-limit.ts';
 export const realtimeRoutes = new Hono<AppEnv>()
   .post('/ticket', requireAuth, apiRateLimit, requirePolicy('realtime.connect'), async (c) => {
     const { deviceId } = await parseJsonBody(c, RealtimeTicketInput);
-    const { userId, sessionId } = authOf(c);
-    const { ticket, expiresAt } = await issueTicket(readTicketSecret(c.env), { userId, sessionId, deviceId });
+    // Before the session is looked at: a sign-out that this look has missed comes after the ticket, and ends it.
+    const issuedAt = Date.now();
+    const { userId, sessionId, sessionExpiresAt } = await authAgain(c);
+    const { ticket, expiresAt } = await issueTicket(
+      readTicketSecret(c.env),
+      { userId, sessionId, sessionExpiresAt: sessionExpiresAt.getTime(), deviceId },
+      issuedAt,
+    );
     const issued: RealtimeTicket = {
       ticket,
       // http → ws, https → wss.
