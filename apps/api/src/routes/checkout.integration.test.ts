@@ -251,9 +251,10 @@ describe('who may buy what', () => {
   });
 
   it('takes exactly what Stripe can, and refuses a crown more before anything happens', async () => {
-    const dear = await pairOf(tom, 500_000);
+    // The pairs stay in the shared database, where the facets test needs its own 499 999 Kč to be the highest price.
+    const dear = await pairOf(tom, 499_998);
     // With 100 Kč for shipping: 999 999 Kč, and 1 000 000 Kč.
-    const [fits, exceeds] = [await pairOf(tom, 499_899), await pairOf(tom, 499_900)];
+    const [fits, exceeds] = [await pairOf(tom, 499_901), await pairOf(tom, 499_902)];
     const earlier = await bought(buyer.token, [dear]);
     const before = stripe.calls.length;
     const res = await buy(buyer.token, [dear, exceeds]);
@@ -265,7 +266,7 @@ describe('who may buy what', () => {
       [earlier.payment.id, 'requires_payment'],
     ]);
 
-    expect((await bought(rival.token, [fits, await pairOf(tom, 500_000)])).payment.amountCzk).toBe(999_999);
+    expect((await bought(rival.token, [fits, await pairOf(tom, 499_998)])).payment.amountCzk).toBe(999_999);
   });
 
   it('hides an unpaid order from its seller, also under RLS', async () => {
