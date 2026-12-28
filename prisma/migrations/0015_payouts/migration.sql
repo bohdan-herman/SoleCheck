@@ -27,7 +27,7 @@ alter table public.payout_requests
     (status = 'paid') = (paid_at is not null) and (bank_reference is null or status = 'paid')),
   add constraint payout_requests_rejected_ck check ((status = 'rejected') = (reject_reason is not null));
 
-create function app.payout_requests_guard() returns trigger
+create or replace function app.payout_requests_guard() returns trigger
 language plpgsql set search_path = '' as $$
 begin
   if tg_op = 'INSERT' then
