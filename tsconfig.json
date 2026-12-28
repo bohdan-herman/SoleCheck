@@ -1,7 +1,9 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "types": ["node"]
+    "types": ["node"],
+    // load/target.js: k6 runs JavaScript.
+    "allowJs": true
   },
-  "include": ["*.ts", "scripts/**/*.ts", "prisma/**/*.ts"]
+  "include": ["*.ts", "scripts/**/*.ts", "prisma/**/*.ts", "load/**/*.ts"]
 }

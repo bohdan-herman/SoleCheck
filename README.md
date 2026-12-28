@@ -17,6 +17,7 @@ packages/domain     pure TypeScript domain logic (@solecheck/domain)
 design              design tokens from the designer (@solecheck/design, export ./tokens)
 prisma              schema, migrations, seeds
 scripts             repository checks
+load                k6 load test of the preview (load/README.md)
 ```
 
 ## Commands

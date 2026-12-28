@@ -10,7 +10,12 @@ export default defineConfig({
   test: {
     name: 'unit',
     environment: 'node',
-    include: ['packages/*/src/**/*.test.ts', 'scripts/**/*.test.ts', 'prisma/**/*.test.ts'],
+    include: [
+      'packages/*/src/**/*.test.ts',
+      'scripts/**/*.test.ts',
+      'prisma/**/*.test.ts',
+      'load/**/*.test.ts',
+    ],
     exclude: ['**/*.integration.test.ts', '**/node_modules/**'],
   },
 });

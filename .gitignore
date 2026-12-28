@@ -6,6 +6,10 @@
 .dev.vars.*
 !.dev.vars.example
 
+# Accounts and photos of the load test (load/README.md)
+load/users.json
+load/photos/
+
 # Signing keys and store credentials
 *.jks
 *.keystore
