@@ -9,10 +9,10 @@ import { OfflineBanner } from './OfflineBanner';
 import { Text } from './Text';
 import { useColors } from './theme';
 
-type Props = { title: string; testID: string; hasFooter?: boolean; children: ReactNode };
+type Props = { title: string; testID: string; hasFooter?: boolean; action?: ReactNode; children: ReactNode };
 
 /** The frame of a pushed screen: «‹», the title and the content under it. */
-export function TitledScreen({ title, testID, hasFooter = false, children }: Props) {
+export function TitledScreen({ title, testID, hasFooter = false, action, children }: Props) {
   const colors = useColors();
   const router = useRouter();
   return (
@@ -44,6 +44,7 @@ export function TitledScreen({ title, testID, hasFooter = false, children }: Pro
             {title}
           </Text>
         </View>
+        {action}
       </View>
       {children}
     </SafeAreaView>

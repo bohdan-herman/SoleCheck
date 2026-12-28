@@ -2,9 +2,9 @@ import type { OrderStatus } from '@solecheck/contracts';
 import { layout, spacing } from '@solecheck/design/tokens';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 import type { OrdersFilter } from '../../api/admin';
-import { FilterChip } from '../../ui/Chip';
+import { ChipRow } from '../../ui/ChipRow';
 import { EmptyState } from '../../ui/EmptyState';
 import { Feed } from '../../ui/Feed';
 import { PackageOpenIcon } from '../../ui/icons';
@@ -27,40 +27,6 @@ const STATUSES: readonly { value: OrderStatus | null; label: string }[] = [
   { value: 'shipped', label: 'Odesláno' },
   { value: 'delivered', label: 'Doručeno' },
 ];
-
-function Statuses({
-  value,
-  onChange,
-}: {
-  value: OrderStatus | null;
-  onChange: (status: OrderStatus | null) => void;
-}) {
-  return (
-    <View>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{
-          gap: spacing[2],
-          paddingHorizontal: layout.gutter,
-          paddingTop: spacing[3],
-        }}
-      >
-        {STATUSES.map((status) => (
-          <FilterChip
-            key={status.label}
-            testID={`status-${status.value ?? 'all'}`}
-            label={status.label}
-            selected={status.value === value}
-            onPress={() => {
-              onChange(status.value);
-            }}
-          />
-        ))}
-      </ScrollView>
-    </View>
-  );
-}
 
 function Orders({ filter }: { filter: OrdersFilter }) {
   const router = useRouter();
@@ -101,7 +67,7 @@ export function AdminOrdersScreen() {
           label="Platba"
         />
       </View>
-      {isPaid ? <Statuses value={status} onChange={setStatus} /> : null}
+      {isPaid ? <ChipRow name="status" options={STATUSES} value={status} onChange={setStatus} /> : null}
       <Orders key={[paymentStatus, ...statuses].join()} filter={{ paymentStatus, statuses }} />
     </TitledScreen>
   );

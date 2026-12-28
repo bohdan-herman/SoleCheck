@@ -15,7 +15,6 @@ const WITH_ITEMS = {
         select: {
           status: true,
           sizeEu: true,
-          product: { select: { brand: true, model: true, colorway: true } },
           photos: { orderBy: { position: 'asc' }, take: 1, select: { thumbUrl: true } },
         },
       },
@@ -108,8 +107,8 @@ export async function readOrders(
       displayNumber: orderDisplayNumber(order.number),
       buyer,
       seller,
-      items: order.items.map(({ id, listingId, priceCzk, listing }) => {
-        const { status, sizeEu, product, photos } = listing;
+      items: order.items.map(({ id, listingId, priceCzk, listing, ...model }) => {
+        const { status, sizeEu, photos } = listing;
         if (sizeEu === null) throw new Error('an ordered pair has no size');
         const thumbKey = myRole !== 'buyer' || isPublicListing(status) ? photos[0]?.thumbUrl : undefined;
         return {
@@ -117,7 +116,7 @@ export async function readOrders(
           listingId,
           conversationId: conversations.get(`${listingId}:${order.buyerId}`) ?? null,
           priceCzk,
-          title: pairTitle(product),
+          title: pairTitle(model),
           sizeEu: sizeEu.toNumber(),
           thumbUrl: thumbKey === undefined ? null : mediaUrl(config.PUBLIC_API_URL, thumbKey),
         };

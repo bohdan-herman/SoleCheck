@@ -58,3 +58,14 @@ export function formatDayHeading(date: Date, now: Date): string {
   const day = `${date.getDate()}. ${MONTHS[date.getMonth()] ?? ''}`;
   return date.getFullYear() === now.getFullYear() ? day : `${day} ${date.getFullYear()}`;
 }
+
+/** «2021-03-10» of the calendar day on the device; a day has no time zone. */
+export function toDay(date: Date): string {
+  const pad = (part: number, length: number) => String(part).padStart(length, '0');
+  return [pad(date.getFullYear(), 4), pad(date.getMonth() + 1, 2), pad(date.getDate(), 2)].join('-');
+}
+
+/** The other way round: the beginning of that day on the device. */
+export function parseDay(day: string): Date {
+  return new Date(`${day}T00:00:00`);
+}

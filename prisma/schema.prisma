@@ -322,6 +322,7 @@ model Product {
   primaryColor String          @map("primary_color") @db.VarChar(30)
   category     ProductCategory
   gender       ProductGender
+  /// Unique also without regard to case, spaces and dashes: products_sku_comparable_key (0018).
   sku          String          @unique @db.VarChar(30)
   releaseDate  DateTime?       @map("release_date") @db.Date
   imageUrl     String?         @map("image_url")
@@ -512,6 +513,10 @@ model OrderItem {
   orderId   String @map("order_id") @db.Uuid
   listingId String @map("listing_id") @db.Uuid
   priceCzk  Int    @map("price_czk")
+  /// The model as it was called when it was ordered (0018): editing it later changes no order.
+  brand     String @db.VarChar(50)
+  model     String @db.VarChar(100)
+  colorway  String @db.VarChar(100)
 
   order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
   listing Listing @relation(fields: [listingId], references: [id], onDelete: Restrict)

@@ -8,13 +8,11 @@ import {
   type ListingStatus,
   type PhotoAngle,
 } from '@solecheck/contracts';
+import { UPLOAD_TIMEOUT_MS } from '../media/upload';
 import { requestJson, requestNoContent } from './client';
 
 /** Selling operations of docs/api.yaml; every one of them is the seller's own. */
 const path = (id: string) => `/listings/${encodeURIComponent(id)}`;
-
-/** Two photos on a slow mobile connection need longer than a JSON request. */
-const UPLOAD_TIMEOUT_MS = 60_000;
 
 export function fetchMyListings(
   token: string,

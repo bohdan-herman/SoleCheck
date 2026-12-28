@@ -13,14 +13,12 @@ import {
   type ReportMessageInput,
   type SendMessageInput,
 } from '@solecheck/contracts';
-import { chatPhotoForm } from '../media/upload';
+import { singlePhotoForm, UPLOAD_TIMEOUT_MS } from '../media/upload';
 import type { PreparedPhoto } from '../media/compress';
 import { requestJson, requestNoContent } from './client';
 
 /** Conversations, their messages and the connection that announces them (docs/api.yaml: chat, realtime). */
 const path = (id: string) => `/conversations/${encodeURIComponent(id)}`;
-
-const UPLOAD_TIMEOUT_MS = 60_000;
 
 export function fetchConversations(token: string, cursor: string | null): Promise<ConversationPage> {
   const query = cursor === null ? '' : `?${new URLSearchParams({ cursor }).toString()}`;
@@ -58,7 +56,7 @@ export function uploadChatPhoto(token: string, id: string, photo: PreparedPhoto)
   return requestJson(`${path(id)}/images`, UploadedImage, {
     method: 'POST',
     token,
-    body: chatPhotoForm(photo),
+    body: singlePhotoForm(photo),
     timeoutMs: UPLOAD_TIMEOUT_MS,
   });
 }

@@ -700,7 +700,7 @@
   `audit_log`; смена роли действует на следующем запросе (роль читается из БД, не из токена).
 - *Тесты:* integration.
 
-**M7.2 · Админ: AD7 Katalog modelů и AD8 Model** (1 д)
+[x] **M7.2 · Админ: AD7 Katalog modelů и AD8 Model** (1 д)
 - *Зависит от:* M2.2
 - *Файлы:* `server/admin/products.ts`, `app/admin/products/{index,[id]}.tsx`.
 - *Критерии:* создать / изменить / архивировать (`isArchived`); **удаления нет** (design Q25);

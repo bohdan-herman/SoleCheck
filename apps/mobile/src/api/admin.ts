@@ -2,6 +2,8 @@ import {
   AdminPayout,
   AdminPayoutsPage,
   PayoutBankDetails,
+  Product,
+  ProductPage,
   AdminAiReviewItem,
   AdminAiReviewsPage,
   AdminReportItem,
@@ -16,6 +18,8 @@ import {
   type CancelOrderInput,
   type DecidePayoutInput,
   type PayoutStatus,
+  type ProductInput,
+  type ProductPatch,
   type OrderStatus,
   type PaymentStatus,
   type ReportStatus,
@@ -23,6 +27,7 @@ import {
   type SetOrderStatusInput,
   type UserRole,
 } from '@solecheck/contracts';
+import { UPLOAD_TIMEOUT_MS } from '../media/upload';
 import { requestJson } from './client';
 
 /** Admin operations of docs/api.yaml; the server checks the role with every request. */
@@ -184,4 +189,44 @@ export function fetchUser(token: string, id: string): Promise<AdminUser> {
 
 export function setUserRole(token: string, id: string, role: UserRole): Promise<AdminUser> {
   return requestJson(`${userPath(id)}/role`, AdminUser, { method: 'PUT', token, body: { role } });
+}
+
+export type ProductsFilter = { q: string; brand: string | null; includeArchived: boolean };
+
+/** The catalogue as administrators see it, archived models included when asked for. */
+export function fetchProducts(
+  token: string,
+  { q, brand, includeArchived }: ProductsFilter,
+  cursor: string | null,
+): Promise<ProductPage> {
+  const params = new URLSearchParams({
+    ...(q === '' ? {} : { q }),
+    ...(brand === null ? {} : { brand }),
+    ...(includeArchived ? { includeArchived: 'true' } : {}),
+    ...(cursor === null ? {} : { cursor }),
+  });
+  return requestJson(`/products?${params.toString()}`, ProductPage, { token });
+}
+
+export function fetchProduct(token: string, id: string): Promise<Product> {
+  return requestJson(`/products/${encodeURIComponent(id)}`, Product, { token });
+}
+
+export function createProduct(token: string, body: ProductInput): Promise<Product> {
+  return requestJson('/admin/products', Product, { method: 'POST', token, body });
+}
+
+const productPath = (id: string) => `/admin/products/${encodeURIComponent(id)}`;
+
+export function updateProduct(token: string, id: string, body: ProductPatch): Promise<Product> {
+  return requestJson(productPath(id), Product, { method: 'PATCH', token, body });
+}
+
+export function uploadProductImage(token: string, id: string, form: FormData): Promise<Product> {
+  return requestJson(`${productPath(id)}/image`, Product, {
+    method: 'PUT',
+    token,
+    body: form,
+    timeoutMs: UPLOAD_TIMEOUT_MS,
+  });
 }

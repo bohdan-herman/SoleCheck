@@ -13,22 +13,36 @@ import { boolParam, listParam, SearchText } from './query.ts';
 
 const IsoDate = z.iso.date();
 
+/** A name in the catalogue; NUL characters go first, Postgres cannot store them. */
+const Name = (max: number) =>
+  z
+    .string()
+    .transform((text) => text.replaceAll('\0', '').trim())
+    .pipe(z.string().min(1).max(max));
+
 /** api.yaml `ProductInput`: a catalogue model as an admin creates it (AD8) and the seed writes it. */
 export const ProductInput = z.strictObject({
-  brand: z.string().min(1).max(50),
-  model: z.string().min(1).max(100),
-  colorway: z.string().min(1).max(100),
+  brand: Name(50),
+  model: Name(100),
+  colorway: Name(100),
   primaryColor: PrimaryColor,
   category: ProductCategory,
   gender: ProductGender,
   sku: z
     .string()
+    .trim()
     .min(3)
     .max(30)
     .regex(/^[A-Za-z0-9 -]+$/),
   releaseDate: IsoDate.nullable().optional(),
 });
 export type ProductInput = z.infer<typeof ProductInput>;
+
+/** api.yaml `ProductPatch`: what is not there stays as it is. */
+export const ProductPatch = ProductInput.partial()
+  .extend({ isArchived: z.boolean().optional() })
+  .refine((patch) => Object.keys(patch).length > 0, { error: 'nothing to change' });
+export type ProductPatch = z.infer<typeof ProductPatch>;
 
 /** api.yaml `Product`: a catalogue model. */
 export const Product = z.object({

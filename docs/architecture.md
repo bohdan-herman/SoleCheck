@@ -300,7 +300,8 @@ sequenceDiagram
 `expo-clipboard`, `expo-image`, `expo-image-picker`, `expo-camera`, `expo-image-manipulator`, `expo-web-browser`,
 `expo-linking`, `expo-notifications`, `expo-haptics`, `@stripe/stripe-react-native`,
 `react-native-webview`, `@react-native-async-storage/async-storage`, `@shopify/flash-list`,
-`react-native-reanimated`, `react-native-gesture-handler`, `react-native-svg`.
+`react-native-reanimated`, `react-native-gesture-handler`, `react-native-svg`,
+`@react-native-community/datetimepicker` (дата выпуска в AD8).
 
 ---
 
@@ -368,7 +369,7 @@ LEAKPROOF). Поиск без совпадений читает всю табл�
 | primary_color | varchar(30) | NOT NULL, значение из фиксированного списка цветов (`packages/domain/colors.ts`) |
 | category | enum `product_category(lifestyle, running, basketball, skate)` | NOT NULL |
 | gender | enum `product_gender(men, women, unisex, kids)` | NOT NULL |
-| sku | varchar(30) | NOT NULL, UNIQUE |
+| sku | varchar(30) | NOT NULL, UNIQUE; ещё один уникальный индекс `products_sku_comparable_key` (0018) не различает регистр, пробелы и дефисы, как правило SKU в § 9.4 |
 | release_date | date | NULL |
 | image_url | text | NULL (ключ R2 `products/{id}/{uuid}.jpg`; в seed пусто — нейтральный силуэт, D2-15) |
 | + is_archived | boolean | NOT NULL DEFAULT false (вместо удаления, если есть объявления) |
@@ -536,6 +537,7 @@ DTO заказа для покупателя и продавца содержи�
 | order_id | uuid | FK → orders ON DELETE CASCADE |
 | listing_id | uuid | FK → listings |
 | price_czk | integer | NOT NULL (цена на момент покупки) |
+| + brand, model, colorway | varchar(50/100/100) | NOT NULL: название модели на момент заказа (0018). Правка модели админом не меняет заказы, движения кошелька, уведомления и письма о них |
 
 Индексы: UNIQUE `(order_id, listing_id)`, `(listing_id)`. Связь «пара продаётся один раз» (ТЗ
 listings 1:1 order_items) обеспечивает единственное поле `listings.sold_order_id` и резервирование: у одного
@@ -765,7 +767,7 @@ DELETE в `ledger_entries` и `ledger_transactions` (журнал только �
 |---|---|---|
 | id | uuid | PK |
 | actor_id | uuid | FK → users, NULL для системы |
-| action | varchar(60) | NOT NULL, напр. `ai_check.review`, `user.role_change`, `payout.mark_paid`, `iban.decrypt`, `order.cancel`, `order.status` |
+| action | varchar(60) | NOT NULL, напр. `ai_check.review`, `user.role_change`, `payout.mark_paid`, `iban.decrypt`, `order.cancel`, `order.status`, `product.create`, `product.update` (только имена полей) |
 | target_type | varchar(30) | NOT NULL |
 | target_id | uuid | NOT NULL |
 | data | jsonb | NULL, без PII. Исключение: `order.status` хранит `note` админа — другого места у заметки нет |
@@ -1552,7 +1554,7 @@ sequenceDiagram
   сторона 1600 px, JPEG 0.8, и превью 480 px. Перекодирование удаляет EXIF (включая GPS).
   Оба варианта уходят в одном multipart-запросе (`full`, `thumb`).
 - **На сервере:** `Content-Length` ≤ 2 MiB на часть (общий лимит запроса 5 MiB), тип только
-  `image/jpeg` (и `image/png`, `image/webp` для админских фото моделей), проверка magic bytes
+  `image/jpeg` (фото моделей тоже: приложение само переводит их в JPEG), проверка magic bytes
   первого чанка, SHA-256 при потоковой записи, ширина/высота из заголовка JPEG: длинная сторона
   ≤ 1600 px, у превью ≤ 480 px (CHECK 4096 в БД — только страховка).
   Сервер **не доверяет** EXIF-очистке клиента: при наличии сегмента APP1 (EXIF) в JPEG он

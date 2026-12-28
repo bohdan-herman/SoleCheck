@@ -33,7 +33,7 @@ export const MAX_JSON_BODY_BYTES = 64 * 1024;
 
 /** Routes whose bodies are photos: each has its own limit (§ 12), applied once it knows the caller. */
 const PHOTO_UPLOADS: Readonly<Record<string, RegExp>> = {
-  PUT: /^\/api\/v1\/listings\/[^/]+\/photos\/[^/]+$/,
+  PUT: /^\/api\/v1\/(?:listings\/[^/]+\/photos\/[^/]+|admin\/products\/[^/]+\/image)$/,
   POST: /^\/api\/v1\/conversations\/[^/]+\/images$/,
 };
 

@@ -72,7 +72,15 @@ async function createOrder(
       recipientName: recipient.name,
       recipientPhone: recipient.phone,
       recipientEmail: recipient.email,
-      items: { create: group.pairs.map(({ id, priceCzk }) => ({ listingId: id, priceCzk })) },
+      items: {
+        create: group.pairs.map(({ id, priceCzk, brand, model, colorway }) => ({
+          listingId: id,
+          priceCzk,
+          brand,
+          model,
+          colorway,
+        })),
+      },
     },
   });
 }

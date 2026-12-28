@@ -1932,7 +1932,6 @@ paths:
     post:
       tags: [admin]
       operationId: adminCreateProduct
-      x-not-implemented-yet: M7.2
       summary: Добавить модель в каталог
       requestBody:
         required: true
@@ -1949,7 +1948,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409':
-          description: '`sku_taken`'
+          description: '`sku_taken`: регистр, пробелы и дефисы в SKU не различаются'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1960,7 +1959,6 @@ paths:
     patch:
       tags: [admin]
       operationId: adminUpdateProduct
-      x-not-implemented-yet: M7.2
       summary: Изменить модель
       requestBody:
         required: true
@@ -1980,7 +1978,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: '`sku_taken`'
+          description: '`sku_taken`: регистр, пробелы и дефисы в SKU не различаются'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1991,7 +1989,6 @@ paths:
     put:
       tags: [admin, media]
       operationId: adminUploadProductImage
-      x-not-implemented-yet: M7.2
       summary: Загрузить фото модели
       requestBody:
         required: true

@@ -8,7 +8,6 @@ import {
   type UploadedImage,
 } from '@solecheck/contracts';
 import { Hono, type Context } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { createMiddleware } from 'hono/factory';
 import type { AppEnv } from '../env.ts';
 import { actorOf, authOf, requireAuth } from '../server/auth/context.ts';
@@ -28,8 +27,7 @@ import { reportMessage } from '../server/chat/reports.ts';
 import { withRequestContext, type Tx } from '../server/db/request-context.ts';
 import { parseJsonBody, parseQuery, resourceId } from '../server/http/validate.ts';
 import { mediaUrl } from '../server/media/keys.ts';
-import { MAX_UPLOAD_BYTES, readChatImage } from '../server/media/upload.ts';
-import { errorResponse } from '../server/security/errors.ts';
+import { photoBodyLimit, readSinglePhoto } from '../server/media/upload.ts';
 import { apiRateLimit, messageRateLimit, uploadRateLimit } from '../server/security/rate-limit.ts';
 
 /** One transaction of the signed-in user. */
@@ -49,11 +47,6 @@ async function assertSendableImage(c: Context<AppEnv>, conversationId: string, i
   });
   if (!isRepeated) await assertOwnUpload(c.env.MEDIA, imageKey, conversationId, authOf(c).userId);
 }
-
-const imageBodyLimit = bodyLimit({
-  maxSize: MAX_UPLOAD_BYTES,
-  onError: (c) => errorResponse(c, 413, 'payload_too_large'),
-});
 
 /** Who is uploading and where: before megabytes of a body are read. */
 const participantOnly = createMiddleware<AppEnv, '/:conversationId/images'>(async (c, next) => {
@@ -97,10 +90,15 @@ export const conversationRoutes = new Hono<AppEnv>()
     uploadRateLimit,
     requirePolicy('conversation.use'),
     participantOnly,
-    imageBodyLimit,
+    photoBodyLimit,
     async (c) => {
       const id = resourceId(c.req.param('conversationId'));
-      const imageKey = await saveChatImage(c.env.MEDIA, id, authOf(c).userId, await readChatImage(c.req.raw));
+      const imageKey = await saveChatImage(
+        c.env.MEDIA,
+        id,
+        authOf(c).userId,
+        await readSinglePhoto(c.req.raw),
+      );
       const uploaded: UploadedImage = {
         imageKey,
         imageUrl: mediaUrl(c.get('config').PUBLIC_API_URL, imageKey),

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatDate,
+  parseDay,
+  toDay,
   formatDay,
   formatDayHeading,
   formatDaysAgo,
@@ -48,5 +50,14 @@ describe('times of messages', () => {
 
   it('takes a clock slightly behind the server for today', () => {
     expect(formatDayHeading(new Date(2026, 2, 31, 0, 1), now)).toBe('Dnes');
+  });
+});
+
+describe('a day without a time', () => {
+  it('stays the same day there and back', () => {
+    for (const day of ['2021-03-10', '2024-02-29', '2026-03-29', '0987-01-01']) {
+      expect(toDay(parseDay(day))).toBe(day);
+    }
+    expect(toDay(new Date(2021, 2, 10, 23, 59))).toBe('2021-03-10');
   });
 });

@@ -7,6 +7,8 @@ import { useSelling } from './useSelling';
 
 export type SlotUpload =
   | { phase: 'sending'; uri: string }
+  /** Chosen, and sent only with the rest of a form (AD8). */
+  | { phase: 'chosen'; uri: string }
   /** `prepared` is missing when the photo could not even be read: then only another one helps. */
   | { phase: 'failed'; uri: string; message: string; prepared: PreparedPhoto | null };
 

@@ -1,8 +1,14 @@
-import { ApiError } from '../security/errors.ts';
+import { bodyLimit } from 'hono/body-limit';
+import { ApiError, errorResponse } from '../security/errors.ts';
 import { cleanJpeg, type CleanJpeg } from './jpeg.ts';
 
 /** The whole multipart request (architecture.md § 12), checked before its body is read. */
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+
+export const photoBodyLimit = bodyLimit({
+  maxSize: MAX_UPLOAD_BYTES,
+  onError: (c) => errorResponse(c, 413, 'payload_too_large'),
+});
 
 type VariantLimits = { maxBytes: number; maxSide: number };
 
@@ -38,8 +44,8 @@ async function readForm(request: Request): Promise<FormData> {
   }
 }
 
-/** The only file of a photo for a chat message (api.yaml `uploadChatImage`), by the same rules. */
-export async function readChatImage(request: Request): Promise<PhotoVariant> {
+/** The only file of a photo for a chat message or of a model (api.yaml `uploadChatImage`, `adminUploadProductImage`). */
+export async function readSinglePhoto(request: Request): Promise<PhotoVariant> {
   return readVariant((await readForm(request)).get('full'), LIMITS.full);
 }
 

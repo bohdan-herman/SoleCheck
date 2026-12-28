@@ -5,6 +5,7 @@ const FORMS = {
   pair: ['pár', 'páry', 'párů'],
   unread: ['nepřečtená', 'nepřečtené', 'nepřečtených'],
   photo: ['fotka', 'fotky', 'fotek'],
+  listing: ['inzerát', 'inzeráty', 'inzerátů'],
   active: ['aktivní', 'aktivní', 'aktivních'],
 } as const satisfies Record<string, PluralForms>;
 

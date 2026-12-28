@@ -15,6 +15,8 @@ const MARK = 24;
 
 type Props = {
   angle: PhotoAngle;
+  /** For a photo that is none of the six angles. */
+  title?: string;
   /** The photo on the server. */
   uri: string | null;
   upload: SlotUpload | undefined;
@@ -26,15 +28,16 @@ type Props = {
 
 function spokenState({ uri, upload, remark }: Pick<Props, 'uri' | 'upload' | 'remark'>): string {
   if (upload?.phase === 'sending') return 'nahrává se';
+  if (upload?.phase === 'chosen') return 'vybráno';
   if (upload?.phase === 'failed') return `nenahráno, ${upload.message}`;
   if (uri === null) return 'prázdné';
   return remark === null ? 'nahráno' : `nahráno, upozornění: ${remark}`;
 }
 
-/** design.md § 8.7: one of the six required photos, with the state of its upload. */
-export function PhotoSlot({ angle, uri, upload, remark, disabled, onPress }: Props) {
+/** design.md § 8.7: one of the six required photos, or the one of a model, with the state of its upload. */
+export function PhotoSlot({ angle, title, uri, upload, remark, disabled, onPress }: Props) {
   const colors = useColors();
-  const name = ANGLE_LABELS[angle];
+  const name = title ?? ANGLE_LABELS[angle];
   const shown = upload?.uri ?? uri;
   const source = useMediaSource(shown ?? '', true);
   const sending = upload?.phase === 'sending';
@@ -44,7 +47,7 @@ export function PhotoSlot({ angle, uri, upload, remark, disabled, onPress }: Pro
     <Pressable
       testID={`slot-${angle}`}
       accessibilityRole="button"
-      accessibilityLabel={`Fotka ${name}, ${spokenState({ uri, upload, remark })}`}
+      accessibilityLabel={`${title ?? `Fotka ${name}`}, ${spokenState({ uri, upload, remark })}`}
       accessibilityHint={
         failed ? 'Zkusí to znovu' : shown === null ? 'Vyfotit nebo vybrat z galerie' : 'Možnosti fotky'
       }

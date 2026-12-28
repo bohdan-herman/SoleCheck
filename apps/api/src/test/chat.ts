@@ -44,12 +44,17 @@ export async function send(
   return Message.parse(await bodyOf(res, 'post', '/conversations/{conversationId}/messages', status));
 }
 
-/** A raw upload of a photo for a message. */
-export function uploadImage(conversationId: string, token: string | undefined, bytes: BlobPart = testJpeg()) {
+/** The only file of a multipart request, as the app sends it. */
+export function uploadPhoto(
+  method: 'POST' | 'PUT',
+  path: string,
+  token: string | undefined,
+  bytes: BlobPart = testJpeg(),
+) {
   const form = new FormData();
   form.append('full', new File([bytes], 'full.jpg', { type: 'image/jpeg' }));
-  return callApi(`/api/v1/conversations/${conversationId}/images`, {
-    method: 'POST',
+  return callApi(`/api/v1${path}`, {
+    method,
     headers: {
       'cf-connecting-ip': randomIp(),
       ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
@@ -57,6 +62,10 @@ export function uploadImage(conversationId: string, token: string | undefined, b
     body: form,
   });
 }
+
+/** A raw upload of a photo for a message. */
+export const uploadImage = (conversationId: string, token: string | undefined, bytes?: BlobPart) =>
+  uploadPhoto('POST', `/conversations/${conversationId}/images`, token, bytes);
 
 export async function imageKeyOf(conversationId: string, token: string): Promise<string> {
   const res = await uploadImage(conversationId, token);

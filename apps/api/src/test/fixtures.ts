@@ -23,13 +23,13 @@ export function createUser(prisma: AppPrismaClient, role: 'customer' | 'admin' =
   );
 }
 
+const MODEL = { brand: 'Nike', model: 'Dunk Low', colorway: 'Test' } as const;
+
 export function createProduct(prisma: AppPrismaClient, data: Partial<Prisma.ProductCreateInput> = {}) {
   return withSystemContext(prisma, (tx) =>
     tx.product.create({
       data: {
-        brand: 'Nike',
-        model: 'Dunk Low',
-        colorway: 'Test',
+        ...MODEL,
         primaryColor: 'black',
         category: 'lifestyle',
         gender: 'unisex',
@@ -207,7 +207,7 @@ export async function createMarketplace(prisma: AppPrismaClient) {
       },
     });
     const orderItem = await tx.orderItem.create({
-      data: { orderId: order.id, listingId: listing.id, priceCzk: 2_500 },
+      data: { orderId: order.id, listingId: listing.id, priceCzk: 2_500, ...MODEL },
     });
     const conversation = await tx.conversation.create({
       data: { listingId: listing.id, buyerId: buyer.id, sellerId: seller.id, lastMessageAt: new Date() },

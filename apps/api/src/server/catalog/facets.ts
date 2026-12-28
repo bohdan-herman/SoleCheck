@@ -61,3 +61,12 @@ export async function getFacets(
   );
   return facets;
 }
+
+/** After the commit of a change to a model. Without it the filter offers the old brand or colour for up to the TTL. */
+export async function forgetFacets(cache: KVNamespace): Promise<void> {
+  try {
+    await cache.delete(CACHE_KEY);
+  } catch {
+    log('error', { event: 'cache_delete_failed', reason: CACHE_KEY });
+  }
+}

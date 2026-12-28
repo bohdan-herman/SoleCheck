@@ -8,6 +8,8 @@ import {
   AiReviewDecision,
   CancelOrderInput,
   DecidePayoutInput,
+  ProductInput,
+  ProductPatch,
   ResolveReportInput,
   SetOrderStatusInput,
   SetUserRoleInput,
@@ -17,11 +19,13 @@ import type { AppEnv } from '../env.ts';
 import { decideAiReview, getAiReview, listAiReviews } from '../server/admin/ai-reviews.ts';
 import { getAnyOrder, listAllOrders, setOrderStatus } from '../server/admin/orders.ts';
 import { decidePayout, getPayout, listPayouts, revealBankDetails } from '../server/admin/payouts.ts';
+import { assertProduct, createProduct, saveProductImage, updateProduct } from '../server/admin/products.ts';
 import { getReport, listReports, resolveReport } from '../server/admin/reports.ts';
 import { getUser, listUsers, setUserRole } from '../server/admin/users.ts';
 import { actorOf, authOf, requireAuth } from '../server/auth/context.ts';
 import { requirePolicy } from '../server/auth/policies.ts';
 import type { DetailContext } from '../server/catalog/listing-detail.ts';
+import { forgetFacets } from '../server/catalog/facets.ts';
 import { announceHidden } from '../server/chat/fanout.ts';
 import type { OrderReader } from '../server/checkout/orders.ts';
 import { cancelOrder } from '../server/checkout/refund.ts';
@@ -29,8 +33,10 @@ import { withRequestContext, type Tx } from '../server/db/request-context.ts';
 import { announceCheck, announceListing } from '../server/listings/announce.ts';
 import { deliverBadges, quietly } from '../server/notify/delivery.ts';
 import { parseJsonBody, parseQuery, resourceId } from '../server/http/validate.ts';
+import { removeObjects } from '../server/media/storage.ts';
+import { photoBodyLimit, readSinglePhoto } from '../server/media/upload.ts';
 import { idempotencyKey, idempotently } from '../server/security/idempotency.ts';
-import { apiRateLimit } from '../server/security/rate-limit.ts';
+import { apiRateLimit, uploadRateLimit } from '../server/security/rate-limit.ts';
 
 /** One transaction of the signed-in admin. */
 function asAdmin<T>(
@@ -171,4 +177,47 @@ export const adminRoutes = new Hono<AppEnv>()
     // The queues of the administration appear on the user's open devices, or disappear from them.
     if (isChanged) services.defer(quietly('badges', () => deliverBadges(services.delivery, userId)));
     return c.json(user);
-  });
+  })
+  .post('/products', async (c) => {
+    const input = await parseJsonBody(c, ProductInput);
+    const product = await asAdmin(c, (tx, { publicApiUrl }, adminId) =>
+      createProduct(tx, { adminId, publicApiUrl }, input),
+    );
+    const services = c.get('services');
+    await forgetFacets(c.env.CACHE);
+    services.defer(quietly('badges', () => deliverBadges(services.delivery, authOf(c).userId)));
+    return c.json(product, 201);
+  })
+  .patch('/products/:productId', async (c) => {
+    const productId = resourceId(c.req.param('productId'));
+    const patch = await parseJsonBody(c, ProductPatch);
+    const product = await asAdmin(c, (tx, { publicApiUrl }, adminId) =>
+      updateProduct(tx, { adminId, publicApiUrl }, productId, patch),
+    );
+    await forgetFacets(c.env.CACHE);
+    return c.json(product);
+  })
+  .put(
+    '/products/:productId/image',
+    uploadRateLimit,
+    // Before megabytes of a body are read: is there such a model at all?
+    async (c, next) => {
+      const productId = resourceId(c.req.param('productId'));
+      await asAdmin(c, (tx) => assertProduct(tx, productId));
+      await next();
+    },
+    photoBodyLimit,
+    async (c) => {
+      const productId = resourceId(c.req.param('productId'));
+      const image = await readSinglePhoto(c.req.raw);
+      const auth = authOf(c);
+      const { product, replacedKey } = await saveProductImage(
+        { prisma: c.get('services').prisma, bucket: c.env.MEDIA, actor: actorOf(auth) },
+        { adminId: auth.userId, publicApiUrl: c.get('config').PUBLIC_API_URL },
+        productId,
+        image,
+      );
+      if (replacedKey !== null) c.get('services').defer(removeObjects(c.env.MEDIA, [replacedKey]));
+      return c.json(product);
+    },
+  );

@@ -12,6 +12,7 @@
  */
 export const EXPO_GO_MODULES = new Set([
   '@react-native-async-storage/async-storage',
+  '@react-native-community/datetimepicker', // design.md § 10.2 (AD8); docs, SDK version and Directory checked 2026-12-28
   '@shopify/flash-list',
   '@stripe/stripe-react-native',
   'expo',

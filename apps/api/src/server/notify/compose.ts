@@ -72,16 +72,14 @@ async function checkNotice(tx: Tx, { aiCheckId, status }: JobOf<'ai_check'>): Pr
 }
 
 /** «Nike Dunk Low, Adidas Samba»: the pairs of an order without their colourways. */
-export function modelsOf(
-  items: readonly { listing: { product: { brand: string; model: string } } }[],
-): string {
-  return items.map(({ listing: { product } }) => `${product.brand} ${product.model}`).join(', ');
+export function modelsOf(items: readonly { brand: string; model: string }[]): string {
+  return items.map(({ brand, model }) => `${brand} ${model}`).join(', ');
 }
 
 export const WITH_MODELS = {
   items: {
     orderBy: { id: 'asc' },
-    select: { listingId: true, listing: { select: { product: { select: { brand: true, model: true } } } } },
+    select: { listingId: true, brand: true, model: true },
   },
 } as const satisfies Prisma.OrderInclude;
 

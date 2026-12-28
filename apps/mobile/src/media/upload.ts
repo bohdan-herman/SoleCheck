@@ -1,6 +1,9 @@
 import { ApiError, NetworkError } from '../api/client';
 import type { PreparedPhoto } from './compress';
 
+/** A photo on a slow connection takes its time. */
+export const UPLOAD_TIMEOUT_MS = 60_000;
+
 /** Pauses before the second and the third try. */
 const RETRY_DELAYS_MS = [1_000, 3_000] as const;
 
@@ -24,8 +27,8 @@ export function photoForm({ full, thumb }: PreparedPhoto): FormData {
   return form;
 }
 
-/** A message carries one file; there is no small copy. */
-export function chatPhotoForm({ full }: Pick<PreparedPhoto, 'full'>): FormData {
+/** A message and a model of the catalogue carry one file; there is no small copy. */
+export function singlePhotoForm({ full }: Pick<PreparedPhoto, 'full'>): FormData {
   const form = new FormData();
   form.append('full', jpegPart('full.jpg', full));
   return form;
