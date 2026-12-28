@@ -757,9 +757,10 @@
   маршруты из `api.yaml`); `Retry-After`; нет CORS-заголовков; `no-store` на приватных ответах.
 - *Тесты:* workerd.
 
-**M8.2 · IDOR- и RLS-матрица** (1 д)
+[x] **M8.2 · IDOR- и RLS-матрица** (1 д)
 - *Зависит от:* M7
-- *Файлы:* `apps/api/test/integration/idor.test.ts`.
+- *Файлы:* `apps/api/test/integration/idor.integration.test.ts`, `server/db/rls-matrix.integration.test.ts`,
+  миграции `0020_rls_gaps` и `0021_own_sign_in_methods`.
 - *Критерии:* для каждого эндпоинта с path-параметром пользователь B получает 404/403 на ресурс
   пользователя A; тот же набор запросов напрямую к Postgres как `solecheck_app` с чужим
   `app.user_id` возвращает 0 строк.

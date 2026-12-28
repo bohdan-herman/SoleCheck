@@ -354,8 +354,10 @@ LEAKPROOF). Поиск без совпадений читает всю табл�
 | `auth_accounts` | id, user_id → users CASCADE, provider_id (`credential` / `google`), account_id, password (scrypt-хэш, только для `credential`), access_token, refresh_token, id_token, scope, created_at, updated_at | unique(provider_id, account_id), (user_id) |
 | `auth_verifications` | id, identifier, value (хэш кода), expires_at, created_at | (identifier) |
 
-Ч/З: только Better Auth (код `server/auth`). Без RLS: Better Auth ищет сессию до того, как известен
-пользователь (как в «Здравке»). Доступны только роли `solecheck_app`. Google-токены нам не нужны
+Ч/З: только система (код `server/auth` и ночная чистка). Better Auth ищет сессию до того, как известен
+пользователь, поэтому его адаптер всегда работает как система (`systemScopedClient`), а RLS (0020) пускает только её:
+запрос от имени пользователя не видит ни сессий, ни кодов, даже своих. Исключение (0021) — чтение `auth_accounts`
+владельцем и админом: из них `Me` берёт `providers` и `hasPassword` (сам хэш сервис не выбирает). Google-токены нам не нужны
 после входа: в конфиге Better Auth их хранение отключается или они затираются (M1).
 
 ### 5.3 `products` (ТЗ)
@@ -592,7 +594,8 @@ listings 1:1 order_items) обеспечивает единственное по
 `(buyer_id, last_message_at DESC)`, `(seller_id, last_message_at DESC)`.
 Ч: только покупатель и продавец; админ — **только** конверсации с жалобой, и только через
 жалобу. З: создаёт покупатель (не продавец своего объявления, только по `active`/`sold`
-объявлению); `last_message_at` — система. У: продавец, только без сообщений и только вместе с
+объявлению); `last_message_at` — система. Участники, объявление и время создания не меняются, а отметку о
+прочтении каждый ставит только себе (триггер `conversations_guard`, 0020). У: продавец, только без сообщений и только вместе с
 объявлением (миграция 0009); с сообщениями объявление не удаляется (409).
 
 ### 5.12 `messages` (ТЗ)
@@ -1444,17 +1447,21 @@ sequenceDiagram
   получает `AuthContext` и **фильтрует по владельцу в самом запросе**
   (`WHERE id = $1 AND seller_id = $actor`), а не «прочитал, потом проверил». Чужой ресурс и
   несуществующий отвечают одинаково **404** (нет оракула существования).
-- **IDOR-тесты:** для каждого эндпоинта с `{id}` интеграционный тест «пользователь B запрашивает
-  ресурс пользователя A» → 404/403 (таблица в плане M8.2).
+- **IDOR-тесты:** `test/integration/idor.integration.test.ts` берёт из `api.yaml` все операции с параметром в пути:
+  посторонний, гость и те, кто ресурс знает, но права не имеет, получают 404/403/401 и ничего не меняют, а
+  владелец тем же запросом получает успех. Операция без случая роняет тест.
 - **RLS — вторая линия** (паттерн «Здравки», проверен там на Hyperdrive): runtime-роль
   `solecheck_app` (`LOGIN NOBYPASSRLS`, только DML), каждая транзакция запроса начинается с
   `set_config('app.user_id', …, true)` и `set_config('app.role', …, true)`; системные задачи —
   `app.actor = 'system'`. ENABLE + FORCE RLS на: `listings`, `listing_photos`, `ai_checks`,
   `orders`, `order_items`, `payments`, `conversations`, `messages`, `message_reports`,
-  `push_tokens`, `ledger_*`, `payout_*`, `idempotency_keys`, `audit_log`. `products` и `users`
+  `push_tokens`, `ledger_*`, `payout_*`, `idempotency_keys`, `audit_log`, а также (0020) `auth_*` и `stripe_events`
+  — для системы (исключение — § 5.2). `products` и `users`
   — политики проще (чтение всем / себе+админу). Обоснование: в маркетплейсе самые ценные утечки —
   чужие переписки, адреса и телефоны получателей, IBAN; одна забытая проверка в сервисе не должна
   их раскрыть. RLS защищает от ошибок кода, не от скомпрометированного Worker'а.
+  `rls-matrix.integration.test.ts` берёт таблицы и политики из каталога БД: новая таблица без RLS или без своей
+  строки в тесте его роняет.
 
 ### 10.5 Удаление аккаунта (D2-14)
 
