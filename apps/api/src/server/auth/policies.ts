@@ -32,6 +32,8 @@ export const POLICIES = {
   'checkout.create': { roles: EVERY_USER, verifiedEmail: true },
   // api.yaml documents no 403 there: whoever has a payment had a confirmed e-mail when it was made.
   'payment.manage': { roles: EVERY_USER, verifiedEmail: false },
+  // Nor here: the two sides of an order are checked in the query.
+  'order.manage': { roles: EVERY_USER, verifiedEmail: false },
   'admin.access': { roles: ['admin'], verifiedEmail: false },
 } as const satisfies Record<string, Rule>;
 

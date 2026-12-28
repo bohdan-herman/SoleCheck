@@ -8,6 +8,7 @@ import { deliverBadges, quietly, type Delivery } from '../notify/delivery.ts';
 import { enqueueNotification } from '../notify/job.ts';
 import { soldMail } from '../notify/mail-templates.ts';
 import type { Mailer } from '../notify/mailer.ts';
+import type { OrderChange } from './fulfil.ts';
 import type { PaymentChange } from './settle.ts';
 
 export type AnnounceDeps = {
@@ -59,5 +60,31 @@ export function announcePayment(deps: AnnounceDeps, { paymentId, outcome }: Paym
     );
     await tellBuyer(deps, orders, outcome === 'refunded');
     if (outcome === 'sold') await Promise.all(orders.map((order) => tellSeller(deps, order)));
+  });
+}
+
+/** The app of one of the two sides; false when none of its devices is open. */
+async function updateApp(delivery: Delivery, userId: string, order: NewsOrder): Promise<boolean> {
+  const reached = await delivery.hub.deliver(userId, [eventOf(order)]);
+  if (reached > 0) await deliverBadges(delivery, userId);
+  return reached > 0;
+}
+
+/**
+ * Tells both sides what has happened to a paid order. On the open app always;
+ * as a push only what design.md § 3.4 has words for.
+ */
+export function announceOrder({ delivery }: AnnounceDeps, { orderId, outcome }: OrderChange): Promise<void> {
+  return quietly('order.updated', async () => {
+    const order = await withSystemContext(delivery.prisma, (tx) =>
+      tx.order.findUniqueOrThrow({ where: { id: orderId }, include: FOR_NEWS }),
+    );
+    const [hasReachedBuyer] = await Promise.all([
+      updateApp(delivery, order.buyerId, order),
+      updateApp(delivery, order.sellerId, order),
+    ]);
+    if (!hasReachedBuyer && outcome === 'shipped') {
+      await enqueueNotification(delivery.queue, { kind: 'order', orderId, event: 'shipped' });
+    }
   });
 }

@@ -235,6 +235,7 @@ model User {
   reviewedAiChecks      AiCheck[]           @relation("AiCheckReviewer")
   purchases             Order[]             @relation("OrderBuyer")
   sales                 Order[]             @relation("OrderSeller")
+  refundedOrders        Order[]             @relation("OrderRefunder")
   payments              Payment[]
   buyerConversations    Conversation[]      @relation("ConversationBuyer")
   sellerConversations   Conversation[]      @relation("ConversationSeller")
@@ -446,45 +447,55 @@ model AiCheck {
 /// SQL: partial index (shipped_at) WHERE status = 'shipped'. CHECKs: total = items + shipping,
 /// non-negative amounts, cancel_reason list. `number` comes from order_number_seq (M5.2).
 model Order {
-  id              String                @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  buyerId         String                @map("buyer_id") @db.Uuid
-  totalCzk        Int                   @map("total_czk")
-  shippingMethod  ShippingMethod        @map("shipping_method")
-  shippingAddress String                @map("shipping_address")
-  paymentStatus   PaymentStatus         @default(pending) @map("payment_status")
-  status          OrderStatus           @default(new)
-  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  id                String                @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  buyerId           String                @map("buyer_id") @db.Uuid
+  totalCzk          Int                   @map("total_czk")
+  shippingMethod    ShippingMethod        @map("shipping_method")
+  shippingAddress   String                @map("shipping_address")
+  paymentStatus     PaymentStatus         @default(pending) @map("payment_status")
+  status            OrderStatus           @default(new)
+  createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   /// From `order_number_seq`, which starts at 10001 (migration 0011).
-  number          BigInt                @unique @default(autoincrement())
-  sellerId        String                @map("seller_id") @db.Uuid
-  paymentId       String                @map("payment_id") @db.Uuid
-  itemsCzk        Int                   @map("items_czk")
-  shippingCzk     Int                   @map("shipping_czk")
-  feeCzk          Int                   @default(0) @map("fee_czk")
-  shippingPointId String?               @map("shipping_point_id") @db.VarChar(64)
-  recipientName   String                @map("recipient_name") @db.VarChar(100)
-  recipientPhone  String                @map("recipient_phone") @db.VarChar(20)
-  recipientEmail  String                @map("recipient_email") @db.VarChar(255)
-  trackingNumber  String?               @map("tracking_number") @db.VarChar(64)
-  shippedAt       DateTime?             @map("shipped_at") @db.Timestamptz(6)
-  deliveredAt     DateTime?             @map("delivered_at") @db.Timestamptz(6)
-  cancelledAt     DateTime?             @map("cancelled_at") @db.Timestamptz(6)
-  paidAt          DateTime?             @map("paid_at") @db.Timestamptz(6)
-  refundedAt      DateTime?             @map("refunded_at") @db.Timestamptz(6)
-  deliveredBy     DeliveryConfirmation? @map("delivered_by")
-  cancelReason    String?               @map("cancel_reason") @db.VarChar(40)
-  cancelNote      String?               @map("cancel_note") @db.VarChar(300)
-  updatedAt       DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  number            BigInt                @unique @default(autoincrement())
+  sellerId          String                @map("seller_id") @db.Uuid
+  paymentId         String                @map("payment_id") @db.Uuid
+  itemsCzk          Int                   @map("items_czk")
+  shippingCzk       Int                   @map("shipping_czk")
+  feeCzk            Int                   @default(0) @map("fee_czk")
+  shippingPointId   String?               @map("shipping_point_id") @db.VarChar(64)
+  recipientName     String                @map("recipient_name") @db.VarChar(100)
+  recipientPhone    String                @map("recipient_phone") @db.VarChar(20)
+  recipientEmail    String                @map("recipient_email") @db.VarChar(255)
+  trackingNumber    String?               @map("tracking_number") @db.VarChar(64)
+  shippedAt         DateTime?             @map("shipped_at") @db.Timestamptz(6)
+  deliveredAt       DateTime?             @map("delivered_at") @db.Timestamptz(6)
+  cancelledAt       DateTime?             @map("cancelled_at") @db.Timestamptz(6)
+  paidAt            DateTime?             @map("paid_at") @db.Timestamptz(6)
+  refundedAt        DateTime?             @map("refunded_at") @db.Timestamptz(6)
+  deliveredBy       DeliveryConfirmation? @map("delivered_by")
+  cancelReason      String?               @map("cancel_reason") @db.VarChar(40)
+  cancelNote        String?               @map("cancel_note") @db.VarChar(300)
+  /// Set while the money is on its way back through Stripe: nothing else may happen to the order (§ 7.2).
+  refundStartedAt   DateTime?             @map("refund_started_at") @db.Timestamptz(6)
+  /// Every attempt Stripe has refused needs a new idempotency key for the next one.
+  refundAttempts    Int                   @default(0) @map("refund_attempts") @db.SmallInt
+  refundRequestedBy String?               @map("refund_requested_by") @db.Uuid
+  refundRelist      Boolean?              @map("refund_relist")
+  /// When the seller could start using the money; null while it is pending.
+  fundsReleasedAt   DateTime?             @map("funds_released_at") @db.Timestamptz(6)
+  updatedAt         DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   buyer              User                @relation("OrderBuyer", fields: [buyerId], references: [id], onDelete: Restrict)
   seller             User                @relation("OrderSeller", fields: [sellerId], references: [id], onDelete: Restrict)
+  refunder           User?               @relation("OrderRefunder", fields: [refundRequestedBy], references: [id], onDelete: Restrict)
   payment            Payment             @relation(fields: [paymentId], references: [id], onDelete: Restrict)
   items              OrderItem[]
   soldListings       Listing[]           @relation("ListingSoldOrder")
   ledgerTransactions LedgerTransaction[]
 
-  @@index([buyerId, createdAt(sort: Desc)])
-  @@index([sellerId, createdAt(sort: Desc)])
+  @@index([buyerId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([sellerId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
   @@index([paymentId])
   @@map("orders")
 }

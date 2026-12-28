@@ -48,6 +48,29 @@ export function isDeletableListing(status: ListingState): boolean {
   return status === 'draft' || status === 'rejected' || status === 'withdrawn';
 }
 
+export const ORDER_STATUSES = ['new', 'shipped', 'delivered', 'cancelled'] as const;
+export type OrderState = (typeof ORDER_STATUSES)[number];
+
+/** `system` is Cron, which confirms a delivery nobody has confirmed. */
+export const ORDER_ACTORS = ['buyer', 'seller', 'admin', 'system'] as const;
+export type OrderActor = (typeof ORDER_ACTORS)[number];
+
+/**
+ * § 6.2, for orders that are paid: until then only the payment decides about
+ * an order. `delivered` is the end for everybody, because the money goes to
+ * the seller with it (D2-8).
+ */
+const ORDER_TRANSITIONS: Transitions<OrderState, OrderActor> = {
+  new: { shipped: ['seller', 'admin'], cancelled: ['admin'] },
+  shipped: { delivered: ['buyer', 'system', 'admin'], cancelled: ['admin'] },
+  delivered: {},
+  cancelled: {},
+};
+
+export function canTransitionOrder(from: OrderState, to: OrderState, actor: OrderActor): boolean {
+  return ORDER_TRANSITIONS[from][to]?.includes(actor) ?? false;
+}
+
 /** Every listing is checked with one photo of each, in this order (`position` 0–5). */
 export const PHOTO_ANGLES = ['side', 'toe', 'heel', 'sole', 'label', 'box'] as const;
 export type PhotoAngleName = (typeof PHOTO_ANGLES)[number];

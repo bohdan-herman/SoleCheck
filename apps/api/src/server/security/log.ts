@@ -33,6 +33,7 @@ const ALLOWED_FIELDS = new Set([
   // Ids of Stripe say nothing about a person without access to the Stripe account.
   'paymentId',
   'paymentIntentId',
+  'orderId',
   'eventType',
 ]);
 const MAX_STRING = 120;

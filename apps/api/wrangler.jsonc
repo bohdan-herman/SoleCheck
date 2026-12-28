@@ -70,7 +70,7 @@
     ],
   },
 
-  // Lost AI check messages (§ 9.2); reservations, deliveries and reconciliation join in M5 and M6.
+  // The jobs are listed in src/index.ts.
   // Inherited by env.preview.
   "triggers": { "crons": ["*/5 * * * *"] },
 

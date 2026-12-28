@@ -1,6 +1,8 @@
 import { readAuthConfig, type AuthConfig } from './auth/config.ts';
 import { createAuth, type Auth, type GoogleIdentity } from './auth/better-auth.ts';
-import { announcePayment } from './checkout/announce.ts';
+import type { RuntimeConfig } from '../config.ts';
+import { announceOrder, announcePayment } from './checkout/announce.ts';
+import type { OrderDeps } from './checkout/fulfil.ts';
 import type { PaymentDeps } from './checkout/settle.ts';
 import { createPrismaClient, type AppPrismaClient } from './db/client.ts';
 import type { Delivery } from './notify/delivery.ts';
@@ -62,6 +64,18 @@ export class RequestServices {
       stripe,
       onChange: (change) => {
         this.defer(announcePayment({ delivery, mailer: () => this.mailer }, change));
+      },
+    };
+  }
+
+  /** Everything a paid order can go through; people hear about it after the response. */
+  orders(config: RuntimeConfig): OrderDeps {
+    const { prisma, delivery } = this;
+    return {
+      prisma,
+      config,
+      onChange: (change) => {
+        this.defer(announceOrder({ delivery, mailer: () => this.mailer }, change));
       },
     };
   }

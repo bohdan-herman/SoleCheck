@@ -69,12 +69,12 @@ async function clientSecretOf(deps: PaymentDeps, paymentId: string): Promise<str
 export async function createCheckout(deps: CheckoutDeps, request: CheckoutRequest): Promise<CheckoutSession> {
   const paymentId = await reserve(deps, request);
   const paymentIntentClientSecret = await clientSecretOf(deps, paymentId);
-  const viewer = { userId: request.buyerId, publicApiUrl: deps.config.PUBLIC_API_URL };
+  const buyer = { as: 'party', userId: request.buyerId } as const;
   return withSystemContext(deps.prisma, async (tx) => ({
     payment: toPayment(
       await tx.payment.findUniqueOrThrow({ where: { id: paymentId }, include: WITH_ORDER_IDS }),
     ),
-    orders: await readOrders(tx, { paymentId }, viewer),
+    orders: await readOrders(tx, { paymentId }, buyer, deps.config),
     stripe: { paymentIntentClientSecret, merchantDisplayName: 'SoleCheck' as const },
   }));
 }

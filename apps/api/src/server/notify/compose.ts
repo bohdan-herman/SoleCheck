@@ -1,5 +1,5 @@
 import type { PushData } from '@solecheck/contracts';
-import type { Prisma } from '../../generated/prisma/client.ts';
+import type { Order as OrderRow, Prisma } from '../../generated/prisma/client.ts';
 import { getPublicProfiles } from '../catalog/public-profile.ts';
 import type { Tx } from '../db/request-context.ts';
 import type { NotificationJob } from './job.ts';
@@ -84,14 +84,35 @@ export const WITH_MODELS = {
   },
 } as const satisfies Prisma.OrderInclude;
 
+type OrderEvent = JobOf<'order'>['event'];
+type OrderState = Pick<OrderRow, 'status' | 'paymentStatus'>;
+
+/** Whether the news is still true: whatever has happened since has a notification of its own. */
+const IS_CURRENT: Readonly<Record<OrderEvent, (order: OrderState) => boolean>> = {
+  sold: ({ paymentStatus }) => paymentStatus === 'paid',
+  shipped: ({ status }) => status === 'shipped',
+  refunded: ({ paymentStatus }) => paymentStatus === 'refunded',
+};
+
+/** design.md § 3.4. */
+function orderTitle(event: OrderEvent, models: string): string {
+  switch (event) {
+    case 'sold':
+      return `Prodáno: ${models}`;
+    case 'shipped':
+      return 'Vaše objednávka je na cestě';
+    case 'refunded':
+      return 'Objednávka byla zrušena, peníze vrátíme na kartu';
+  }
+}
+
 async function orderNotice(tx: Tx, { orderId, event }: JobOf<'order'>): Promise<Notice | null> {
   const order = await tx.order.findUnique({ where: { id: orderId }, include: WITH_MODELS });
+  if (!order || !IS_CURRENT[event](order)) return null;
   const isSold = event === 'sold';
-  // Cancelled by an administrator in the meantime: that has a notification of its own.
-  if (order?.paymentStatus !== (isSold ? 'paid' : 'refunded')) return null;
   return {
     userId: isSold ? order.sellerId : order.buyerId,
-    title: isSold ? `Prodáno: ${modelsOf(order.items)}` : 'Objednávka byla zrušena, peníze vrátíme na kartu',
+    title: orderTitle(event, modelsOf(order.items)),
     data: { type: 'order.updated', orderId, role: isSold ? 'seller' : 'buyer' },
   };
 }

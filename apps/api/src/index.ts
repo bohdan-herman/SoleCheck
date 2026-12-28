@@ -2,6 +2,7 @@ import { app } from './app.ts';
 import { readConfig } from './config.ts';
 import { handleQueue } from './queues/index.ts';
 import { giveUpStuckChecks, resendLostChecks } from './server/jobs/ai-checks.ts';
+import { autoDeliver, releaseHeldFunds } from './server/jobs/auto-deliver.ts';
 import { removeUnsentImages } from './server/jobs/chat-images.ts';
 import { expireReservations } from './server/jobs/expire-reservations.ts';
 import { runJobs } from './server/jobs/run.ts';
@@ -14,15 +15,18 @@ export { UserHub } from './durable/user-hub.ts';
 export default {
   fetch: app.fetch,
   queue: handleQueue,
-  /** Every 5 minutes; auto-delivery and the reconciliation of the ledger join in M5 and M6. */
+  /** Every 5 minutes; the reconciliation of the ledger joins in M6. */
   async scheduled(_controller, env) {
     // Also refuses a live key of Stripe, as every request does.
-    readConfig(env);
+    const config = readConfig(env);
     const services = new RequestServices(env);
     const { prisma, delivery } = services;
+    const orders = services.orders(config);
     try {
       await runJobs([
         ['expire_reservations', () => expireReservations(prisma, () => services.payments)],
+        ['auto_deliver', () => autoDeliver(orders)],
+        ['release_held_funds', () => releaseHeldFunds(orders)],
         ['give_up_stuck_checks', () => giveUpStuckChecks(delivery)],
         ['resend_lost_checks', () => resendLostChecks(prisma, env.AI_CHECKS_QUEUE)],
         [

@@ -499,11 +499,18 @@ CHECK `status <> 'sold' OR sold_order_id IS NOT NULL`; CHECK `(reserved_payment_
 | + shipped_at, delivered_at, cancelled_at, paid_at, refunded_at | timestamptz | NULL |
 | + delivered_by | enum `delivery_confirmation(buyer, auto, admin)` | NULL — кто подтвердил доставку |
 | + cancel_reason | varchar(40) | NULL: `payment_expired`, `payment_failed`, `buyer_cancelled` (покупатель отменил оплату), `admin`, `listing_unavailable` |
-| + cancel_note | varchar(300) | NULL, текст причины (продавец/админ) |
+| + cancel_note | varchar(300) | NULL, текст причины от админа; виден сторонам только у отменённого заказа |
+| + refund_started_at | timestamptz | NULL; «возврат начат»: пока стоит, статус заказа меняет только сам возврат (§ 7.2). CHECK: только у `new`/`shipped` + `paid` |
+| + refund_attempts | smallint | NOT NULL DEFAULT 0, номер попытки → ключ идемпотентности Stripe |
+| + refund_requested_by, refund_relist | uuid FK → users, boolean | NULL; чьё решение и вернуть ли пару в продажу |
+| + funds_released_at | timestamptz | NULL; когда деньги стали `available`. CHECK: только у `delivered`; обратно не меняется (триггер) |
 | + updated_at | timestamptz | NOT NULL |
 
-Индексы: `(buyer_id, created_at DESC)`, `(seller_id, created_at DESC)`, `(payment_id)`,
-частичный `(shipped_at) WHERE status = 'shipped'` — для авто-доставки.
+Индексы: `(buyer_id, created_at DESC, id DESC)`, `(seller_id, created_at DESC, id DESC)`, `(created_at DESC, id DESC)`,
+`(payment_id)`; частичные для списка админа (`paid` + `new`/`shipped`; `refunded`: под RLS сравнение enum не бывает
+условием индекса) и для Cron: `(shipped_at) WHERE status = 'shipped'` — авто-доставка, `(updated_at) WHERE
+refund_started_at IS NOT NULL` — незаконченные возвраты, `(delivered_at) WHERE status = 'delivered' AND
+funds_released_at IS NULL` — удержанные деньги.
 Ч: покупатель — свои; продавец — заказы своих объявлений, **только после `paid`** (неоплаченные
 корзины ему не видны); админ — все. З: создаёт покупатель (через checkout), `payment_status`
 меняет система по вебхуку Stripe, `status`: продавец `new → shipped`, покупатель
@@ -830,6 +837,10 @@ stateDiagram-v2
   DP --> [*]
 ```
 
+Заказы меняет только система (RLS): сервис проверяет, чья это сторона, и блокирует строку заказа. Каждый переход
+шлёт обеим сторонам WS `order.updated` и `badges`. Push — только там, где есть текст в design.md § 3.4: `shipped` и
+отмена с возвратом покупателю, `paid` продавцу; `delivered` push не шлёт.
+
 `delivered` — конечное состояние для денег: при этом переходе деньги сразу уходят в `available`
 (`WALLET_HOLD_DAYS` = 0), и после него отменить заказ нельзя никому (`409 funds_released`, D2-8).
 
@@ -840,7 +851,7 @@ stateDiagram-v2
 | Переход | Кто | Деньги (§ 8) |
 |---|---|---|
 | pending → paid | вебхук `payment_intent.succeeded` | `sale_paid` на каждый заказ |
-| new → shipped | продавец заказа | — |
+| new → shipped | продавец заказа / админ | — |
 | shipped → delivered | покупатель / Cron (`AUTO_DELIVERY_DAYS` = 14) / админ; `delivered_by` | `sale_released` в той же транзакции |
 | new/shipped + paid → cancelled + refunded | админ (`cancel_reason = admin`) / система (`listing_unavailable`) | `sale_refunded` + Stripe Refund (`refund:{order_id}`) |
 | new/pending → cancelled | система / покупатель (отмена оплаты) | ничего (денег не было) |
@@ -1003,7 +1014,11 @@ sequenceDiagram
 3. CHECK `balance_czk >= 0` на счетах `seller_*`: даже при ошибке в коде БД не даст уйти в минус.
 4. Одна открытая заявка на вывод на пользователя (частичный UNIQUE) + `Idempotency-Key` на
    `POST /wallet/payouts`.
-5. Проводки неизменяемы (триггеры), исправления — `adjustment` админом с записью в `audit_log`.
+5. `sale_released` и `sale_refunded` одного заказа исключают друг друга: переход заказа делается под его блокировкой
+   (`SELECT … FOR UPDATE`), а частичный UNIQUE `(order_id) WHERE kind IN ('sale_released','sale_refunded')` — вторая линия.
+   Порядок блокировок общий для всех: ключ идемпотентности → платёж → листинги по `id` → заказ → счета.
+6. При `WALLET_HOLD_DAYS` > 0 `delivered` оставляет деньги в `pending`, а `sale_released` проводит Cron, когда срок вышел.
+7. Проводки неизменяемы (триггеры), исправления — `adjustment` админом с записью в `audit_log`.
 
 ### 8.4 Выплата (D2-7)
 

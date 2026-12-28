@@ -575,7 +575,7 @@
   iPhone (Expo Go) и Android.
 - 👤 Ключ виджета Packeta (`EXPO_PUBLIC_PACKETA_API_KEY`); ключи виджетов PPL и Balíkovna, если нужны.
 
-**M5.6 · Исполнение заказа: ship, подтверждение, авто-доставка** (1 д)
+[x] **M5.6 · Исполнение заказа: ship, подтверждение, авто-доставка** (1 д)
 - *Зависит от:* M5.3, M6.1
 - *Файлы:* `server/checkout/orders.ts`, `routes/orders.ts`, `server/jobs/auto-deliver.ts`.
 - *Критерии:* `ship` («Označit jako odeslané») только продавец этого заказа из `new/paid`, номер
@@ -584,7 +584,8 @@
   отвечает только покупателю и продавцу (админу — 404, у него `adminGetOrder`); `items[].conversationId`
   через LEFT JOIN `conversations (listing_id, buyer_id)`, в админском DTO — `null`;
   Cron переводит `shipped` старше `AUTO_DELIVERY_DAYS` (14) в `delivered` (`delivered_by = auto`);
-  `delivered` сразу разблокирует деньги (M6.2); каждый переход шлёт WS `order.updated` и push;
+  `delivered` сразу разблокирует деньги (M6.2); каждый переход шлёт WS `order.updated`, а push — `shipped`
+  покупателю (для `delivered` текста в design.md § 3.4 нет);
   продавец не видит неоплаченные заказы.
 - *Тесты:* unit: автомат заказа; integration: роли, IDOR, Cron.
 

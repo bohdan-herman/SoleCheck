@@ -287,10 +287,10 @@ describe('who may buy what', () => {
     const { payment, orders } = await bought(buyer.token, [await pairOf(tom)]);
     const asBuyer = { kind: 'user', userId: buyer.id, role: 'customer' } as const;
     const id = orders[0]?.id ?? '';
-    const paid = withRequestContext(prisma, asBuyer, (tx) =>
-      tx.order.update({ where: { id }, data: { paymentStatus: 'paid' } }),
+    const paid = await withRequestContext(prisma, asBuyer, (tx) =>
+      tx.order.updateMany({ where: { id }, data: { paymentStatus: 'paid' } }),
     );
-    await expect(paid).rejects.toThrow(/up to the system/);
+    expect(paid.count).toBe(0);
     const changed = await withRequestContext(prisma, asBuyer, (tx) =>
       tx.payment.updateMany({ where: { id: payment.id }, data: { status: 'succeeded' } }),
     );

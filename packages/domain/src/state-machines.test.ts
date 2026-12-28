@@ -3,12 +3,15 @@ import {
   AI_CHECK_STATUSES,
   canTransitionAiCheck,
   canTransitionListing,
+  canTransitionOrder,
   isDecidedAiCheck,
   isDeletableListing,
   isPublicListing,
   LISTING_ACTORS,
   LISTING_STATUSES,
   listingStatusForBuyer,
+  ORDER_ACTORS,
+  ORDER_STATUSES,
 } from './state-machines.ts';
 
 /** The table of architecture.md § 6.1, written out by hand; every other combination is refused. */
@@ -53,6 +56,25 @@ describe('listing state machine (architecture.md § 6.1)', () => {
       'withdrawn',
       'withdrawn',
     ]);
+  });
+});
+
+describe('state machine of a paid order (architecture.md § 6.2)', () => {
+  const allowed = new Set([
+    'new → shipped (seller)',
+    'new → shipped (admin)',
+    'new → cancelled (admin)',
+    'shipped → delivered (buyer)',
+    'shipped → delivered (system)',
+    'shipped → delivered (admin)',
+    'shipped → cancelled (admin)',
+  ]);
+  const combinations = ORDER_STATUSES.flatMap((from) =>
+    ORDER_STATUSES.flatMap((to) => ORDER_ACTORS.map((actor) => ({ from, to, actor }))),
+  );
+
+  it.each(combinations)('$from → $to ($actor)', ({ from, to, actor }) => {
+    expect(canTransitionOrder(from, to, actor)).toBe(allowed.has(`${from} → ${to} (${actor})`));
   });
 });
 

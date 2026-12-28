@@ -1402,8 +1402,10 @@ paths:
     get:
       tags: [orders]
       operationId: listOrders
-      x-not-implemented-yet: M5.6
-      summary: Мои покупки (`role=buyer`) или продажи (`role=seller`, только оплаченные)
+      summary: Мои покупки (`role=buyer`) или продажи (`role=seller`)
+      description: |
+        От новых к старым. Только оплаченные заказы, в том числе с возвратом: неоплаченное оформление — не покупка.
+        Заказ, оплаченный после потери резерва (деньги возвращены сразу), виден покупателю, но не продавцу.
       parameters:
         - name: role
           in: query
@@ -1427,6 +1429,7 @@ paths:
                 properties:
                   items: { type: array, items: { $ref: '#/components/schemas/Order' } }
                   nextCursor: { $ref: '#/components/schemas/NextCursor' }
+        '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
   /orders/{orderId}:
@@ -1435,7 +1438,6 @@ paths:
     get:
       tags: [orders]
       operationId: getOrder
-      x-not-implemented-yet: M5.6
       description: Только покупатель и продавец заказа (продавец — после оплаты). Админ использует `GET /admin/orders/{orderId}`
       summary: Заказ
       responses:
@@ -1453,7 +1455,6 @@ paths:
     post:
       tags: [orders]
       operationId: shipOrder
-      x-not-implemented-yet: M5.6
       summary: Продавец отмечает отправку (new + paid → shipped)
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -1472,9 +1473,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Order' }
+        '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/InvalidState' }
+        '422': { $ref: '#/components/responses/IdempotencyMismatch' }
 
   /orders/{orderId}/confirm-delivery:
     parameters:
@@ -1482,8 +1485,7 @@ paths:
     post:
       tags: [orders]
       operationId: confirmDelivery
-      x-not-implemented-yet: M5.6
-      summary: Покупатель подтверждает получение (shipped → delivered), запускает разблокировку денег продавцу
+      summary: Покупатель подтверждает получение (shipped → delivered), деньги сразу доступны продавцу
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:
@@ -1492,9 +1494,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Order' }
+        '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/InvalidState' }
+        '422': { $ref: '#/components/responses/IdempotencyMismatch' }
 
   # ───────────────────────────── wallet ─────────────────────────────
   /wallet:
@@ -3150,8 +3154,8 @@ components:
         shippedAt: { type: [string, 'null'], format: date-time }
         deliveredAt: { type: [string, 'null'], format: date-time }
         autoDeliveryAt:
-          { type: [string, 'null'], format: date-time, description: 'shipped_at + AUTO_DELIVERY_DAYS' }
-        fundsReleaseAt: { type: [string, 'null'], format: date-time, description: Только продавцу }
+          { type: [string, 'null'], format: date-time, description: 'shipped_at + AUTO_DELIVERY_DAYS, пока заказ в пути (`shipped`), иначе null' }
+        fundsReleaseAt: { type: [string, 'null'], format: date-time, description: Только продавцу и только после `delivered` }
         cancelledAt: { type: [string, 'null'], format: date-time }
         createdAt: { type: string, format: date-time }
 
