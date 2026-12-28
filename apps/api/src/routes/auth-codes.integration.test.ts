@@ -1,7 +1,7 @@
 import { ApiErrorBody, AuthSession, Me } from '@solecheck/contracts';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { responseSchemaPointer, validateAgainst } from '../../test/openapi.ts';
-import { signSessionToken } from '../server/auth/tokens.ts';
+import { sha256Base64Url, signSessionToken } from '../server/auth/tokens.ts';
 import { withSystemContext } from '../server/db/request-context.ts';
 import { LogRedactedMailer, type MailMessage } from '../server/notify/mailer.ts';
 import { apiJson, randomIp, registerUser, STRONG_PASSWORD, uniqueEmail } from '../test/auth.ts';
@@ -44,6 +44,28 @@ function wrong(code: string): string {
 
 async function errorOf(res: Response) {
   return ApiErrorBody.parse(await res.json()).error;
+}
+
+/** Just under the whole window: the oldest attempt was taken a moment ago. */
+function expectWait(res: Response, seconds: number) {
+  expect(res.status).toBe(429);
+  const wait = Number(res.headers.get('Retry-After'));
+  expect(wait).toBeGreaterThan(seconds - 60);
+  expect(wait).toBeLessThanOrEqual(seconds);
+}
+
+/** Their mails of the last 15 minutes are older than that now. */
+async function quarterPasses(emails: string[]) {
+  const identifiers = await Promise.all(
+    emails.map(async (email) => `mail-quota:${await sha256Base64Url(email)}`),
+  );
+  const { count } = await withSystemContext(prisma, (tx) =>
+    tx.authVerification.updateMany({
+      where: { identifier: { in: identifiers } },
+      data: { expiresAt: new Date(Date.now() - 1_000) },
+    }),
+  );
+  expect(count).toBeGreaterThan(0);
 }
 
 async function signIn(email: string, password: string) {
@@ -123,7 +145,7 @@ describe('e-mail verification', () => {
     expect((await apiJson('/auth/email/verify/request', {}, { token })).status).toBe(202); // 3
     const fourth = await apiJson('/auth/email/verify/request', {}, { token });
     expect(fourth.status).toBe(429);
-    expect(fourth.headers.get('Retry-After')).toBe('900');
+    expectWait(fourth, 15 * 60);
     expect((await errorOf(fourth)).code).toBe('rate_limited');
     expect(sent.filter((m) => m.to === email)).toHaveLength(3);
     // Only the newest code is valid.
@@ -133,6 +155,27 @@ describe('e-mail verification', () => {
       { token },
     );
     expect(ok.status).toBe(200);
+  });
+
+  it('sends at most 10 mails per address in a day, however patient the asker', async () => {
+    const { email } = await registerUser(); // mail 1
+    const stranger = uniqueEmail();
+    await apiJson('/auth/password/forgot', { email: stranger });
+    const forgot = async () => [
+      await apiJson('/auth/password/forgot', { email }),
+      await apiJson('/auth/password/forgot', { email: stranger }),
+    ];
+    for (let i = 1; i < 10; i += 1) {
+      await quarterPasses([email, stranger]);
+      expect((await forgot()).map(({ status }) => status)).toEqual([202, 202]);
+    }
+    await quarterPasses([email, stranger]);
+    // The same for an address without an account.
+    for (const res of await forgot()) {
+      expect((await errorOf(res)).code).toBe('rate_limited');
+      expectWait(res, 24 * 60 * 60);
+    }
+    expect(sent.filter((m) => m.to === email)).toHaveLength(10);
   });
 
   it('needs a session', async () => {
@@ -158,6 +201,16 @@ describe('password reset', () => {
     expect(await known.text()).toBe(await unknown.text());
     expect(sent.some((m) => m.to === email && m.template === 'password_reset')).toBe(true);
     expect(sent.some((m) => m.to === stranger)).toBe(false);
+  });
+
+  it('lets the owner in although somebody has been guessing the password', async () => {
+    const { email } = await registerUser();
+    for (let i = 0; i < 10; i += 1) expect((await signIn(email, `Spatne-Heslo-${i}`)).status).toBe(401);
+    await apiJson('/auth/password/forgot', { email });
+    const newPassword = 'Zelene-Boty-Na-Strese-42';
+    const code = lastCode(email, 'password_reset');
+    expect((await apiJson('/auth/password/reset', { email, code, newPassword })).status).toBe(204);
+    expect((await signIn(email, newPassword)).status).toBe(200);
   });
 
   it('sets the new password with the code and revokes every session', async () => {

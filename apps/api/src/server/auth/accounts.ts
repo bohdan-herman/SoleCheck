@@ -5,7 +5,9 @@ import type { RequestServices } from '../services.ts';
 import { sendFirstVerificationCode } from './codes.ts';
 import { actorOf, type AuthContext } from './context.ts';
 import { libraryErrorCode } from './library-errors.ts';
+import { loginFailuresOf, LOGIN_FAILURES } from './login-attempts.ts';
 import { assertStrongPassword } from './password-policy.ts';
+import { quotaSpent, returnQuota, takeQuota } from './quota.ts';
 import { issueAuthSession } from './session.ts';
 
 /**
@@ -64,13 +66,18 @@ async function usesGoogleOnly(services: RequestServices, email: string): Promise
 /**
  * `POST /auth/login`. Unknown address and wrong password answer the same 401
  * `invalid_credentials`; an account with Google only answers `google_account`
- * (risk accepted in architecture.md § 10.2).
+ * (risk accepted in architecture.md § 10.2). An attempt is taken before the
+ * password is looked at, so that parallel ones count as well; the right one
+ * gives them all back. 429 once they are spent, also for the right one.
  */
 export async function login(
   services: RequestServices,
   client: ClientInfo,
   input: LoginInput,
 ): Promise<AuthSession> {
+  const failures = await loginFailuresOf(input.email);
+  const wait = await takeQuota(services.prisma, failures, LOGIN_FAILURES);
+  if (wait !== null) throw quotaSpent(wait);
   let token: string;
   try {
     ({ token } = await services.auth.api.signInEmail({
@@ -82,6 +89,7 @@ export async function login(
     if (await usesGoogleOnly(services, input.email)) throw new ApiError(401, 'google_account');
     throw new ApiError(401, 'invalid_credentials');
   }
+  await returnQuota(services.prisma, failures);
   return issueAuthSession(services.prisma, services.authConfig.BETTER_AUTH_SECRET, token);
 }
 

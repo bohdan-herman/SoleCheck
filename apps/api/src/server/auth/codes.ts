@@ -4,15 +4,17 @@ import { ApiError } from '../security/errors.ts';
 import type { RequestServices } from '../services.ts';
 import { actorOf, type AuthContext } from './context.ts';
 import { libraryErrorCode } from './library-errors.ts';
-import { MAIL_QUOTA, takeMailQuota } from './mail-quota.ts';
+import { loginFailuresOf } from './login-attempts.ts';
+import { takeMailQuota } from './mail-quota.ts';
 import { getMe } from './me.ts';
 import { assertStrongPassword } from './password-policy.ts';
+import { quotaSpent, returnQuota } from './quota.ts';
 
 /**
  * E-mail codes (architecture.md § 10.2): verification of the address and
  * password reset, 6 digits, 15 minutes, 5 attempts, stored as a keyed hash
  * (configured in better-auth.ts). Every mail first takes one from the
- * address's quota of 3 per 15 minutes.
+ * address's quotas (mail-quota.ts).
  */
 const OTP_ERRORS: Readonly<Record<string, 'invalid_code' | 'code_expired' | 'too_many_attempts'>> = {
   INVALID_OTP: 'invalid_code',
@@ -31,18 +33,20 @@ function otpError(error: unknown): ApiError | null {
 
 type CodePurpose = 'email-verification' | 'forget-password';
 
-async function sendCode(services: RequestServices, email: string, purpose: CodePurpose): Promise<boolean> {
-  if (!(await takeMailQuota(services.prisma, email))) return false;
+/** Null when the code is on its way, or the seconds to wait when the address has had enough of them. */
+async function sendCode(
+  services: RequestServices,
+  email: string,
+  purpose: CodePurpose,
+): Promise<number | null> {
+  const wait = await takeMailQuota(services.prisma, email);
+  if (wait !== null) return wait;
   if (purpose === 'forget-password') {
     await services.auth.api.requestPasswordResetEmailOTP({ body: { email } });
   } else {
     await services.auth.api.sendVerificationOTP({ body: { email, type: purpose } });
   }
-  return true;
-}
-
-function quotaSpent(): ApiError {
-  return new ApiError(429, 'rate_limited', undefined, undefined, MAIL_QUOTA.windowMs / 1000);
+  return null;
 }
 
 /** After registration: a spent quota is not an error there, the user can ask again from A3. */
@@ -53,7 +57,8 @@ export async function sendFirstVerificationCode(services: RequestServices, email
 /** `POST /auth/email/verify/request` → 202; nothing is sent once the address is verified. */
 export async function requestEmailVerification(services: RequestServices, ctx: AuthContext): Promise<void> {
   if (ctx.emailVerified) return;
-  if (!(await sendCode(services, ctx.email, 'email-verification'))) throw quotaSpent();
+  const wait = await sendCode(services, ctx.email, 'email-verification');
+  if (wait !== null) throw quotaSpent(wait);
 }
 
 /** `POST /auth/email/verify/confirm` → the updated profile. */
@@ -74,7 +79,8 @@ export async function confirmEmailVerification(
 
 /** `POST /auth/password/forgot` → 202 whether the address has an account or not. */
 export async function forgotPassword(services: RequestServices, email: string): Promise<void> {
-  if (!(await sendCode(services, email.toLowerCase(), 'forget-password'))) throw quotaSpent();
+  const wait = await sendCode(services, email.toLowerCase(), 'forget-password');
+  if (wait !== null) throw quotaSpent(wait);
 }
 
 /** `POST /auth/password/reset` → every session of the user is revoked (Better Auth option), its sockets close and its push tokens go. */
@@ -88,6 +94,8 @@ export async function resetPassword(services: RequestServices, input: ResetPassw
   } catch (error) {
     throw otpError(error) ?? error;
   }
+  // Whoever was locked out by somebody else's guessing gets in with the new password.
+  await returnQuota(services.prisma, await loginFailuresOf(email));
   const user = await withSystemContext(services.prisma, async (tx) => {
     const found = await tx.user.findFirst({ where: { email }, select: { id: true } });
     if (found) await tx.pushToken.deleteMany({ where: { userId: found.id } });

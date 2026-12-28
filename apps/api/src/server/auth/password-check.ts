@@ -1,8 +1,7 @@
 import { verifyPassword } from 'better-auth/crypto';
 import type { AppPrismaClient } from '../db/client.ts';
 import { withSystemContext } from '../db/request-context.ts';
-import { ApiError } from '../security/errors.ts';
-import { takeQuota, type Quota } from './quota.ts';
+import { quotaSpent, returnQuota, takeQuota, type Quota } from './quota.ts';
 
 /**
  * Of one signed-in person, from any address: whoever has stolen a session must
@@ -38,12 +37,9 @@ export async function isPasswordOf(
   { hash, password }: { hash: string; password: string },
 ): Promise<boolean> {
   const attempts = passwordAttemptsOf(userId);
-  if (!(await takeQuota(prisma, attempts, PASSWORD_ATTEMPTS))) {
-    throw new ApiError(429, 'rate_limited', undefined, undefined, PASSWORD_ATTEMPTS.windowMs / 1000);
-  }
+  const wait = await takeQuota(prisma, attempts, PASSWORD_ATTEMPTS);
+  if (wait !== null) throw quotaSpent(wait);
   if (!(await verifyPassword({ hash, password }))) return false;
-  await withSystemContext(prisma, (tx) =>
-    tx.authVerification.deleteMany({ where: { identifier: attempts } }),
-  );
+  await returnQuota(prisma, attempts);
   return true;
 }

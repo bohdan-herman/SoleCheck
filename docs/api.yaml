@@ -137,6 +137,9 @@ paths:
       tags: [auth]
       operationId: login
       summary: Вход по email и паролю
+      description: |
+        `429` — 10 запросов в минуту с одной сети IP или 10 неверных паролей за 15 минут на один email; второе
+        одинаково для неизвестного email и действует и на верный пароль.
       security: []
       requestBody:
         required: true
@@ -187,6 +190,7 @@ paths:
       tags: [auth]
       operationId: requestEmailVerification
       summary: Повторно отправить 6-значный код подтверждения email
+      description: На один email — 3 письма за 15 минут и 10 за сутки, оба вида кодов вместе; дальше `429`.
       responses:
         '202': { description: Код отправлен (если email ещё не подтверждён) }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -227,6 +231,7 @@ paths:
       operationId: forgotPassword
       security: []
       summary: Отправить код сброса пароля. Ответ одинаковый, существует email или нет
+      description: На один email — 3 письма за 15 минут и 10 за сутки, оба вида кодов вместе; дальше `429`.
       requestBody:
         required: true
         content:
@@ -1282,6 +1287,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '426': { description: Ожидался WebSocket upgrade }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   # ───────────────────────────── checkout ─────────────────────────────
   /checkout/quote:

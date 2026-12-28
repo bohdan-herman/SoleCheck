@@ -7,7 +7,7 @@ import { requirePolicy } from '../server/auth/policies.ts';
 import { API_BASE_PATH } from '../server/http/paths.ts';
 import { parseJsonBody } from '../server/http/validate.ts';
 import { invalidTicket, issueTicket, readTicket, readTicketSecret } from '../server/realtime/ticket.ts';
-import { apiRateLimit } from '../server/security/rate-limit.ts';
+import { apiRateLimit, apiRefusal } from '../server/security/rate-limit.ts';
 
 /** The WebSocket of a device (api.yaml tag `realtime`, protocol in architecture.md § 11.3). */
 export const realtimeRoutes = new Hono<AppEnv>()
@@ -29,12 +29,15 @@ export const realtimeRoutes = new Hono<AppEnv>()
     };
     return c.json(issued);
   })
-  // Nobody is known before the ticket is read, so per IP.
-  .get('/', apiRateLimit, async (c) => {
+  // Counted per user of the ticket: many phones of one mobile network share an address. A forged
+  // ticket costs a signature check and nothing else, like the token of a request.
+  .get('/', async (c) => {
     if (c.req.header('upgrade')?.toLowerCase() !== 'websocket') {
       return c.body(null, 426, { Upgrade: 'websocket' });
     }
     const claims = await readTicket(readTicketSecret(c.env), c.req.query('ticket'));
+    const refused = await apiRefusal(c, claims.userId);
+    if (refused) return refused;
     const hub = c.env.USER_HUB.get(c.env.USER_HUB.idFromName(claims.userId));
     // A URL without the ticket: it has done its job, and nothing behind this point may log it.
     const { status, webSocket } = await hub.fetch('https://user-hub/', {

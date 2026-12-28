@@ -16,6 +16,7 @@ import { BASE_URL } from '../test/api.ts';
 import { randomIp } from '../test/auth.ts';
 import { testPrisma } from '../test/db.ts';
 import { signedIn, type Person } from '../test/sellers.ts';
+import { ticketFor } from '../test/sockets.ts';
 
 /**
  * plan.md M8.1 (architecture.md §§ 13.3, 13.4): what holds for every route. The
@@ -62,7 +63,6 @@ const LIMITS: Record<string, Limit | 'none'> = {
   // Nobody is signed in there, or it does not matter who.
   getPublicConfig: apiByIp,
   googleComplete: apiByIp,
-  connectRealtime: apiByIp,
   getFacets: apiByIp,
 
   logout: api,
@@ -92,6 +92,8 @@ const LIMITS: Record<string, Limit | 'none'> = {
   markConversationRead: api,
   reportMessage: api,
   createRealtimeTicket: api,
+  // Of the user in the ticket, not in a token.
+  connectRealtime: api,
   quoteCheckout: api,
   getPayment: api,
   cancelPayment: api,
@@ -149,6 +151,15 @@ async function call(method: string, path: string, { token, ip, bindings, init }:
   await waitOnExecutionContext(ctx);
   return res;
 }
+/** Who is calling as the operation wants to know it. */
+async function asAdmin(operation: SpecOperation): Promise<{ operation: SpecOperation; sent: Sent }> {
+  if (operation.operationId !== 'connectRealtime') return { operation, sent: { token: admin.token } };
+  const ticket = encodeURIComponent(await ticketFor(admin.token));
+  return {
+    operation: { ...operation, path: `${operation.path}?ticket=${ticket}` },
+    sent: { init: { headers: { upgrade: 'websocket' } } },
+  };
+}
 const callOperation = ({ method, path }: SpecOperation, sent?: Sent) =>
   call(method, `${API_BASE_PATH}${path}`, sent);
 
@@ -203,9 +214,25 @@ describe('rate limits', () => {
       return;
     }
     const { keys, bindings } = limiters([limit.name]);
-    await expectRateLimited(await callOperation(operation, { ip, bindings, token: admin.token }));
+    const { operation: known, sent } = await asAdmin(operation);
+    await expectRateLimited(await callOperation(known, { ip, bindings, ...sent }));
     const who = limit.by === 'ip' ? ip : admin.id;
     expect(keys.at(-1)).toMatch(new RegExp(`^${limit.name}:(media:)?${who.replaceAll('.', '\\.')}$`));
+  });
+
+  it('take a whole /64 of IPv6 for one caller', async () => {
+    const [operation] = operations.filter(({ operationId }) => operationId === 'login');
+    if (!operation) throw new Error('login is not in api.yaml');
+    const { keys, bindings } = limiters(['RL_AUTH']);
+    for (const ip of ['2001:db8:1:2::1', '2001:DB8:1:2:ffff::9', '2001:db8:1:3::1', '::ffff:192.0.2.7']) {
+      await expectRateLimited(await callOperation(operation, { ip, bindings }));
+    }
+    expect(keys).toEqual([
+      'RL_AUTH:2001:db8:1:2::/64',
+      'RL_AUTH:2001:db8:1:2::/64',
+      'RL_AUTH:2001:db8:1:3::/64',
+      'RL_AUTH:192.0.2.7',
+    ]);
   });
 
   it('hold for the callback of Google as well, which is not in api.yaml', async () => {

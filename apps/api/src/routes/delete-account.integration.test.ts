@@ -216,7 +216,7 @@ describe('who may delete', () => {
       expect((await apiJson('/auth/password/change', change, { token: person.token })).status).toBe(422);
     }
     const res = await remove(person);
-    expect(res.headers.get('retry-after')).toBe('900');
+    expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(14 * 60);
     expect(await refusal(res, 429)).toBe('rate_limited');
     expect((await apiJson('/auth/password/change', change, { token: person.token })).status).toBe(429);
     await expectUntouched(person.id);

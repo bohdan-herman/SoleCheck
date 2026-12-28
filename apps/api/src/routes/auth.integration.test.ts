@@ -2,6 +2,7 @@ import { ApiErrorBody, AuthSession } from '@solecheck/contracts';
 import { TERMS_VERSION } from '@solecheck/domain';
 import { afterAll, describe, expect, it } from 'vitest';
 import { responseSchemaPointer, validateAgainst } from '../../test/openapi.ts';
+import { sha256Base64Url } from '../server/auth/tokens.ts';
 import { withSystemContext } from '../server/db/request-context.ts';
 import {
   apiJson,
@@ -182,8 +183,70 @@ describe('POST /auth/login', () => {
     expect(limited.status).toBe(429);
     expect(limited.headers.get('Retry-After')).toBe('60');
     expect(await errorCode(limited)).toBe('rate_limited');
-    // Another IP is not affected.
-    expect((await apiJson('/auth/login', body)).status).toBe(401);
+    // Another IP is not affected; the address of the ten has a limit of its own.
+    expect((await apiJson('/auth/login', { ...body, email: uniqueEmail() })).status).toBe(401);
+  });
+});
+
+describe('wrong passwords for one address (review-m8.md SEC-001)', () => {
+  // From another IP each time, as `apiJson` does it: RL_AUTH does not notice.
+  const guess = (email: string) => apiJson('/auth/login', { email, password: 'Spatne-Heslo-123' });
+  async function guessTimes(email: string, times: number) {
+    for (let i = 0; i < times; i += 1) expect((await guess(email)).status).toBe(401);
+  }
+
+  it('lock it after 10 in 15 minutes, alike with and without an account', { timeout: 40_000 }, async () => {
+    const { email, password } = await registerUser();
+    const google = await createUser(prisma);
+    await withSystemContext(prisma, (tx) =>
+      tx.authAccount.create({
+        data: { userId: google.id, providerId: 'google', accountId: crypto.randomUUID() },
+      }),
+    );
+    const refused: unknown[] = [];
+    for (const address of [email, uniqueEmail(), google.email]) {
+      await guessTimes(address, 10);
+      const res = await guess(address.toUpperCase());
+      const wait = Number(res.headers.get('Retry-After'));
+      expect(wait).toBeGreaterThan(14 * 60);
+      expect(wait).toBeLessThanOrEqual(15 * 60);
+      const { error } = ApiErrorBody.parse(await res.json());
+      refused.push({ status: res.status, ...error, requestId: '' });
+    }
+    expect(refused[0]).toMatchObject({ status: 429, code: 'rate_limited' });
+    expect(refused.slice(1)).toEqual([refused[0], refused[0]]);
+    // The right one does not tell itself from the wrong ones either.
+    expect((await apiJson('/auth/login', { email, password })).status).toBe(429);
+  });
+
+  it('count when they are sent at once', async () => {
+    const { email } = await registerUser();
+    const statuses = await Promise.all(Array.from({ length: 14 }, async () => (await guess(email)).status));
+    expect(statuses.filter((status) => status === 401)).toHaveLength(10);
+    expect(statuses.filter((status) => status === 429)).toHaveLength(4);
+  });
+
+  it('are forgotten when the right one comes, and that one costs nothing', { timeout: 40_000 }, async () => {
+    const { email, password } = await registerUser();
+    for (let i = 0; i < 12; i += 1) {
+      expect((await apiJson('/auth/login', { email, password })).status).toBe(200);
+    }
+    await guessTimes(email, 9);
+    expect((await apiJson('/auth/login', { email, password })).status).toBe(200);
+    await guessTimes(email, 9);
+  });
+
+  it('do not keep the owner out for longer than 15 minutes', async () => {
+    const { email, password } = await registerUser();
+    await guessTimes(email, 10);
+    const identifier = `login-failure:${await sha256Base64Url(email)}`;
+    await withSystemContext(prisma, (tx) =>
+      tx.authVerification.updateMany({
+        where: { identifier },
+        data: { expiresAt: new Date(Date.now() - 1_000) },
+      }),
+    );
+    expect((await apiJson('/auth/login', { email, password })).status).toBe(200);
   });
 });
 
