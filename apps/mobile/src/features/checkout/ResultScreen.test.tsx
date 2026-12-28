@@ -94,6 +94,16 @@ describe('K5 Výsledek platby', () => {
     });
   });
 
+  it('is still paid when one order of several has been cancelled since', async () => {
+    await openResult(['partially_refunded']);
+    await shows('result-paid');
+    expect(screen.getByText('Zaplaceno. Děkujeme!')).toBeOnTheScreen();
+    expect(screen.queryByTestId('result-refunded')).toBeNull();
+    await waitFor(() => {
+      expect(useCart.getState().items?.map(({ listingId }) => listingId)).toEqual([other.listingId]);
+    });
+  });
+
   it.each([
     ['canceled', 'result-canceled', 'Nic jsme vám nestrhli.'],
     ['refunded', 'result-refunded', 'Peníze vrátíme na kartu.'],
