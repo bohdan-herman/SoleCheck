@@ -29,7 +29,7 @@ import { changePassword } from '../server/auth/password-change.ts';
 import { parseInput, parseJsonBody } from '../server/http/validate.ts';
 import { ApiError } from '../server/security/errors.ts';
 import { clientIp } from '../server/security/client-ip.ts';
-import { authRateLimit } from '../server/security/rate-limit.ts';
+import { apiRateLimit, authRateLimit } from '../server/security/rate-limit.ts';
 
 function clientOf(c: Context<AppEnv>): ClientInfo {
   return { ip: clientIp(c), userAgent: c.req.header('user-agent') };
@@ -64,7 +64,7 @@ export const authRoutes = new Hono<AppEnv>()
     const input = await parseJsonBody(c, LoginInput);
     return c.json(await login(c.get('services'), clientOf(c), input));
   })
-  .post('/logout', requireAuth, async (c) => {
+  .post('/logout', requireAuth, apiRateLimit, async (c) => {
     const input = await parseJsonBody(c, LogoutInput, { optional: true });
     await logout(c.get('services'), authOf(c), input);
     return c.body(null, 204);
@@ -100,7 +100,8 @@ export const authRoutes = new Hono<AppEnv>()
       return browserErrorPage(c, error);
     }
   })
-  .get('/google/complete', async (c) => {
+  // One sign-in with Google is four requests; only its beginning and its end are counted by RL_AUTH.
+  .get('/google/complete', apiRateLimit, async (c) => {
     try {
       const state = c.req.query('state') ?? '';
       const result = await completeGoogleSignIn(

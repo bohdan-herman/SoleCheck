@@ -23,7 +23,8 @@ export const realtimeRoutes = new Hono<AppEnv>()
     };
     return c.json(issued);
   })
-  .get('/', async (c) => {
+  // Nobody is known before the ticket is read, so per IP.
+  .get('/', apiRateLimit, async (c) => {
     if (c.req.header('upgrade')?.toLowerCase() !== 'websocket') {
       return c.body(null, 426, { Upgrade: 'websocket' });
     }

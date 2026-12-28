@@ -8,7 +8,7 @@ import { errorResponse } from './errors.ts';
 /** Every Workers Rate Limiting binding of this Worker counts per 60 s (wrangler.jsonc). */
 export const RATE_LIMIT_PERIOD_SECONDS = 60;
 
-type LimiterName = 'RL_AUTH' | 'RL_API' | 'RL_UPLOAD' | 'RL_MSG' | 'RL_AI_SUBMIT' | 'RL_CHECKOUT';
+export type LimiterName = 'RL_AUTH' | 'RL_API' | 'RL_UPLOAD' | 'RL_MSG' | 'RL_AI_SUBMIT' | 'RL_CHECKOUT';
 
 /**
  * 429 `rate_limited` with `Retry-After` once the binding's budget for the key
@@ -30,7 +30,7 @@ export function rateLimit(name: LimiterName, key: (c: Context<AppEnv>) => string
 /** Sign-in, registration, codes and the Google exchange: per client IP. */
 export const authRateLimit = rateLimit('RL_AUTH', (c) => clientIp(c));
 
-/** Signed-in routes: per user, falling back to the IP before authentication. */
+/** Everything without a stricter limit: per user, or per IP where nobody is signed in. */
 export const apiRateLimit = rateLimit('RL_API', (c) => c.get('auth')?.userId ?? clientIp(c));
 
 /** Photos have a budget of their own: one screen of the catalogue loads a dozen, and must not use up the API's. */

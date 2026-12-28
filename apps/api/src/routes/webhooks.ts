@@ -7,7 +7,8 @@ import { verifyEvent } from '../server/stripe/webhook.ts';
 /**
  * Called by Stripe, not by the app: the signature stands in for a session.
  * Answers have no body: whoever gets it wrong learns nothing, and Stripe only
- * reads the status.
+ * reads the status. No rate limit: a refused event would only come again, and
+ * nothing is done before the signature has been checked.
  */
 export const webhookRoutes = new Hono<AppEnv>().post('/stripe', async (c) => {
   const event = await verifyEvent(await c.req.text(), c.req.header('stripe-signature'), c.env);
