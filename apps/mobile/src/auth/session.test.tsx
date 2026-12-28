@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, render, screen, waitFor } from '@testing-library/react-native';
 import { useEffect } from 'react';
 import { Text } from 'react-native';
@@ -20,7 +21,7 @@ function Probe() {
   return (
     <Text testID="state">
       {state.status === 'signedIn' ? `signedIn:${state.user?.email ?? 'unknown'}` : state.status}
-      {state.status === 'signedOut' && state.expired ? ':expired' : ''}
+      {state.status === 'signedOut' && state.end !== null ? `:${state.end}` : ''}
     </Text>
   );
 }
@@ -35,7 +36,8 @@ async function renderSession() {
 
 const TOKEN_KEY = 'solecheck.session-token';
 
-beforeEach(() => {
+beforeEach(async () => {
+  await AsyncStorage.clear();
   resetMock();
   fetchMock = installFetch();
   probe.session = null;
@@ -72,6 +74,48 @@ describe('SessionProvider', () => {
       expect(screen.getByTestId('state')).toHaveTextContent('signedOut:expired');
     });
     expect(memory.has(TOKEN_KEY)).toBe(false);
+  });
+
+  it('takes the 401 for the answer to a deletion that was never answered', async () => {
+    memory.set(TOKEN_KEY, 'revoked.token');
+    await AsyncStorage.setItem('account-deletion', 'asked');
+    fetchMock.mockResolvedValue(apiError(401, 'unauthenticated'));
+    await renderSession();
+    await waitFor(() => {
+      expect(screen.getByTestId('state')).toHaveTextContent('signedOut:deleted');
+    });
+    expect(memory.has(TOKEN_KEY)).toBe(false);
+  });
+
+  it('says only once how a session has ended', async () => {
+    await renderSession();
+    await act(() => probe.session?.signIn(authSession()) ?? Promise.resolve());
+    await act(() => probe.session?.expire() ?? Promise.resolve());
+    expect(screen.getByTestId('state')).toHaveTextContent('signedOut:expired');
+    await act(() => {
+      probe.session?.acknowledgeEnd();
+    });
+    await act(() => probe.session?.expire() ?? Promise.resolve());
+    expect(screen.getByTestId('state')).toHaveTextContent(/^signedOut$/);
+  });
+
+  it('goes on erasing after the app was closed in the middle of it', async () => {
+    await AsyncStorage.setItem('account-deletion', 'asked');
+    await renderSession();
+    await waitFor(() => {
+      expect(screen.getByTestId('state')).toHaveTextContent('signedOut:deleted');
+    });
+  });
+
+  it('forgets an unanswered deletion once the account turns out to live', async () => {
+    memory.set(TOKEN_KEY, 'stored.token');
+    await AsyncStorage.setItem('account-deletion', 'asked');
+    fetchMock.mockResolvedValue(json(200, ME));
+    await renderSession();
+    await waitFor(() => {
+      expect(screen.getByTestId('state')).toHaveTextContent(`signedIn:${ME.email}`);
+    });
+    expect(await AsyncStorage.getItem('account-deletion')).toBeNull();
   });
 
   it('stays signed in offline, with the profile still unknown', async () => {

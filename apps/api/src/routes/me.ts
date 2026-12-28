@@ -1,7 +1,8 @@
-import { MyListingsQuery, PushTokenInput, UpdateMeInput } from '@solecheck/contracts';
+import { DeleteMeInput, MyListingsQuery, PushTokenInput, UpdateMeInput } from '@solecheck/contracts';
 import { Hono } from 'hono';
 import type { AppEnv } from '../env.ts';
 import { actorOf, authOf, requireAuth } from '../server/auth/context.ts';
+import { deleteAccount } from '../server/auth/delete-account.ts';
 import { getMe, updateMe } from '../server/auth/me.ts';
 import { requirePolicy } from '../server/auth/policies.ts';
 import { withRequestContext } from '../server/db/request-context.ts';
@@ -31,6 +32,12 @@ export const meRoutes = new Hono<AppEnv>()
         updateMe(tx, ctx.userId, input),
       ),
     );
+  })
+  .delete('/', requirePolicy('me.delete'), async (c) => {
+    const input = await parseJsonBody(c, DeleteMeInput, { optional: true });
+    const media = { bucket: c.env.MEDIA, cache: c.env.CACHE };
+    await deleteAccount(c.get('services'), media, authOf(c), input);
+    return c.body(null, 204);
   })
   .get('/badges', requirePolicy('me.read'), async (c) => {
     const ctx = authOf(c);

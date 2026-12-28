@@ -18,6 +18,7 @@ export const AUTH_TEXTS = {
   verifyLater: 'Ověřte prosím e-mail, než začnete nakupovat nebo prodávat.',
   passwordChanged: 'Heslo změněno. Přihlaste se.',
   resetSent: 'Pokud účet existuje, kód je na cestě.',
+  accountDeleted: 'Účet je smazaný.',
   sessionExpired: 'Přihlášení vypršelo. Přihlaste se znovu.',
   googleFailed: 'Přihlášení přes Google se nezdařilo. Zkuste to znovu.',
   googleUnverified:

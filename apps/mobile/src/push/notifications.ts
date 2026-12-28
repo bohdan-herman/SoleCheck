@@ -95,6 +95,10 @@ export function rememberAsked(): Promise<void> {
   return AsyncStorage.setItem(ASKED_KEY, 'yes');
 }
 
+export function forgetPushPrompt(): Promise<void> {
+  return AsyncStorage.removeItem(ASKED_KEY);
+}
+
 /** The question of the system; true if the answer is yes. */
 export async function askForPush(): Promise<boolean> {
   try {

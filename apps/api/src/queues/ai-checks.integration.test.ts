@@ -16,7 +16,7 @@ import type { AiCheckMessage } from '../server/ai/queue-message.ts';
 import { withSystemContext } from '../server/db/request-context.ts';
 import { createHub } from '../server/realtime/hub.ts';
 import { callApi } from '../test/api.ts';
-import { apiJson } from '../test/auth.ts';
+import { apiJson, STRONG_PASSWORD } from '../test/auth.ts';
 import { testPrisma } from '../test/db.ts';
 import { addAllPhotos, createDraft, createUser } from '../test/fixtures.ts';
 import { testJpeg } from '../test/jpeg.ts';
@@ -174,6 +174,25 @@ describe('queue ai-checks', () => {
         res.status === 200 ? [200, 'draft', 'failed'] : [409, 'active', 'completed'],
       );
     }
+  });
+
+  it('throws the answer away when the seller deletes the account while the model is thinking', async () => {
+    const check = await submitted();
+    const model: VisionModel = async (...question) => {
+      const res = await apiJson(
+        '/me',
+        { password: STRONG_PASSWORD },
+        { method: 'DELETE', token: check.seller.token },
+      );
+      expect(res.status).toBe(204);
+      return mockModel(...question);
+    };
+    expect(await runAiCheck(deps(model), message(check))).toEqual({ retryAfterSeconds: null });
+    expect(await stateOf(check.listingId)).toMatchObject({
+      status: 'withdrawn',
+      publishedAt: null,
+      aiChecks: [{ status: 'failed', verdict: null }],
+    });
   });
 
   it('drops a message that is not one', async () => {

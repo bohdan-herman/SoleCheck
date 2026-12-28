@@ -5,7 +5,7 @@ import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryProvider } from '../src/api/query';
-import { SessionExpiryNotice } from '../src/auth/SessionExpiryNotice';
+import { SessionEndNotice } from '../src/auth/SessionEndNotice';
 import { SessionProvider } from '../src/auth/session';
 import { StripeGate } from '../src/features/checkout/StripeGate';
 import { PushNotifications } from '../src/push/PushNotifications';
@@ -30,7 +30,7 @@ function Navigator() {
   return (
     <>
       <StatusBar style={colors.statusBar} />
-      <SessionExpiryNotice />
+      <SessionEndNotice />
       <PushNotifications />
       <RealtimeConnection />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg.canvas } }}>
@@ -57,6 +57,7 @@ function Navigator() {
         <Stack.Screen name="account/wallet/payout" options={sheet([1])} />
         <Stack.Screen name="account/wallet/bank-account" options={sheet([1])} />
         <Stack.Screen name="account/wallet/pending" options={sheet([0.5, 1])} />
+        <Stack.Screen name="account/delete" options={sheet([0.7, 1])} />
         <Stack.Screen name="admin" />
         <Stack.Screen name="push-prompt" options={sheet([0.5, 1])} />
         <Stack.Screen name="ai-info" options={sheet([0.5, 1])} />

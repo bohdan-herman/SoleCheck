@@ -52,12 +52,32 @@ describe('integrity triggers (migration 0002)', () => {
 
     it('rejects a transition that § 6.1 does not have, even for the system', async () => {
       const draft = await createDraft(prisma, m.users.seller.id);
-      await expect(setStatus('system', draft.id, 'withdrawn')).rejects.toThrow(
-        /draft -> withdrawn is not allowed/,
-      );
+      await expect(setStatus('system', draft.id, 'sold')).rejects.toThrow(/draft -> sold is not allowed/);
       await expect(setStatus('system', m.listing.id, 'checking')).rejects.toThrow(
         /active -> checking is not allowed/,
       );
+    });
+
+    it('withdraws a draft, or a listing being checked, only for the system (§ 10.5)', async () => {
+      const draft = await createDraft(prisma, m.users.seller.id);
+      await expect(setStatus(seller, draft.id, 'withdrawn')).rejects.toThrow(/by the system only/);
+      await addAllPhotos(prisma, draft.id);
+      await setStatus(seller, draft.id, 'checking');
+      await expect(setStatus(seller, draft.id, 'withdrawn')).rejects.toThrow(/by the system only/);
+      await expect(setStatus('system', draft.id, 'withdrawn')).resolves.toMatchObject({
+        status: 'withdrawn',
+      });
+    });
+
+    it('puts nothing of a deleted seller back, not even for the system (migration 0019)', async () => {
+      const { id } = await createUser(prisma);
+      const { listing } = await createActiveListing(prisma, id);
+      await setStatus('system', listing.id, 'withdrawn');
+      await withSystemContext(prisma, (tx) =>
+        tx.user.update({ where: { id }, data: { deletedAt: new Date() } }),
+      );
+      await expect(setStatus('system', listing.id, 'draft')).rejects.toThrow(/does not exist any more/);
+      await expect(createDraft(prisma, id)).rejects.toThrow(/does not exist any more/);
     });
 
     it('needs all six photos before draft → checking', async () => {

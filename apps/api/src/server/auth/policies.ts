@@ -19,6 +19,7 @@ const EVERY_USER: readonly UserRole[] = ['customer', 'admin'];
 export const POLICIES = {
   'me.read': { roles: EVERY_USER, verifiedEmail: false },
   'me.update': { roles: EVERY_USER, verifiedEmail: false },
+  'me.delete': { roles: EVERY_USER, verifiedEmail: false },
   // Selling, chat and checkout need a confirmed e-mail (§ 10.2, design.md A6).
   'listing.create': { roles: EVERY_USER, verifiedEmail: true },
   'listing.submit': { roles: EVERY_USER, verifiedEmail: true },

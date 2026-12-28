@@ -1006,8 +1006,11 @@ Peníze posíláme ručně, obvykle do několika pracovních dnů.» → `Button
   «Heslo»; для Google-аккаунта — «Potvrdit přes Google» (повторный вход, затем удаление). → `Button danger`
   «Smazat účet» → `DELETE /me`. Ошибки: `open_orders` «Účet teď nelze smazat: máte nedokončené objednávky.
   Dokončete je a zkuste to znovu.» · `wallet_not_empty` «Účet teď nelze smazat: v peněžence máte peníze.
-  Nejdřív si je vyberte.» · `invalid_credentials` «Nesprávné heslo.» · `reauth_required` → повторный вход
-  через Google и повтор.
+  Nejdřív si je vyberte.» · `last_admin` «Účet teď nelze smazat: jste jediný administrátor.» · `invalid_credentials`
+  «Nesprávné heslo.» · `rate_limited` — текст A1 «Příliš mnoho pokusů. Zkuste to za {N} min.» · `reauth_required` →
+  повторный вход через Google и повтор. Вход другим Google-аккаунтом: «Vyberte stejný Google účet, kterým jste
+  přihlášeni.» После удаления — U1 гостя и тост «Účet je smazaný.»; с устройства стирается всё, кроме вида
+  приложения (тема, размеры).
 - Внизу `footnote` «SoleCheck {verze}».
 
 ### 6.7 Админ (AD0–AD11)

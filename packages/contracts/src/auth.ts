@@ -105,3 +105,7 @@ export const UpdateMeInput = z
   .strictObject({ name: PersonName.optional(), phone: Phone.nullable().optional() })
   .refine((input) => Object.keys(input).length > 0, { error: 'Nothing to update' });
 export type UpdateMeInput = z.infer<typeof UpdateMeInput>;
+
+/** `DELETE /me`: the password of an account that has one; with Google alone a fresh sign-in counts instead. */
+export const DeleteMeInput = z.strictObject({ password: CurrentPassword.optional() });
+export type DeleteMeInput = z.infer<typeof DeleteMeInput>;

@@ -19,6 +19,13 @@ describe('errorCodeOf (architecture.md § 13.5)', () => {
     expect(errorCodeOf(withCode('P2010', withCode('P2010', driver)))).toBe('P2010<40P01');
   });
 
+  it('finds the SQLSTATE where Prisma keeps the error of its driver', () => {
+    const prisma = Object.assign(withCode('P2039'), {
+      meta: { modelName: 'User', driverAdapterError: { cause: { originalCode: 'SC401' } } },
+    });
+    expect(errorCodeOf(prisma)).toBe('P2039<SC401');
+  });
+
   it('never repeats a message, a sentence or a number', () => {
     expect(errorCodeOf(withCode('Key (email)=(jana@example.test) already exists'))).toBeUndefined();
     expect(errorCodeOf(withCode(42))).toBeUndefined();

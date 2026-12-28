@@ -26,6 +26,9 @@ export class ApiError extends Error {
   }
 }
 
+/** The account was deleted while the request was on its way (migration 0019). */
+const ACCOUNT_DELETED = 'SC401';
+
 const CODE_BY_STATUS: Partial<Record<number, ApiErrorCode>> = {
   400: 'validation_failed',
   401: 'unauthenticated',
@@ -63,6 +66,9 @@ export const onError: ErrorHandler<AppEnv> = (err, c) => {
   if (err instanceof HTTPException) {
     const code = CODE_BY_STATUS[err.status];
     if (code) return errorResponse(c, err.status, code);
+  }
+  if (errorCodeOf(err)?.split('<').includes(ACCOUNT_DELETED)) {
+    return errorResponse(c, 401, 'unauthenticated');
   }
   // Unexpected: log the error class and the codes only. Messages can carry row data
   // (e.g. Postgres constraint details), and stack traces never leave the server.

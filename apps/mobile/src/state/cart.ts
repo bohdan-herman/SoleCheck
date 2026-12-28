@@ -52,6 +52,7 @@ type CartState = {
   /** `index` puts a removed pair back in its place. */
   add: (item: CartItem, index?: number) => Promise<AddResult>;
   remove: (listingIds: readonly string[]) => Promise<void>;
+  clear: () => Promise<void>;
   /** The buyer has seen the current prices and goes on with them. */
   acceptPrices: (prices: ReadonlyMap<string, number>) => Promise<void>;
 };
@@ -87,6 +88,15 @@ export const useCart = create<CartState>()((set, get) => {
         items: items.filter(({ listingId }) => !listingIds.includes(listingId)),
         result: undefined,
       })),
+    clear: () => {
+      // After whatever is being written, or that would come back.
+      const next = last.then(async () => {
+        set({ items: [] });
+        await AsyncStorage.removeItem(STORAGE_KEY);
+      });
+      last = next.catch(() => undefined);
+      return next;
+    },
     acceptPrices: (prices) =>
       change((items) => ({
         items: items.map((item) => ({ ...item, priceCzk: prices.get(item.listingId) ?? item.priceCzk })),

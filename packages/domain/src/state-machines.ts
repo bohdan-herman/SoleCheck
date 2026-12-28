@@ -16,10 +16,11 @@ type Transitions<State extends string, Actor extends string> = Readonly<
 >;
 
 const LISTING_TRANSITIONS: Transitions<ListingState, ListingActor> = {
-  draft: { checking: ['seller'] },
+  // `withdrawn` by the system: the account of the seller has been deleted (§ 10.5).
+  draft: { checking: ['seller'], withdrawn: ['system'] },
   // The AI itself never rejects: only a person does (§ 6.1).
-  checking: { active: ['system', 'admin'], rejected: ['admin'], draft: ['seller'] },
-  active: { sold: ['system'], withdrawn: ['seller'], draft: ['seller'] },
+  checking: { active: ['system', 'admin'], rejected: ['admin'], draft: ['seller'], withdrawn: ['system'] },
+  active: { sold: ['system'], withdrawn: ['seller', 'system'], draft: ['seller'] },
   sold: { active: ['system'] },
   rejected: { draft: ['seller'] },
   withdrawn: { draft: ['seller'] },
@@ -50,6 +51,9 @@ export function isDeletableListing(status: ListingState): boolean {
 
 export const ORDER_STATUSES = ['new', 'shipped', 'delivered', 'cancelled'] as const;
 export type OrderState = (typeof ORDER_STATUSES)[number];
+
+/** Not at their end yet, paid for or not. */
+export const OPEN_ORDER_STATUSES = ['new', 'shipped'] as const satisfies readonly OrderState[];
 
 /** `system` is Cron, which confirms a delivery nobody has confirmed. */
 export const ORDER_ACTORS = ['buyer', 'seller', 'admin', 'system'] as const;
@@ -91,6 +95,8 @@ export function isOpenPayout(status: PayoutState): boolean {
   return PAYOUT_TRANSITIONS[status].length > 0;
 }
 
+export const OPEN_PAYOUT_STATUSES = PAYOUT_STATUSES.filter(isOpenPayout);
+
 /** Every listing is checked with one photo of each, in this order (`position` 0–5). */
 export const PHOTO_ANGLES = ['side', 'toe', 'heel', 'sole', 'label', 'box'] as const;
 export type PhotoAngleName = (typeof PHOTO_ANGLES)[number];
@@ -110,7 +116,8 @@ const AI_CHECK_TRANSITIONS: Readonly<Record<AiCheckState, readonly AiCheckState[
   queued: ['running', 'failed', 'needs_review'],
   running: ['completed', 'needs_review', 'queued', 'failed'],
   completed: [],
-  needs_review: ['reviewed'],
+  // Its listing has gone with the account of the seller (§ 10.5): there is nothing left to decide.
+  needs_review: ['reviewed', 'failed'],
   reviewed: [],
   failed: [],
 };

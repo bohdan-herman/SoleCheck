@@ -121,6 +121,7 @@ export const ApiErrorCode = z.enum([
   'invalid_iban',
   'open_orders',
   'wallet_not_empty',
+  'last_admin',
   'own_role',
   'sku_taken',
   'payload_too_large',

@@ -1,9 +1,10 @@
 import type { ChangePasswordInput } from '@solecheck/contracts';
-import { hashPassword, verifyPassword } from 'better-auth/crypto';
+import { hashPassword } from 'better-auth/crypto';
 import { withSystemContext } from '../db/request-context.ts';
 import { ApiError } from '../security/errors.ts';
 import type { RequestServices } from '../services.ts';
 import type { AuthContext } from './context.ts';
+import { findPassword, isPasswordOf } from './password-check.ts';
 import { assertStrongPassword } from './password-policy.ts';
 
 /**
@@ -18,20 +19,16 @@ export async function changePassword(
   ctx: AuthContext,
   input: ChangePasswordInput,
 ): Promise<void> {
-  const account = await withSystemContext(services.prisma, (tx) =>
-    tx.authAccount.findFirst({
-      where: { userId: ctx.userId, providerId: 'credential' },
-      select: { id: true, password: true },
-    }),
-  );
-  if (!account?.password) throw new ApiError(422, 'no_password');
-  if (!(await verifyPassword({ hash: account.password, password: input.currentPassword }))) {
+  const { prisma } = services;
+  const current = await findPassword(prisma, ctx.userId);
+  if (!current) throw new ApiError(422, 'no_password');
+  if (!(await isPasswordOf(prisma, ctx.userId, { hash: current.hash, password: input.currentPassword }))) {
     throw new ApiError(422, 'invalid_credentials');
   }
   assertStrongPassword(input.newPassword);
   const hash = await hashPassword(input.newPassword);
-  await withSystemContext(services.prisma, async (tx) => {
-    await tx.authAccount.update({ where: { id: account.id }, data: { password: hash } });
+  await withSystemContext(prisma, async (tx) => {
+    await tx.authAccount.update({ where: { id: current.accountId }, data: { password: hash } });
     await tx.authSession.deleteMany({ where: { userId: ctx.userId, id: { not: ctx.sessionId } } });
     // Nor do notifications go on to devices that have just been signed out. This one registers again.
     await tx.pushToken.deleteMany({ where: { userId: ctx.userId } });

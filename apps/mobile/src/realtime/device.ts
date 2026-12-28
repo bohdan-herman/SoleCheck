@@ -15,3 +15,9 @@ export async function deviceId(): Promise<string> {
   if (!stored.success) await AsyncStorage.setItem(KEY, known).catch(() => undefined);
   return known;
 }
+
+/** The next account on this phone gets an id of its own. */
+export async function forgetDevice(): Promise<void> {
+  known = null;
+  await AsyncStorage.removeItem(KEY);
+}

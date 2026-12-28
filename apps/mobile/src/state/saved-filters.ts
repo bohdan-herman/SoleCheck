@@ -37,6 +37,7 @@ type SavedFiltersState = {
   /** Rejects when the device cannot store it; nothing changes then. */
   save: (filter: CatalogFilter) => Promise<SaveResult>;
   remove: (id: string) => Promise<void>;
+  clear: () => Promise<void>;
 };
 
 /** Saved filters of C4 (architecture.md § 4.2: zustand + AsyncStorage). */
@@ -62,6 +63,10 @@ export const useSavedFilters = create<SavedFiltersState>()((set, get) => {
     remove: async (id) => {
       const filters = await get().load();
       await store(filters.filter((saved) => saved.id !== id));
+    },
+    clear: async () => {
+      set({ filters: [] });
+      await AsyncStorage.removeItem(STORAGE_KEY);
     },
   };
 });

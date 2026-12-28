@@ -27,6 +27,10 @@ const ALLOWED = new Set([
   'rejected → draft (seller)',
   'active → sold (system)',
   'active → withdrawn (seller)',
+  // The account of the seller has been deleted (§ 10.5).
+  'active → withdrawn (system)',
+  'checking → withdrawn (system)',
+  'draft → withdrawn (system)',
   'active → draft (seller)',
   'withdrawn → draft (seller)',
   'sold → active (system)',
@@ -112,6 +116,7 @@ describe('AI check state machine (architecture.md § 6.4)', () => {
     'running → queued',
     'running → failed',
     'needs_review → reviewed',
+    'needs_review → failed',
   ]);
 
   it.each(AI_CHECK_STATUSES.flatMap((from) => AI_CHECK_STATUSES.map((to) => ({ from, to }))))(

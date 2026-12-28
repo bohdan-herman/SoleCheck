@@ -45,6 +45,7 @@ export const ERROR_MESSAGES_CS: Readonly<Record<ApiErrorCode, string>> = {
   invalid_iban: 'Neplatné číslo účtu. Zkontrolujte ho.',
   open_orders: 'Máte nedokončené objednávky.',
   wallet_not_empty: 'V peněžence ještě máte peníze.',
+  last_admin: 'Jste jediný administrátor.',
   own_role: 'Svou vlastní roli změnit nelze.',
   sku_taken: 'Model s tímto SKU už existuje.',
   payload_too_large: 'Fotku se nepodařilo nahrát. Vyfoťte ji znovu.',

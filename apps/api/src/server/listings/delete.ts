@@ -14,10 +14,13 @@ function isReferenced(error: unknown): boolean {
  * a message does (chat/participants.ts): a first message on its way is either
  * committed before the second statement looks, or finds no conversation.
  */
-async function deleteEmptyConversations(tx: Tx, listingId: string): Promise<void> {
+export async function deleteEmptyConversations(tx: Tx, listingIds: readonly string[]): Promise<void> {
   await tx.$queryRaw`
-    select 1 from public.conversations where listing_id = ${listingId}::uuid order by id for update`;
-  await tx.conversation.deleteMany({ where: { listingId, lastMessageAt: null, messages: { none: {} } } });
+    select 1 from public.conversations 
+    where listing_id = any(${[...listingIds]}::uuid[]) order by id for update`;
+  await tx.conversation.deleteMany({
+    where: { listingId: { in: [...listingIds] }, lastMessageAt: null, messages: { none: {} } },
+  });
 }
 
 /**
@@ -27,7 +30,7 @@ async function deleteEmptyConversations(tx: Tx, listingId: string): Promise<void
 export async function deleteListing(tx: Tx, sellerId: string, listingId: string): Promise<void> {
   const listing = await lockOwnListing(tx, sellerId, listingId);
   if (!isDeletableListing(listing.status)) throw new ApiError(409, 'invalid_state');
-  await deleteEmptyConversations(tx, listing.id);
+  await deleteEmptyConversations(tx, [listing.id]);
   try {
     await tx.listing.delete({ where: { id: listing.id }, select: { id: true } });
   } catch (error) {

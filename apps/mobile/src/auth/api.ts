@@ -2,6 +2,7 @@ import {
   AuthSession,
   Me,
   type ChangePasswordInput,
+  type DeleteMeInput,
   type ForgotPasswordInput,
   type LoginInput,
   type RegisterInput,
@@ -46,6 +47,10 @@ export function resetPasswordWithCode(input: ResetPasswordInput): Promise<void> 
 
 export function updateProfile(token: string, input: UpdateMeInput): Promise<Me> {
   return requestJson('/me', Me, { method: 'PATCH', token, body: input });
+}
+
+export function deleteOwnAccount(token: string, input: DeleteMeInput): Promise<void> {
+  return requestNoContent('/me', { method: 'DELETE', token, body: input });
 }
 
 export function changeOwnPassword(token: string, input: ChangePasswordInput): Promise<void> {

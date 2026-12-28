@@ -15,6 +15,10 @@ function codesOf(error: unknown): string[] {
   return candidates.filter((code): code is string => typeof code === 'string' && CODE.test(code));
 }
 
+/** What it was caused by; Prisma puts an error of the driver into `meta` instead. */
+const causeOf = (error: unknown): unknown =>
+  property(error, 'cause') ?? property(property(error, 'meta'), 'driverAdapterError');
+
 /**
  * The codes along the chain of causes, from the outside in, e.g.
  * `FAILED_TO_GET_SESSION<P2028`. Only codes: messages can quote rows and
@@ -25,7 +29,7 @@ export function errorCodeOf(error: unknown): string | undefined {
   let current = error;
   for (let depth = 0; depth < MAX_DEPTH && current != null; depth += 1) {
     codes.push(...codesOf(current));
-    current = property(current, 'cause');
+    current = causeOf(current);
   }
   const chain = [...new Set(codes)].join('<');
   return chain === '' ? undefined : chain;

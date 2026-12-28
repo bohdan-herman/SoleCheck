@@ -2,7 +2,7 @@ import { spacing } from '@solecheck/design/tokens';
 import { formatCzk } from '@solecheck/domain';
 import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Alert, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import { useSession } from '../../auth/session';
 import { Avatar } from '../../ui/Avatar';
 import type { BadgeTone } from '../../ui/Badge';
@@ -35,7 +35,7 @@ function waiting(count: number | undefined, what: string, tone: BadgeTone = 'neu
 /**
  * U1 Účet (design.md § 6.6): guest sign-in, profile header, the
  * unverified-address banner, purchases, sales and the wallet, «Osobní údaje» (U9) and
- * signing out (until U10 Nastavení takes it over in M7).
+ * «Nastavení» (U10).
  */
 export function AccountScreen() {
   const router = useRouter();
@@ -44,13 +44,6 @@ export function AccountScreen() {
   const { state, user } = session;
   const badges = useBadges();
   const { data: wallet } = useWallet();
-
-  function confirmSignOut() {
-    Alert.alert('Odhlásit se?', 'Pro nákup, prodej a zprávy se budete muset znovu přihlásit.', [
-      { text: 'Zrušit', style: 'cancel' },
-      { text: 'Odhlásit se', style: 'destructive', onPress: () => void session.signOut() },
-    ]);
-  }
 
   return (
     <Screen testID="account-screen">
@@ -146,7 +139,13 @@ export function AccountScreen() {
               }}
               testID="account-profile"
             />
-            <ListRow label="Odhlásit se" danger onPress={confirmSignOut} testID="account-sign-out" />
+            <ListRow
+              label="Nastavení"
+              onPress={() => {
+                router.push('/account/settings');
+              }}
+              testID="account-settings"
+            />
           </Group>
         </View>
       ) : null}

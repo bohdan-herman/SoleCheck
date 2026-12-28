@@ -1,6 +1,7 @@
 import type { AdminUser, AdminUsersPage, AdminUsersQuery, UserRole } from '@solecheck/contracts';
 import { z } from 'zod';
 import { Prisma } from '../../generated/prisma/client.ts';
+import { lockAdmins } from '../auth/admins.ts';
 import { ME_SELECT, toMe } from '../auth/me.ts';
 import { pageOf, Position, timeKey } from '../catalog/keyset.ts';
 import { containing, whereAll } from '../catalog/sql.ts';
@@ -87,6 +88,7 @@ export async function setUserRole(
 ): Promise<{ user: AdminUser; isChanged: boolean }> {
   if (userId === adminId) throw new ApiError(409, 'own_role');
   return withSystemContext(prisma, async (tx) => {
+    await lockAdmins(tx);
     const roles = await lockUsers(tx, [adminId, userId]);
     if (roles.get(adminId) !== 'admin') throw new ApiError(403, 'forbidden');
     const from = roles.get(userId);

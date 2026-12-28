@@ -412,8 +412,10 @@ paths:
     delete:
       tags: [me]
       operationId: deleteMe
-      x-not-implemented-yet: M7.3
       summary: Удаление (анонимизация) аккаунта (architecture.md § 10.5)
+      description: |
+        Необратимо, всё в одной транзакции. Ответ мог потеряться: повторный запрос после удаления получает `401`,
+        потому что сессий больше нет.
       requestBody:
         required: false
         content:
@@ -424,21 +426,24 @@ paths:
               properties:
                 password:
                   type: string
+                  minLength: 1
                   maxLength: 128
                   description: Обязателен для аккаунтов с паролем. Аккаунт только с Google — сессия не старше 10 мин
       responses:
         '204': { description: Удалён }
+        '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403':
-          description: '`reauth_required` (Google-аккаунт: войти заново) | `invalid_credentials` (неверный пароль)'
+          description: '`reauth_required` (Google-аккаунт: войти заново) | `invalid_credentials` (аккаунт с паролем: пароль неверный или не передан)'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '409':
-          description: '`open_orders` | `wallet_not_empty`'
+          description: '`open_orders` | `wallet_not_empty` | `last_admin` (единственный администратор)'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /me/badges:
     get:
@@ -2104,7 +2109,8 @@ paths:
               required: [status]
               properties:
                 status: { type: string, enum: [shipped, delivered] }
-                note: { type: string, maxLength: 300, description: Для других админов; хранится в `audit_log` }
+                note:
+                  { type: string, maxLength: 300, description: Для других админов; хранится в `audit_log` }
       responses:
         '200':
           description: OK
@@ -2263,7 +2269,12 @@ paths:
                     maxLength: 100,
                     description: Необязательный референс перевода для mark_paid,
                   }
-                reason: { type: string, maxLength: 300, description: 'Обязателен для reject, с другими действиями — 400' }
+                reason:
+                  {
+                    type: string,
+                    maxLength: 300,
+                    description: 'Обязателен для reject, с другими действиями — 400',
+                  }
       responses:
         '200':
           description: OK
@@ -2433,6 +2444,7 @@ components:
                 - invalid_iban
                 - open_orders
                 - wallet_not_empty
+                - last_admin
                 - own_role
                 - sku_taken
                 - payload_too_large
@@ -2574,7 +2586,7 @@ components:
             deletedAt:
               type: [string, 'null']
               format: date-time
-              description: "У удалённого аккаунта email вида `deleted+{id}@invalid`"
+              description: 'У удалённого аккаунта email вида `deleted+{id}@invalid`'
             listingsCount: { type: integer, description: Только у одного пользователя }
             ordersCount: { type: integer, description: 'Оплаченные покупки, только у одного пользователя' }
 
@@ -3188,8 +3200,17 @@ components:
         shippedAt: { type: [string, 'null'], format: date-time }
         deliveredAt: { type: [string, 'null'], format: date-time }
         autoDeliveryAt:
-          { type: [string, 'null'], format: date-time, description: 'shipped_at + AUTO_DELIVERY_DAYS, пока заказ в пути (`shipped`), иначе null' }
-        fundsReleaseAt: { type: [string, 'null'], format: date-time, description: Только продавцу и только после `delivered` }
+          {
+            type: [string, 'null'],
+            format: date-time,
+            description: 'shipped_at + AUTO_DELIVERY_DAYS, пока заказ в пути (`shipped`), иначе null',
+          }
+        fundsReleaseAt:
+          {
+            type: [string, 'null'],
+            format: date-time,
+            description: Только продавцу и только после `delivered`,
+          }
         cancelledAt: { type: [string, 'null'], format: date-time }
         createdAt: { type: string, format: date-time }
 
@@ -3223,7 +3244,11 @@ components:
                 adjustment,
               ],
           }
-        title: { type: string, description: '«Prodej · Nike Dunk Low», «Výplata na účet …1234», у `adjustment` — «Úprava zůstatku»' }
+        title:
+          {
+            type: string,
+            description: '«Prodej · Nike Dunk Low», «Výplata na účet …1234», у `adjustment` — «Úprava zůstatku»',
+          }
         payoutStatus:
           oneOf:
             - $ref: '#/components/schemas/PayoutStatus'

@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
-import { Alert } from 'react-native';
 import { memory, resetMock } from '../../../__mocks__/expo-secure-store';
-import { installFetch, json, ME, noContent, type FetchMock } from '../../test/api';
+import { installFetch, json, ME, type FetchMock } from '../../test/api';
 import { renderWithProviders } from '../../test/render';
 import { createMockRouter, type MockRouter } from '../../test/router';
 import { GuestGate } from '../auth/GuestGate';
@@ -69,23 +68,6 @@ describe('U1 Účet', () => {
     await waitFor(() => {
       expect(screen.getByText('Jana Nováková')).toBeOnTheScreen();
     });
-  });
-
-  it('signs out after confirmation', async () => {
-    signedInAs();
-    const alert = jest.spyOn(Alert, 'alert');
-    await renderWithProviders(<AccountScreen />);
-    await waitFor(() => {
-      expect(screen.getByTestId('account-sign-out')).toBeOnTheScreen();
-    });
-    await fireEvent.press(screen.getByTestId('account-sign-out'));
-    const buttons = alert.mock.calls[0]?.[2] ?? [];
-    fetchMock.mockResolvedValueOnce(noContent());
-    buttons.find((b) => b.style === 'destructive')?.onPress?.();
-    await waitFor(() => {
-      expect(screen.getByTestId('account-guest')).toBeOnTheScreen();
-    });
-    expect(memory.size).toBe(0);
   });
 });
 
